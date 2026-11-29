@@ -1,148 +1,208 @@
-"""İsteğe bağlı AI yanıtı başlık biçimleyicisi ve yapı/koruma denetçisi.
-
-Bu modül model çağırmaz, metnin finansal doğruluğunu onaylamaz ve
-alarm/Telegram akışına kendiliğinden bağlanmaz.
-"""
+"""AI yanıt biçimlendirme ve doğrulama katmanı (iki başlıklı net bildirim standardı)."""
 from __future__ import annotations
 
 import re
+from typing import Any
 
-_HEADINGS = ("Mevcut durum", "Bağlam", "Replay notu")
-_DECORATED = ("🧭 Mevcut durum", "🔎 Bağlam", "🕯️ Replay notu")
-_EMOJIS = ("🧭", "🔎", "🕯️", "🕯")
-_ZERO_WIDTH = str.maketrans("", "", "\ufeff\u200b\u200c\u200d")
+HEADINGS = (
+    ("🧭 Genel Tablo", ("genel tablo", "görünüm", "gorunum", "mevcut durum")),
+    (
+        "📍 Kritik Denge ve Seviyeler",
+        (
+            "kritik denge ve seviyeler",
+            "kritik seviyeler ve denge",
+            "kritik seviyeler",
+            "izlenecek bölgeler",
+            "izlenecek bolgeler",
+        ),
+    ),
+)
 
+API_MIN_WORDS = 25
+API_TARGET_MIN_WORDS = 90
+API_TARGET_MAX_WORDS = 100
+API_MAX_WORDS = 120
 
-def _tr_lower(text: str) -> str:
-    return text.replace("İ", "i").replace("I", "ı").lower()
-
-
-_HEADING_LOOKUP = {_tr_lower(h): h for h in _HEADINGS}
-
-_TABLE_RE = re.compile(r"(?m)^\s*\|?[^|\n]+\|[^\n]*\n\s*\|?\s*:?-{3,}:?\s*\|")
+_HEADING_DECORATION = re.compile(r"^[#>*\-\s🧭🔎🕯️📍📊📌]+|[*:：\-\s]+$")
+_WORD_RE = re.compile(r"\S+")
+_MARKDOWN_TABLE_RE = re.compile(r"(?m)^\s*\|.+\|\s*$")
 _DISCLAIMER_RE = re.compile(
-    r"\b(?:yatırım\s+tavsiyesi\s+değildir|ytd|finansal\s+tavsiye\s+değildir)\b",
+    r"yatırım\s+tavsiyesi\s+değildir|\bytd\b",
     re.IGNORECASE,
 )
-_DIRECTIVE_RE = re.compile(
-    r"\b(?:hedef\s+fiyat|stop[- ]?loss|zarar\s+kes|kesin\s+yükselecek|"
-    r"kesin\s+düşecek|alım\s+yapılmalı|satım\s+yapılmalı|al\s+sinyali|sat\s+sinyali)\b",
+_FORBIDDEN_DIRECTIVE_RE = re.compile(
+    r"\b(?:kesinlikle\s+(?:yükselecek|düşecek)|kesin\s+(?:yükseliş|düşüş)|"
+    r"hedef\s+fiyat|stop[\s\-]?loss|zarar\s+kes|alım\s+fırsatı|satım\s+fırsatı|"
+    r"hemen\s+(?:al|sat))\b",
     re.IGNORECASE,
 )
-_INTERNAL_JARGON_RE = re.compile(
-    r"\b(?:epizot\w*|checkpoint\w*|PARTICIPATION_[A-Z_]+|STATE_[A-Z_]+|"
-    r"(?:WEEKLY|DAILY|H4)_[A-Z_]+|KIRILIM_[A-Z_]+|BASARISIZ_KIRILIM|"
-    r"FORMASYON_[A-Z_]+|RETEST_[A-Z_]+|SIKISMA_GUCLENIYOR|"
-    r"ADAY_OLUSUYOR|GEOMETRI_ADAYI|OLGUNLASIYOR)\b",
+_RAW_ENUM_OR_JARGON_RE = re.compile(
+    r"\b(?:STATE_[A-Z_]+|PARTICIPATION_[A-Z_]+|ABSORPTION_[A-Z_]+|"
+    r"KIRILIM_[A-Z_]+|RETEST_[A-Z_]+|FORMASYON_[A-Z_]+|"
+    r"epizot(?:u|lar|larda|ların)?|checkpoint)\b"
+)
+_LITERARY_FLUFF_RE = re.compile(
+    r"(?:tek\s+yönlü\s+iyimserliği\s+dengel|"
+    r"ivmeyi\s+destekl|"
+    r"tezini\s+bozar|"
+    r"sınav\s+alanı|"
+    r"temkinli\s+okunmalı|"
+    r"göz\s+kırpıyor|"
+    r"güç\s+topluyor|"
+    r"nefes\s+alıyor)",
+    re.IGNORECASE,
 )
 
 
-def _heading(line: str) -> str | None:
-    candidate = line.translate(_ZERO_WIDTH).strip()
-    candidate = re.sub(r"^#{1,4}\s+", "", candidate)
-    # Support **Heading:**, **🧭 Heading**, and 🧭 **Heading:** forms without
-    # matching arbitrary body text that happens to mention a heading.
-    candidate = candidate.strip("*_ ").removesuffix(":").strip("*_ ")
-    for emoji in _EMOJIS:
-        if candidate.startswith(emoji):
-            candidate = candidate[len(emoji):].lstrip("\ufe0f ").strip()
-            candidate = candidate.strip("*_ ").removesuffix(":").strip("*_ ")
-            break
-    return _HEADING_LOOKUP.get(_tr_lower(candidate))
+def _heading_key(line: str) -> str:
+    cleaned = _HEADING_DECORATION.sub("", line.strip())
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    cleaned = cleaned.replace("İ", "i").replace("I", "ı")
+    return cleaned.casefold().replace("\u0307", "")
+
+
+def _match_heading(line: str) -> int | None:
+    stripped = line.strip()
+    if not stripped or len(stripped) > 72:
+        return None
+    key = _heading_key(stripped)
+    for idx, (_canonical, aliases) in enumerate(HEADINGS):
+        if key in aliases:
+            return idx
+    return None
+
+
+def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
+    """İki ana başlığı (`🧭 Genel Tablo`, `📍 Kritik Denge ve Seviyeler`) ayrıştır."""
+    normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+    lines = normalized.split("\n")
+    positions: list[tuple[int, int]] = []
+    for line_no, line in enumerate(lines):
+        matched = _match_heading(line)
+        if matched is not None:
+            positions.append((line_no, matched))
+
+    expected = list(range(len(HEADINGS)))
+    if [idx for _, idx in positions] != expected:
+        raise ValueError(
+            "AI yorumu beklenen iki başlığı sırayla içermiyor "
+            "(🧭 Genel Tablo / 📍 Kritik Denge ve Seviyeler)"
+        )
+    if any(lines[ i ].strip() for i in range(positions[0][0])):
+        raise ValueError("İlk başlıktan önce beklenmeyen metin var")
+
+    sections: list[tuple[str, str]] = []
+    for pos_idx, (line_no, heading_idx) in enumerate(positions):
+        end_line = positions[pos_idx + 1][0] if pos_idx + 1 < len(positions) else len(lines)
+        body_lines = lines[line_no + 1 : end_line]
+        while body_lines and not body_lines[0].strip():
+            body_lines.pop(0)
+        while body_lines and not body_lines[-1].strip():
+            body_lines.pop()
+        body = "\n".join(body_lines)
+        if not body.strip():
+            raise ValueError(f"Boş bölüm gövdesi: {HEADINGS[heading_idx][0]}")
+        sections.append((HEADINGS[heading_idx][0], body))
+    return sections
 
 
 def format_ai_commentary(text: str) -> str:
-    """Üç bilinen başlığı sırayla doğrula; içeriği yeniden yorumlama.
+    """Başlık satırlarını kanonik iki başlığa dönüştürür; gövde metnine dokunmaz."""
+    sections = parse_commentary_sections(text)
+    return "\n\n".join(f"{heading}\n{body}" for heading, body in sections)
 
-    Başlıklar ayrı satırda olmalı; eksik, boş, yinelenmiş veya sırası bozuk
-    bölümler ve giriş metni hata verir. Başlık dışı metin aynen korunur;
-    sembol/emoji veya finansal iddialar doğrulanmaz.
-    """
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("AI yanıtı boş veya metin değil")
-    lines = text.translate(_ZERO_WIDTH).replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    sections: list[list[str]] = []
-    found: list[str] = []
-    for line in lines:
-        heading = _heading(line)
-        if heading is not None:
-            found.append(heading)
-            sections.append([])
-        elif not sections:
-            if line.strip():
-                raise ValueError("İlk başlık öncesinde metin var")
-        else:
-            sections[-1].append(line)
-    if tuple(found) != _HEADINGS:
-        raise ValueError("AI yanıtında üç başlık doğru sırayla ve birer kez bulunmalı")
-    if any(not any(line.strip() for line in section) for section in sections):
-        raise ValueError("AI yanıtında boş bölüm var")
-    output = []
-    for heading, body in zip(_DECORATED, sections):
-        # Trim only leading/trailing blank separator lines, not section content.
-        while body and not body[0].strip():
-            body.pop(0)
-        while body and not body[-1].strip():
-            body.pop()
-        output.append(heading + "\n" + "\n".join(body))
-    return "\n\n".join(output)
+
+def _collapse_section_paragraphs(body: str) -> str:
+    paragraphs = [
+        " ".join(line.strip() for line in chunk.split("\n") if line.strip())
+        for chunk in re.split(r"\n\s*\n", body.strip())
+        if chunk.strip()
+    ]
+    return " ".join(paragraphs)
+
+
+def format_telegram_ai_body(text: str) -> str:
+    """Kanonik iki başlığı ve sıkı paragraf akışını Telegram kartı için düzenler."""
+    sections = parse_commentary_sections(text)
+    return "\n\n".join(
+        f"{heading}\n{_collapse_section_paragraphs(body)}"
+        for heading, body in sections
+    )
 
 
 def validate_ai_commentary(
     text: str,
     *,
-    min_words: int = 80,
-    max_words: int = 220,
-) -> dict:
-    """AI yanıtını yapı, kelime bütçesi ve temel koruma kuralları için denetle.
+    min_words: int = API_MIN_WORDS,
+    max_words: int = API_MAX_WORDS,
+) -> dict[str, Any]:
+    """AI çıktısının başlık yapısını, kelime sınırını ve güvenlik kurallarını doğrular."""
+    raw = text or ""
+    word_count = len(_WORD_RE.findall(raw))
+    warnings: list[str] = []
 
-    Metni yeniden yazmaz; yalnız yapısal geçerlilik, biçimlenmiş çıktı (varsa),
-    bölüm kelime sayıları ve denetim uyarılarını döndürür.
-    """
-    if min_words < 1 or max_words < min_words:
-        raise ValueError("Kelime sınırları 1 <= min_words <= max_words olmalı")
     try:
-        formatted = format_ai_commentary(text)
+        formatted = format_ai_commentary(raw)
     except ValueError as exc:
         return {
             "valid_structure": False,
-            "error": str(exc),
+            "ok_for_telegram": False,
             "formatted": None,
-            "word_count": 0,
-            "section_word_counts": {},
-            "warnings": [],
+            "word_count": word_count,
+            "warnings": warnings,
+            "fatal_warnings": ["gecersiz_yapi"],
+            "error": str(exc),
         }
 
-    blocks = formatted.split("\n\n")
-    section_counts: dict[str, int] = {}
-    body_parts: list[str] = []
-    for key, block in zip(_HEADINGS, blocks):
-        _, _, body = block.partition("\n")
-        words = re.findall(r"\S+", body)
-        section_counts[key] = len(words)
-        body_parts.append(body)
-
-    full_body = "\n".join(body_parts)
-    total_words = sum(section_counts.values())
-    warnings: list[str] = []
-    if total_words < min_words:
+    # Kelime sayısını kanonik başlıklar hariç mi dahil mi? Tutarlılık için biçimlenmiş metin üzerinden ölç.
+    formatted_words = len(_WORD_RE.findall(formatted))
+    if formatted_words < min_words:
         warnings.append("cok_kisa")
-    elif total_words > max_words:
+    if formatted_words > max_words:
         warnings.append("cok_uzun")
-    if _TABLE_RE.search(full_body):
+    if _MARKDOWN_TABLE_RE.search(formatted):
         warnings.append("tablo_iceriyor")
-    if _DISCLAIMER_RE.search(full_body):
+    if _DISCLAIMER_RE.search(formatted):
         warnings.append("genel_yatirim_uyarisi")
-    if _DIRECTIVE_RE.search(full_body):
+    if _FORBIDDEN_DIRECTIVE_RE.search(formatted):
         warnings.append("yasak_tavsiye_veya_kesin_tahmin")
-    if _INTERNAL_JARGON_RE.search(full_body):
+    if _RAW_ENUM_OR_JARGON_RE.search(formatted):
         warnings.append("ic_jargon_veya_ham_enum")
+    if _LITERARY_FLUFF_RE.search(formatted):
+        warnings.append("edebi_dolgu_dili")
+
+    fatal_set = {
+        "cok_uzun",
+        "tablo_iceriyor",
+        "yasak_tavsiye_veya_kesin_tahmin",
+        "ic_jargon_veya_ham_enum",
+    }
+    fatal_warnings = [w for w in warnings if w in fatal_set]
+    ok_for_telegram = not fatal_warnings and formatted_words > 0
 
     return {
         "valid_structure": True,
-        "error": None,
+        "ok_for_telegram": ok_for_telegram,
         "formatted": formatted,
-        "word_count": total_words,
-        "section_word_counts": section_counts,
+        "word_count": formatted_words,
         "warnings": warnings,
+        "fatal_warnings": fatal_warnings,
+        "error": None,
+    }
+
+
+def parse_ai_response(
+    raw_text: str,
+    *,
+    min_words: int = API_MIN_WORDS,
+    max_words: int = API_MAX_WORDS,
+) -> dict[str, Any]:
+    """Ham AI çıktısını doğrular ve Telegram teslimine hazır metni döndürür."""
+    cleaned = (raw_text or "").strip()
+    validation = validate_ai_commentary(cleaned, min_words=min_words, max_words=max_words)
+    visible = validation["formatted"] if validation["formatted"] is not None else cleaned
+    return {
+        "visible_text": visible,
+        "validation": validation,
+        "ok_for_telegram": bool(validation["ok_for_telegram"]),
     }

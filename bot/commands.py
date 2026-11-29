@@ -333,9 +333,9 @@ def _saglik_ozeti() -> dict:
         "bildirim": bildirim,
         "veri_saglayicilari": veri_saglayicilari,
         "kap_baglam": kap_baglam_ozet,
-        "ai_shadow_aktif": bool(config.ai_shadow_log_enabled()),
         "ai_istemci": ai_istemci_ozet,
         "evren": len(_pkg.ACTIVE_STOCKS),
+        "son_tarama_akisi": (_pkg.last_run_stats or {}).get("flow"),
         "instance_id": _pkg.INSTANCE_ID,
         "komut": _pkg._komut_durumu(),
     }
@@ -362,11 +362,12 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /panel · /p · /genel · /tablo — tüm evreni analiz eder; 4 zaman dilimi ve ilk 12 aday. Örnek: /panel THYAO 1h
 /tara [HISSE] — hisseyi veya tüm evreni yeniden analiz eder. Seans dışında da çalışır.
 /grafik · /g HISSE [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil] — cache tazeliğini denetler; eksik/bayat seriyi ortak Yahoo pacer'ıyla sınırlı yenilemeyi dener. Örnek: /grafik THYAO 4s sade. TF belirtilmezse 4 kare denenir.
-/ai HISSE [1s|2s|4s|1g] — yalnız özel DM'de canlı AI teknik yorum + KAP bağlamı testi (ApiWrapper → Gemini #1 → Gemini #2). Örnek: /ai BIMAS 4s
+/ai · /yorum HISSE [1s|2s|4s|1g] — yalnız özel DM'de canlı AI çoklu-TF teknik yorum + KAP bağlamı (ApiWrapper → Gemini #1 → Gemini #2). Örnek: /ai BIMAS 4s
 /test [HISSE] — yalnız özel DM'de arşivle alıştırma. 4 kareden TF ve yön tahmin edin (ör. 1s aşağı). Tarih gizlidir; skor tutulmaz. Örnek: /test ASTOR
 
 📊 BİLGİ VE DİĞER KOMUTLAR
-/durum — bot, piyasa, veri sağlığı ve tarama ilerlemesi
+/durum — bot, piyasa, veri sağlığı, AI/KAP durumu ve tarama ilerlemesi
+/akis · /akış — mum çekme, kurtarma ve alarm eleme sicili
 /render · /uyku — Render süreç süresi, olası kesinti/uyanma aralığı ve mum/görsel durumu
 /teshis · /teşhis — grup/kanal komut ve teslim teşhisi
 /olcum · /ölçüm · /referans — karttaki arşiv ölçümlerinin kaynağı
@@ -376,7 +377,7 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /yardim · /help · /start — bu liste
 
 🔐 YETKİ VE TESLİM
-• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /test yalnız bu DM'dedir; gruba açılamaz.
+• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum) ve /test yalnız bu DM'dedir; gruba açılamaz.
 • TELEGRAM_GROUP_ID / PUBLIC_COMMAND_CHATS gruplarında yalnız YÖNETİCİ ve varsayılan okuma komutları yetkilidir. /tara, /grafik, /evet ve /hayir varsayılan kapalıdır; PUBLIC_COMMAND_EXTRA ile açılabilir. Yanıtlar geldiği sohbete gider. Grafik sonuç metni gruba ulaşamazsa DM'e hata notuyla düşebilir.
 • Kanal hedefleri komut KABUL ETMEZ; grup kurulumu için /teshis.
 
@@ -404,14 +405,21 @@ def _komut_stabil(arguman: str) -> str:
 def _komut_ai(arguman: str):
     """Yalnız özel sahip DM'inde çalışan canlı AI teknik yorum komutu (`/ai HISSE [TF]`)."""
     from ai_prompt.service import is_ai_configured
+    from telegram_commands import sohbet_anahtari
 
     komut_sohbeti_fn = getattr(_pkg, "komut_sohbeti", None)
     hedef_sohbet = str(komut_sohbeti_fn() if callable(komut_sohbeti_fn) else "").strip()
-    try:
-        if hedef_sohbet and int(hedef_sohbet) < 0:
+    if hedef_sohbet:
+        dm_ham = getattr(_pkg._notifier_ref, "chat_id", "") or os.getenv("TELEGRAM_CHAT_ID", "")
+        dm_anahtar = sohbet_anahtari(dm_ham)
+        hedef_anahtar = sohbet_anahtari(hedef_sohbet)
+        grup_mu = False
+        try:
+            grup_mu = int(hedef_sohbet) < 0
+        except (TypeError, ValueError):
+            grup_mu = hedef_sohbet.startswith("@")
+        if grup_mu or (dm_anahtar and hedef_anahtar != dm_anahtar):
             return "🔒 /ai komutu yalnızca özel sahip DM'inde çalışır."
-    except (TypeError, ValueError):
-        pass
 
     parcalar = [p.strip() for p in str(arguman or "").split() if p.strip()]
     if not parcalar:
@@ -476,11 +484,28 @@ def _ai_isi_calistir(istek, notifier, yonetici):
     from ai_prompt.service import run_manual_ai_analysis
 
     try:
+        simdi = _pkg.datetime.now(ISTANBUL_TZ)
+        if yonetici is not None and hasattr(yonetici, "append_dataframe"):
+            try:
+                hisse = istek["hisse"]
+                df_1h = yonetici.to_dataframe(hisse)
+                durum_1h = _grafik_cache_tazelik_durumu(df_1h, "1h", simdi)
+                if not durum_1h.get("taze"):
+                    _pkg._grafik_tazele(hisse, "1h", yonetici, now=simdi)
+                to_1d = getattr(yonetici, "to_gunluk_dataframe", None)
+                df_1d = to_1d(hisse) if callable(to_1d) else None
+                durum_1d = _grafik_cache_tazelik_durumu(df_1d, "1d", simdi)
+                if not durum_1d.get("taze"):
+                    _pkg._grafik_tazele(hisse, "1d", yonetici, now=simdi)
+                simdi = _pkg.datetime.now(ISTANBUL_TZ)
+            except Exception as taze_hata:  # noqa: BLE001 - yenileme hatası önbellek analizini engellemez
+                _pkg.logger.debug("/ai sınırlı veri tazeleme atlandı (%s): %s",
+                                  istek.get("hisse"), type(taze_hata).__name__)
         metin = run_manual_ai_analysis(
             istek["hisse"],
             istek["tf"],
             deque_manager=yonetici,
-            now=_pkg.datetime.now(ISTANBUL_TZ),
+            now=simdi,
         )
         notifier.send_text(metin)
     except Exception as hata:  # noqa: BLE001 - arka plan işi botu düşürmez
@@ -662,6 +687,26 @@ def _komut_teshis(_arguman: str) -> str:
                          f"({durum.get('son_komut_kaynagi') or '-'})"]
         except Exception as exc:  # noqa: BLE001 - teşhis yarım kalsın
             _pkg.logger.debug("Teşhis: sayaçlar okunamadı: %s", exc)
+        # 5) AI ve KAP servis hazırlığı (yalnız yerel durum, ek API çağrısı yapmaz)
+        try:
+            from ai_prompt.service import ai_health_summary
+
+            ai_oz = ai_health_summary()
+            ai_zincir = " → ".join(ai_oz.get("saglayicilar") or []) or "anahtar yok"
+            kap_r = getattr(_pkg, "_kap_runner_ref", None)
+            kap_st = dict(kap_r.status()) if kap_r is not None else {}
+            kap_dur = (
+                "çalışıyor" if kap_st.get("running")
+                else ("beklemede" if config.kap_baglam_enabled() else "kapalı")
+            )
+            satirlar += [
+                "",
+                "AI & KAP:",
+                f"  AI yorum: {'açık' if ai_oz.get('aktif') else 'kapalı'} ({ai_zincir})",
+                f"  KAP bağlamı: {kap_dur}",
+            ]
+        except Exception as exc:  # noqa: BLE001
+            _pkg.logger.debug("Teşhis: AI/KAP durumu okunamadı: %s", exc)
         return "\n".join(satirlar)
     except Exception as exc:  # noqa: BLE001 - komut yanıtsız kalmasın
         return f"❌ Teşhis çalıştırılamadı: {_redakte(exc, '')[:200]}"
@@ -826,6 +871,12 @@ def _komut_render(_arguman: str) -> str:
         "/grafik isteği ayrıca cache tazeliğiyle doğrulanır."
     )
     return "\n".join(satirlar)
+
+
+def _komut_akis(_arguman: str) -> str:
+    """Salt okunur yerel mum/alarm sicili; API veya tarama başlatmaz."""
+    from bot.scan_evidence import command_report
+    return command_report()
 
 
 def _komut_durum(_arguman: str) -> str:
@@ -1103,6 +1154,38 @@ def _komut_durum(_arguman: str) -> str:
         satirlar.append(gosterim_public)
     if gosterim_grafik:
         satirlar.append(gosterim_grafik)
+    try:
+        from ai_prompt.service import ai_health_summary
+
+        ai_oz = ai_health_summary()
+        if ai_oz.get("aktif"):
+            saglayicilar = " → ".join(ai_oz.get("saglayicilar") or []) or "yapılandırılmamış"
+            hedefler = "/".join(
+                k for k, acik in (("DM", ai_oz.get("dm_aktif")), ("Public", ai_oz.get("public_aktif"))) if acik
+            ) or "hedef kapalı"
+            ai_parcalar = [f"🤖 AI yorum: açık ({hedefler} · {saglayicilar})"]
+            if ai_oz.get("wrapper_sogumada"):
+                ai_parcalar.append(f"wrapper soğumada {ai_oz.get('wrapper_kalan_soguma_sn', 0)} sn")
+            oturum = ai_oz.get("alarm_sonuclari_oturum") or {}
+            if oturum:
+                ok_n = int(oturum.get("ok") or 0)
+                yedek_n = sum(int(v or 0) for k, v in oturum.items() if k != "ok")
+                ai_parcalar.append(f"oturum {ok_n} ok / {yedek_n} düz kart")
+            satirlar.append(" · ".join(ai_parcalar))
+        else:
+            satirlar.append("🤖 AI yorum: kapalı")
+    except Exception as exc:  # noqa: BLE001 - /durum asla çökmesin
+        _pkg.logger.debug("AI durumu okunamadı: %s", exc)
+    try:
+        if config.kap_baglam_enabled():
+            kap_runner = getattr(_pkg, "_kap_runner_ref", None)
+            kap_st = dict(kap_runner.status()) if kap_runner is not None else {}
+            kap_etiket = "çalışıyor" if kap_st.get("running") else "beklemede"
+            if kap_st.get("last_error"):
+                kap_etiket += f" · son hata: {str(kap_st['last_error'])[:60]}"
+            satirlar.append(f"📰 KAP bağlamı: açık ({kap_etiket})")
+    except Exception as exc:  # noqa: BLE001
+        _pkg.logger.debug("KAP durumu okunamadı: %s", exc)
     # Notifier pasifse (token/chat_id yok) komut bunu açıkça söyler: aksi halde
     # kullanıcı "hiç mesaj gelmiyor ama bot çalışıyor" durumunu ayırt edemez.
     if _pkg._cift_ornek_durumu.get("uyari"):
@@ -1118,7 +1201,7 @@ def _komut_durum(_arguman: str) -> str:
     ms_hatasi = _pkg._ms_hata_satiri()
     if ms_hatasi:
         satirlar.append(ms_hatasi)
-    satirlar += ["", "Komutlar: /panel · /tara [HISSE] · /formasyonlar · /grafik [HISSE] · /durum · /yardim"]
+    satirlar += ["", "Komutlar: /panel · /tara [HISSE] · /formasyonlar · /grafik [HISSE] · /ai [HISSE] · /durum · /yardim"]
     return "\n".join(satirlar)
 
 
@@ -2403,6 +2486,8 @@ TELEGRAM_KOMUTLARI = {
     "yardim": _komut_yardim,
     "help": _komut_yardim,
     "durum": _komut_durum,
+    "akis": _komut_akis,
+    "akış": _komut_akis,
     "render": _komut_render,
     "uyku": _komut_render,
     "formasyonlar": _komut_formasyonlar,
@@ -2443,6 +2528,7 @@ TELEGRAM_KOMUTLARI = {
     "g": _komut_grafik,
     "stabil": _komut_stabil,
     "ai": _komut_ai,
+    "yorum": _komut_ai,
     "test": _komut_test,
     "genel": _komut_panel,
     "tablo": _komut_panel,
@@ -2466,24 +2552,32 @@ TELEGRAM_KOMUTLARI = {
 #   /evet, /hayir → gece önerisi kararı KAYDA geçer (yetki tartışmalı, DM'de kalır)
 # `PUBLIC_COMMAND_EXTRA` ile tek tek açılabilir (örn. "tara").
 PUBLIC_KOMUT_ISLEYICILERI = (
-    _komut_yardim, _komut_durum, _komut_render, _komut_formasyonlar, _komut_canli, _komut_ozet,
+    _komut_yardim, _komut_durum, _komut_akis, _komut_render, _komut_formasyonlar, _komut_canli, _komut_ozet,
     _komut_sikisanlar, _komut_tamamlanan, _komut_retest, _komut_kirilim,
     _komut_olcum, _komut_karne, _komut_backtest, _komut_panel, _komut_teshis,
     _komut_stabil,
 )
 
 
+_DM_ONLY_KOMUT_ISLEYICILERI = (_komut_ai, _komut_test)
+
+
 def _public_komut_adlari() -> set:
     """Public'te çalışmasına izin verilen KOMUT ADLARI (alias'lar çözülmüş).
 
     Varsayılan: okuma komutları. `PUBLIC_COMMAND_EXTRA` virgülle ayrılmış ad
-    ekler (örn. `tara,evet`); bilinmeyen ad sessizce yok sayılır.
+    ekler (örn. `tara,evet`); `/ai` (`/yorum`) ve `/test` kesinlikle DM-özeldir,
+    `PUBLIC_COMMAND_EXTRA` ile bile gruba açılamaz.
     """
     adlar = {ad for ad, isleyici in TELEGRAM_KOMUTLARI.items()
              if isleyici in PUBLIC_KOMUT_ISLEYICILERI}
     for ek in getattr(_pkg, "PUBLIC_COMMAND_EXTRA", []) or []:
         ad = str(ek).strip().lower()
-        if ad in TELEGRAM_KOMUTLARI:
+        isleyici = TELEGRAM_KOMUTLARI.get(ad)
+        if isleyici in _DM_ONLY_KOMUT_ISLEYICILERI:
+            _pkg.logger.warning(
+                "PUBLIC_COMMAND_EXTRA içinde DM-özel komut reddedildi: %s", ad)
+        elif isleyici is not None:
             adlar.add(ad)
         elif ad:
             _pkg.logger.warning(

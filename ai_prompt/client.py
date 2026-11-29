@@ -1,4 +1,4 @@
-"""AI API istemci katmanı: ApiWrapper (birincil) -> 2× Ücretsiz Gemini (yedek) -> normal alarm.
+"""AI API istemci katmanı: ApiWrapper (birincil, soğuma korumalı) -> 2× Gemini (yedek) -> normal alarm.
 
 Sorumluluk sınırı:
   - Canlı bot döngüsüne, taramaya veya Telegram'a kendiliğinden bağlanmaz.
@@ -10,17 +10,23 @@ Sorumluluk sınırı:
       * HTTP 200 SSE satırları okunur: yalnız `data:` satırları JSON çözülür;
         boş satırlar ve `:` yorum satırları yok sayılır; yalnız `status`
         (`wait`, `done`, `problem`) alanına bakılır.
-      * Bağlanma zaman aşımı 10 sn, okuma sessizlik zaman aşımı 45 sn;
-        toplam süre sınırı varsayılan olarak YOKTUR (isteyen çağırıcı
-        `max_wall_seconds` verebilir; dolunca bağlantı kapatılır).
-      * `problem` alınan soru ApiWrapper'a TEKRAR GÖNDERİLMEZ; hemen yedek
-        zincire (`gemini_free_1` -> `gemini_free_2` -> normal alarm) geçilir.
-      * Bir sonraki soruda zincir yine en baştan (`ApiWrapper`) başlar.
+      * Bağlanma zaman aşımı 10 sn, okuma sessizlik zaman aşımı 45 sn.
+      * `problem` veya bağlantı/sunucu hatası alınan soru ApiWrapper'a TEKRAR
+        GÖNDERİLMEZ; ApiWrapper sıkıştırılmaması için `wrapper_cooldown_seconds`
+        (varsayılan 600 sn) boyunca soğumaya alınır ve istekler doğrudan yedek
+        zincire (`gemini_free_1` -> `gemini_free_2` -> normal alarm) geçer.
+      * Soğuma süresi dolduğunda bir sonraki soruda zincir yine en baştan
+        (`ApiWrapper`) denenir; başarılı olursa soğuma temizlenir.
+  - Doğrulama duyarlı yedekleme:
+      * `ask_bundle(...)` çağrısında bir sağlayıcı biçim/uzunluk/güvenlik kuralına
+        uymayan metin döndürürse süre bütçesi dahilinde sıradaki yedek sağlayıcı denenir.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Protocol, Sequence
@@ -29,17 +35,16 @@ import httpx
 
 from secrets_redaction import redact_sensitive_text
 
-from .verdict import parse_ai_response
+from .commentary import API_MAX_WORDS, API_MIN_WORDS, parse_ai_response
 
 DEFAULT_CONNECT_TIMEOUT_S = 10.0
 DEFAULT_READ_TIMEOUT_S = 45.0
 DEFAULT_WRITE_TIMEOUT_S = 15.0
 DEFAULT_POOL_TIMEOUT_S = 10.0
+DEFAULT_WRAPPER_COOLDOWN_S = 600.0
 
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-# Dengeli sabit Gemini yedek modeli (Google AI resmi kararlı Flash modeli,
-# Free Tier Standard destekli, 1M bağlam / 65K çıktı, thinking blokları ayıklanır).
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +72,10 @@ class AIAskResult:
     fallback_to_normal_alarm: bool
     total_elapsed_s: float
     attempts: tuple[AIAttemptRecord, ...]
+
+
+# Geriye dönük isim uyumu
+AIClientResult = AIAskResult
 
 
 class AIProviderClient(Protocol):
@@ -102,32 +111,30 @@ def _normalize_wrapper_ask_url(base_url: str) -> str:
         raise ValueError("ApiWrapper BASE_URL geçerli bir http(s) adresi olmalı")
     if raw.endswith("/v1/ask"):
         return raw
+    if raw.endswith("/v1"):
+        return f"{raw}/ask"
     return f"{raw}/v1/ask"
 
 
-def _make_httpx_client(
+def _build_timeout(
     *,
     connect_timeout: float,
     read_timeout: float,
     write_timeout: float = DEFAULT_WRITE_TIMEOUT_S,
     pool_timeout: float = DEFAULT_POOL_TIMEOUT_S,
-    transport: httpx.BaseTransport | None = None,
-) -> httpx.Client:
-    # `httpx.Timeout` yalnız işlem bazlı süre uygular; toplam süre sınırı koymaz.
-    timeout = httpx.Timeout(
+) -> httpx.Timeout:
+    return httpx.Timeout(
         connect=float(connect_timeout),
         read=float(read_timeout),
         write=float(write_timeout),
         pool=float(pool_timeout),
     )
-    kwargs: dict[str, Any] = {"timeout": timeout, "follow_redirects": False}
-    if transport is not None:
-        kwargs["transport"] = transport
-    return httpx.Client(**kwargs)
 
 
 class ApiWrapperClient:
     """ApiWrapper `/v1/ask` SSE istemcisi (kurallara birebir uyumlu)."""
+
+    cooldown_on_failure: bool = True
 
     def __init__(
         self,
@@ -153,6 +160,26 @@ class ApiWrapperClient:
         self.read_timeout = float(read_timeout)
         self._transport = transport
         self._clock = clock
+        self._client_lock = threading.Lock()
+        self._shared_client: httpx.Client | None = None
+
+    def _acquire_client(self, req_timeout: httpx.Timeout) -> tuple[httpx.Client, bool]:
+        if self._transport is not None:
+            return httpx.Client(timeout=req_timeout, follow_redirects=False, transport=self._transport), True
+        with self._client_lock:
+            if self._shared_client is None or self._shared_client.is_closed:
+                base_timeout = _build_timeout(
+                    connect_timeout=self.connect_timeout,
+                    read_timeout=self.read_timeout,
+                )
+                self._shared_client = httpx.Client(timeout=base_timeout, follow_redirects=False)
+            return self._shared_client, False
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._shared_client is not None and not self._shared_client.is_closed:
+                self._shared_client.close()
+            self._shared_client = None
 
     def ask(
         self,
@@ -210,67 +237,68 @@ class ApiWrapperClient:
             if max_wall_seconds is not None
             else self.read_timeout
         )
+        req_timeout = _build_timeout(
+            connect_timeout=min(self.connect_timeout, max_wall_seconds) if max_wall_seconds else self.connect_timeout,
+            read_timeout=effective_read,
+            write_timeout=min(DEFAULT_WRITE_TIMEOUT_S, max_wall_seconds) if max_wall_seconds else DEFAULT_WRITE_TIMEOUT_S,
+            pool_timeout=min(DEFAULT_POOL_TIMEOUT_S, max_wall_seconds) if max_wall_seconds else DEFAULT_POOL_TIMEOUT_S,
+        )
 
+        client, should_close = self._acquire_client(req_timeout)
         try:
-            with _make_httpx_client(
-                connect_timeout=self.connect_timeout,
-                read_timeout=effective_read,
-                transport=self._transport,
-            ) as client:
-                with client.stream("POST", self.ask_url, headers=headers, json=payload) as resp:
-                    http_status = int(resp.status_code)
-                    if http_status != 200:
-                        return _fail("http_error", f"HTTP {http_status}")
+            with client.stream("POST", self.ask_url, headers=headers, json=payload, timeout=req_timeout) as resp:
+                http_status = int(resp.status_code)
+                if http_status != 200:
+                    return _fail("http_error", f"HTTP {http_status}")
 
-                    for raw_line in resp.iter_lines():
-                        if (
-                            max_wall_seconds is not None
-                            and (self._clock() - started) >= float(max_wall_seconds)
-                        ):
-                            return _fail("wall_timeout", f"üst süre doldu ({max_wall_seconds}s)")
+                for raw_line in resp.iter_lines():
+                    if (
+                        max_wall_seconds is not None
+                        and (self._clock() - started) >= float(max_wall_seconds)
+                    ):
+                        return _fail("wall_timeout", f"üst süre doldu ({max_wall_seconds}s)")
 
-                        if not raw_line or not raw_line.strip():
-                            continue
-                        if raw_line.startswith(":"):
-                            continue
-                        if not raw_line.startswith("data:"):
-                            continue
+                    if not raw_line or not raw_line.strip():
+                        continue
+                    if raw_line.startswith(":"):
+                        continue
+                    if not raw_line.startswith("data:"):
+                        continue
 
-                        json_part = raw_line[5:].strip()
-                        if not json_part:
-                            return _fail("invalid_payload", "boş data satırı")
-                        try:
-                            event = json.loads(json_part)
-                        except json.JSONDecodeError:
-                            return _fail("invalid_payload", "JSON çözülemedi")
-                        if not isinstance(event, dict):
-                            return _fail("invalid_payload", "JSON nesne değil")
+                    json_part = raw_line[5:].strip()
+                    if not json_part:
+                        return _fail("invalid_payload", "boş data satırı")
+                    try:
+                        event = json.loads(json_part)
+                    except json.JSONDecodeError:
+                        return _fail("invalid_payload", "JSON çözülemedi")
+                    if not isinstance(event, dict):
+                        return _fail("invalid_payload", "JSON nesne değil")
 
-                        status = event.get("status")
-                        if status == "wait":
-                            wait_events += 1
-                            continue
-                        if status == "done":
-                            text = event.get("text")
-                            if not isinstance(text, str) or not text.strip():
-                                return _fail("invalid_payload", "done satırında text boş")
-                            rec = AIAttemptRecord(
-                                provider=self.name,
-                                model=chosen_model,
-                                ok=True,
-                                outcome="done",
-                                http_status=http_status,
-                                wait_events=wait_events,
-                                elapsed_s=round(max(0.0, self._clock() - started), 3),
-                                detail=None,
-                            )
-                            return text, rec
-                        if status == "problem":
-                            return _fail("problem", "sunucu problem bildirdi")
-                        return _fail("invalid_payload", "tanınmayan status değeri")
+                    status = event.get("status")
+                    if status == "wait":
+                        wait_events += 1
+                        continue
+                    if status == "done":
+                        text = event.get("text")
+                        if not isinstance(text, str) or not text.strip():
+                            return _fail("invalid_payload", "done satırında text boş")
+                        rec = AIAttemptRecord(
+                            provider=self.name,
+                            model=chosen_model,
+                            ok=True,
+                            outcome="done",
+                            http_status=http_status,
+                            wait_events=wait_events,
+                            elapsed_s=round(max(0.0, self._clock() - started), 3),
+                            detail=None,
+                        )
+                        return text, rec
+                    if status == "problem":
+                        return _fail("problem", "sunucu problem bildirdi")
+                    return _fail("invalid_payload", "tanınmayan status değeri")
 
-                    # Akış "done" veya "problem" gelmeden kapandı (kural 4).
-                    return _fail("stream_closed", "akış done/problem olmadan kapandı")
+                return _fail("stream_closed", "akış done/problem olmadan kapandı")
 
         except httpx.ReadTimeout:
             return _fail("read_timeout", f"{int(self.read_timeout)}s okuma sessizliği")
@@ -278,6 +306,9 @@ class ApiWrapperClient:
             return _fail("connect_timeout", f"{int(self.connect_timeout)}s bağlanma zaman aşımı")
         except httpx.HTTPError as exc:
             return _fail("connection_error", type(exc).__name__)
+        finally:
+            if should_close:
+                client.close()
 
 
 def _extract_gemini_text(body: Mapping[str, Any]) -> str | None:
@@ -297,7 +328,6 @@ def _extract_gemini_text(body: Mapping[str, Any]) -> str | None:
     for part in parts:
         if not isinstance(part, Mapping):
             continue
-        # Gemini 2.5 thinking parçalarını görünür yanıta karıştırma.
         if part.get("thought") is True:
             continue
         piece = part.get("text")
@@ -309,6 +339,8 @@ def _extract_gemini_text(body: Mapping[str, Any]) -> str | None:
 
 class GeminiFreeClient:
     """Ücretsiz Gemini REST (`generateContent`) yedek istemcisi (SDK'sız, hafif `httpx`)."""
+
+    cooldown_on_failure: bool = False
 
     def __init__(
         self,
@@ -342,6 +374,26 @@ class GeminiFreeClient:
         self.temperature = temperature
         self._transport = transport
         self._clock = clock
+        self._client_lock = threading.Lock()
+        self._shared_client: httpx.Client | None = None
+
+    def _acquire_client(self, req_timeout: httpx.Timeout) -> tuple[httpx.Client, bool]:
+        if self._transport is not None:
+            return httpx.Client(timeout=req_timeout, follow_redirects=False, transport=self._transport), True
+        with self._client_lock:
+            if self._shared_client is None or self._shared_client.is_closed:
+                base_timeout = _build_timeout(
+                    connect_timeout=self.connect_timeout,
+                    read_timeout=self.read_timeout,
+                )
+                self._shared_client = httpx.Client(timeout=base_timeout, follow_redirects=False)
+            return self._shared_client, False
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._shared_client is not None and not self._shared_client.is_closed:
+                self._shared_client.close()
+            self._shared_client = None
 
     def ask(
         self,
@@ -370,7 +422,6 @@ class GeminiFreeClient:
         if self.temperature is not None:
             body["generationConfig"] = {"temperature": float(self.temperature)}
 
-        # API anahtarı URL sorgu parametresine DEĞİL yalnızca başlığa yazılır.
         headers = {
             "x-goog-api-key": self._api_key,
             "Content-Type": "application/json",
@@ -379,6 +430,12 @@ class GeminiFreeClient:
             min(self.read_timeout, float(max_wall_seconds))
             if max_wall_seconds is not None
             else self.read_timeout
+        )
+        req_timeout = _build_timeout(
+            connect_timeout=min(self.connect_timeout, max_wall_seconds) if max_wall_seconds else self.connect_timeout,
+            read_timeout=effective_read,
+            write_timeout=min(DEFAULT_WRITE_TIMEOUT_S, max_wall_seconds) if max_wall_seconds else DEFAULT_WRITE_TIMEOUT_S,
+            pool_timeout=min(DEFAULT_POOL_TIMEOUT_S, max_wall_seconds) if max_wall_seconds else DEFAULT_POOL_TIMEOUT_S,
         )
 
         started = self._clock()
@@ -401,59 +458,66 @@ class GeminiFreeClient:
                 detail=safe_detail,
             )
 
+        client, should_close = self._acquire_client(req_timeout)
         try:
-            with _make_httpx_client(
-                connect_timeout=self.connect_timeout,
-                read_timeout=effective_read,
-                transport=self._transport,
-            ) as client:
-                resp = client.post(url, headers=headers, json=body)
-                http_status = int(resp.status_code)
-                if http_status != 200:
-                    return _fail("http_error", f"HTTP {http_status}")
-                try:
-                    data = resp.json()
-                except ValueError:
-                    return _fail("invalid_payload", "JSON çözülemedi")
-                if not isinstance(data, dict):
-                    return _fail("invalid_payload", "JSON nesne değil")
-                text = _extract_gemini_text(data)
-                if not text:
-                    return _fail("empty_or_blocked", "boş veya filtrelenmiş yanıt")
-                return text, AIAttemptRecord(
-                    provider=self.name,
-                    model=chosen_model,
-                    ok=True,
-                    outcome="done",
-                    http_status=http_status,
-                    wait_events=0,
-                    elapsed_s=round(max(0.0, self._clock() - started), 3),
-                    detail=None,
-                )
+            resp = client.post(url, headers=headers, json=body, timeout=req_timeout)
+            http_status = int(resp.status_code)
+            if max_wall_seconds is not None and self._clock() - started >= max_wall_seconds:
+                return _fail("wall_timeout", "sağlayıcı süre bütçesi doldu")
+            if http_status != 200:
+                return _fail("http_error", f"HTTP {http_status}")
+            try:
+                data = resp.json()
+            except ValueError:
+                return _fail("invalid_payload", "JSON çözülemedi")
+            if not isinstance(data, dict):
+                return _fail("invalid_payload", "JSON nesne değil")
+            text = _extract_gemini_text(data)
+            if not text:
+                return _fail("empty_or_blocked", "boş veya filtrelenmiş yanıt")
+            return text, AIAttemptRecord(
+                provider=self.name,
+                model=chosen_model,
+                ok=True,
+                outcome="done",
+                http_status=http_status,
+                wait_events=0,
+                elapsed_s=round(max(0.0, self._clock() - started), 3),
+                detail=None,
+            )
         except httpx.ReadTimeout:
             return _fail("read_timeout", f"{int(effective_read)}s okuma zaman aşımı")
         except httpx.ConnectTimeout:
             return _fail("connect_timeout", f"{int(self.connect_timeout)}s bağlanma zaman aşımı")
         except httpx.HTTPError as exc:
             return _fail("connection_error", type(exc).__name__)
+        finally:
+            if should_close:
+                client.close()
 
 
 class AIClientRouter:
-    """Sıralı AI istemci yönlendiricisi: ApiWrapper -> Gemini #1 -> Gemini #2 -> normal alarm.
+    """Sıralı AI istemci yönlendiricisi: ApiWrapper (soğuma korumalı) -> Gemini #1 -> Gemini #2 -> normal alarm.
 
-    Her yeni `ask()` çağrısı zinciri EN BAŞTAN (ApiWrapper'dan) dener.
-    Bir sağlayıcı başarısız olursa aynı soru ona tekrar gönderilmez; sıradaki
-    yedeğe geçilir. Hepsi düşerse `fallback_to_normal_alarm=True` döner.
+    ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için `wrapper_cooldown_seconds`
+    süresince soğumaya alınır ve istekler doğrudan yedek Gemini sağlayıcılarına gider.
+    Soğuma süresi dolduğunda zincir yeniden ApiWrapper'ı dener; başarılı olursa soğuma kalkar.
     """
 
     def __init__(
         self,
         providers: Sequence[AIProviderClient],
         *,
+        wrapper_cooldown_seconds: float = DEFAULT_WRAPPER_COOLDOWN_S,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        if not math.isfinite(wrapper_cooldown_seconds) or wrapper_cooldown_seconds < 0:
+            raise ValueError("wrapper_cooldown_seconds sıfır veya pozitif sonlu sayı olmalı")
         self.providers: tuple[AIProviderClient, ...] = tuple(providers)
+        self.wrapper_cooldown_seconds = float(wrapper_cooldown_seconds)
         self._clock = clock
+        self._cooldown_lock = threading.Lock()
+        self._cooldown_until: dict[str, float] = {}
 
     @classmethod
     def from_env(
@@ -462,6 +526,8 @@ class AIClientRouter:
         *,
         wrapper_transport: httpx.BaseTransport | None = None,
         gemini_transport: httpx.BaseTransport | None = None,
+        transport: httpx.BaseTransport | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> "AIClientRouter":
         source = env if env is not None else os.environ
 
@@ -470,7 +536,10 @@ class AIClientRouter:
 
         providers: list[AIProviderClient] = []
 
-        # 1) Birincil: ApiWrapper (/v1/ask) — model her zaman otomatik (gövdede gönderilmez)
+        eff_wrapper_transport = wrapper_transport if wrapper_transport is not None else transport
+        eff_gemini_transport = gemini_transport if gemini_transport is not None else transport
+
+        # 1) Birincil: ApiWrapper (/v1/ask) — model otomatik (gövdede gönderilmez)
         wrapper_url = _get("AI_WRAPPER_BASE_URL")
         wrapper_key = _get("AI_WRAPPER_API_KEY")
         if wrapper_url and wrapper_key:
@@ -480,42 +549,96 @@ class AIClientRouter:
                     wrapper_key,
                     model=None,
                     name="api_wrapper",
-                    transport=wrapper_transport,
+                    transport=eff_wrapper_transport,
+                    clock=clock,
                 )
             )
 
-        gemini_base = _get("GEMINI_BASE_URL") or DEFAULT_GEMINI_BASE_URL
+        cooldown_raw = _get("AI_WRAPPER_COOLDOWN_SN")
+        cooldown_s = DEFAULT_WRAPPER_COOLDOWN_S
+        if cooldown_raw:
+            try:
+                parsed_cd = float(cooldown_raw)
+                if math.isfinite(parsed_cd) and parsed_cd >= 0:
+                    cooldown_s = parsed_cd
+            except ValueError:
+                cooldown_s = DEFAULT_WRAPPER_COOLDOWN_S
 
-        # 2) Yedek 1: Ücretsiz Gemini #1 — sabit dengeli model (DEFAULT_GEMINI_MODEL)
+        gemini_base = _get("GEMINI_BASE_URL") or DEFAULT_GEMINI_BASE_URL
+        gemini_model = _get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+
+        # 2) Yedek 1: Ücretsiz Gemini #1
         gem_key_1 = _get("GEMINI_API_KEY_1") or _get("GEMINI_API_KEY")
         if gem_key_1:
             providers.append(
                 GeminiFreeClient(
                     gem_key_1,
-                    model=DEFAULT_GEMINI_MODEL,
+                    model=gemini_model,
                     name="gemini_free_1",
                     base_url=gemini_base,
-                    transport=gemini_transport,
+                    transport=eff_gemini_transport,
+                    clock=clock,
                 )
             )
 
-        # 3) Yedek 2: Ücretsiz Gemini #2 — sabit dengeli model (DEFAULT_GEMINI_MODEL)
+        # 3) Yedek 2: Ücretsiz Gemini #2
         gem_key_2 = _get("GEMINI_API_KEY_2")
-        if gem_key_2:
+        if gem_key_2 and gem_key_2 != gem_key_1:
             providers.append(
                 GeminiFreeClient(
                     gem_key_2,
-                    model=DEFAULT_GEMINI_MODEL,
+                    model=gemini_model,
                     name="gemini_free_2",
                     base_url=gemini_base,
-                    transport=gemini_transport,
+                    transport=eff_gemini_transport,
+                    clock=clock,
                 )
             )
 
-        return cls(providers)
+        return cls(providers, wrapper_cooldown_seconds=cooldown_s, clock=clock)
 
     def provider_names(self) -> tuple[str, ...]:
         return tuple(p.name for p in self.providers)
+
+    def _should_cooldown(self, provider: Any) -> bool:
+        return bool(
+            self.wrapper_cooldown_seconds > 0
+            and getattr(provider, "cooldown_on_failure", isinstance(provider, ApiWrapperClient))
+        )
+
+    def _cooldown_remaining(self, provider_name: str, now: float | None = None) -> float:
+        cur = self._clock() if now is None else now
+        with self._cooldown_lock:
+            until = self._cooldown_until.get(provider_name, 0.0)
+            if until <= cur:
+                self._cooldown_until.pop(provider_name, None)
+                return 0.0
+            return round(max(0.0, until - cur), 3)
+
+    def _trip_cooldown(self, provider: Any) -> None:
+        if not self._should_cooldown(provider):
+            return
+        with self._cooldown_lock:
+            self._cooldown_until[provider.name] = self._clock() + self.wrapper_cooldown_seconds
+
+    def _clear_cooldown(self, provider: Any) -> None:
+        with self._cooldown_lock:
+            self._cooldown_until.pop(provider.name, None)
+
+    def reset_cooldowns(self) -> None:
+        with self._cooldown_lock:
+            self._cooldown_until.clear()
+
+    def cooldown_status(self) -> dict[str, float]:
+        now = self._clock()
+        out: dict[str, float] = {}
+        with self._cooldown_lock:
+            expired = [k for k, until in self._cooldown_until.items() if until <= now]
+            for k in expired:
+                self._cooldown_until.pop(k, None)
+            for k, until in self._cooldown_until.items():
+                out[k] = round(max(0.0, until - now), 1)
+        return out
 
     def ask(
         self,
@@ -523,21 +646,57 @@ class AIClientRouter:
         *,
         system: str | None = None,
         max_wall_seconds_per_provider: float | None = None,
+        max_total_seconds: float | None = None,
     ) -> AIAskResult:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
+        if max_total_seconds is not None and (not math.isfinite(max_total_seconds) or max_total_seconds <= 0):
+            raise ValueError("max_total_seconds sonlu ve pozitif olmalı")
+        if max_wall_seconds_per_provider is not None and (
+            not math.isfinite(max_wall_seconds_per_provider) or max_wall_seconds_per_provider <= 0
+        ):
+            raise ValueError("max_wall_seconds_per_provider sonlu ve pozitif olmalı")
 
         started = self._clock()
         attempts: list[AIAttemptRecord] = []
 
         for provider in self.providers:
+            now = self._clock()
+            if max_total_seconds is not None and (now - started) >= max_total_seconds:
+                break
+
+            rem_cd = self._cooldown_remaining(provider.name, now)
+            if rem_cd > 0:
+                attempts.append(
+                    AIAttemptRecord(
+                        provider=provider.name,
+                        model=provider.model,
+                        ok=False,
+                        outcome="cooldown_skip",
+                        http_status=None,
+                        wait_events=0,
+                        elapsed_s=0.0,
+                        detail=f"soğumada ({int(round(rem_cd))}s kaldı)",
+                    )
+                )
+                continue
+
+            budget = max_wall_seconds_per_provider
+            if max_total_seconds is not None:
+                remaining = max_total_seconds - (now - started)
+                if remaining <= 0:
+                    break
+                budget = remaining if budget is None else min(budget, remaining)
+
             text, rec = provider.ask(
                 prompt,
                 system=system,
-                max_wall_seconds=max_wall_seconds_per_provider,
+                max_wall_seconds=budget,
             )
             attempts.append(rec)
-            if rec.ok and text:
+
+            if rec.ok and text and (max_total_seconds is None or self._clock() - started < max_total_seconds):
+                self._clear_cooldown(provider)
                 return AIAskResult(
                     ok=True,
                     text=text,
@@ -547,6 +706,9 @@ class AIClientRouter:
                     total_elapsed_s=round(max(0.0, self._clock() - started), 3),
                     attempts=tuple(attempts),
                 )
+
+            if not rec.ok:
+                self._trip_cooldown(provider)
 
         return AIAskResult(
             ok=False,
@@ -563,20 +725,138 @@ class AIClientRouter:
         bundle: Mapping[str, Any],
         *,
         parse_response: bool = True,
-        require_verdict: bool = False,
+        min_words: int = API_MIN_WORDS,
+        max_words: int = API_MAX_WORDS,
         max_wall_seconds_per_provider: float | None = None,
+        max_total_seconds: float | None = None,
     ) -> dict[str, Any]:
-        """`build_api_prompt()` çıktısını (`system` + `user` ayrı) zincire gönderir."""
-        result = self.ask(
-            str(bundle["user"]),
-            system=str(bundle.get("system") or "") or None,
-            max_wall_seconds_per_provider=max_wall_seconds_per_provider,
+        """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
+        usr_prompt = str(bundle["user"])
+        sys_prompt = str(bundle.get("system") or "") or None
+        if not usr_prompt.strip():
+            raise ValueError("prompt boş olamaz")
+        if max_total_seconds is not None and (not math.isfinite(max_total_seconds) or max_total_seconds <= 0):
+            raise ValueError("max_total_seconds sonlu ve pozitif olmalı")
+        if max_wall_seconds_per_provider is not None and (
+            not math.isfinite(max_wall_seconds_per_provider) or max_wall_seconds_per_provider <= 0
+        ):
+            raise ValueError("max_wall_seconds_per_provider sonlu ve pozitif olmalı")
+
+        if not parse_response:
+            result = self.ask(
+                usr_prompt,
+                system=sys_prompt,
+                max_wall_seconds_per_provider=max_wall_seconds_per_provider,
+                max_total_seconds=max_total_seconds,
+            )
+            return {
+                "ok": result.ok,
+                "result": result,
+                "client_result": result,
+                "parsed": None,
+                "fallback_to_normal_alarm": result.fallback_to_normal_alarm,
+            }
+
+        started = self._clock()
+        attempts: list[AIAttemptRecord] = []
+        last_parsed: dict[str, Any] | None = None
+
+        for provider in self.providers:
+            now = self._clock()
+            if max_total_seconds is not None and (now - started) >= max_total_seconds:
+                break
+
+            rem_cd = self._cooldown_remaining(provider.name, now)
+            if rem_cd > 0:
+                attempts.append(
+                    AIAttemptRecord(
+                        provider=provider.name,
+                        model=provider.model,
+                        ok=False,
+                        outcome="cooldown_skip",
+                        http_status=None,
+                        wait_events=0,
+                        elapsed_s=0.0,
+                        detail=f"soğumada ({int(round(rem_cd))}s kaldı)",
+                    )
+                )
+                continue
+
+            budget = max_wall_seconds_per_provider
+            if max_total_seconds is not None:
+                remaining = max_total_seconds - (now - started)
+                if remaining <= 0:
+                    break
+                budget = remaining if budget is None else min(budget, remaining)
+
+            text, rec = provider.ask(
+                usr_prompt,
+                system=sys_prompt,
+                max_wall_seconds=budget,
+            )
+
+            if max_total_seconds is not None and (self._clock() - started) >= max_total_seconds:
+                attempts.append(rec)
+                if not rec.ok:
+                    self._trip_cooldown(provider)
+                break
+
+            if not rec.ok or not text:
+                attempts.append(rec)
+                self._trip_cooldown(provider)
+                continue
+
+            self._clear_cooldown(provider)
+            parsed = parse_ai_response(text, min_words=min_words, max_words=max_words)
+            last_parsed = parsed
+
+            if parsed["ok_for_telegram"]:
+                attempts.append(rec)
+                result = AIAskResult(
+                    ok=True,
+                    text=text,
+                    provider=provider.name,
+                    model=rec.model,
+                    fallback_to_normal_alarm=False,
+                    total_elapsed_s=round(max(0.0, self._clock() - started), 3),
+                    attempts=tuple(attempts),
+                )
+                return {
+                    "ok": True,
+                    "result": result,
+                    "client_result": result,
+                    "parsed": parsed,
+                    "fallback_to_normal_alarm": False,
+                }
+
+            val = parsed["validation"]
+            err_msg = val.get("error") or ", ".join(val.get("fatal_warnings") or val.get("warnings") or ["gecersiz"])
+            attempts.append(
+                AIAttemptRecord(
+                    provider=rec.provider,
+                    model=rec.model,
+                    ok=False,
+                    outcome="validation_failed",
+                    http_status=rec.http_status,
+                    wait_events=rec.wait_events,
+                    elapsed_s=rec.elapsed_s,
+                    detail=str(err_msg)[:200],
+                )
+            )
+
+        result = AIAskResult(
+            ok=False,
+            text=None,
+            provider=None,
+            model=None,
+            fallback_to_normal_alarm=True,
+            total_elapsed_s=round(max(0.0, self._clock() - started), 3),
+            attempts=tuple(attempts),
         )
-        parsed: dict[str, Any] | None = None
-        if result.ok and result.text and parse_response:
-            parsed = parse_ai_response(result.text, require_verdict=require_verdict)
         return {
+            "ok": False,
             "result": result,
-            "parsed": parsed,
-            "fallback_to_normal_alarm": result.fallback_to_normal_alarm,
+            "client_result": result,
+            "parsed": last_parsed,
+            "fallback_to_normal_alarm": True,
         }

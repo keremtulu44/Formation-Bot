@@ -47,18 +47,19 @@ API_STANDARD_BUDGET = PromptBudget(
     name="standard",
     system_target=3200,
     system_hard_max=4000,
-    user_target=5200,
-    user_hard_max=6000,
-    total_hard_max=10000,
+    user_target=3600,
+    user_hard_max=4000,
+    total_hard_max=8000,
     section_targets={
-        "meta": 420,
-        "tetikleyici": 350,
-        "grafikler": 2250,
-        "replay": 1350,
-        "genel_arastirma": 700,
-        "kap_baglam": 1050,
-        "kap_durum": 200,
-        "ek_baglam_diger": 1000,
+        "meta": 320,
+        "tetikleyici": 380,
+        "mtf_ozet": 360,
+        "grafikler": 1800,
+        "replay": 1000,
+        "genel_arastirma": 180,
+        "kap_baglam": 800,
+        "kap_durum": 180,
+        "ek_baglam_diger": 800,
     },
 )
 
@@ -71,10 +72,11 @@ API_EXTENDED_BUDGET = PromptBudget(
     total_hard_max=13500,
     section_targets={
         "meta": 450,
-        "tetikleyici": 450,
+        "tetikleyici": 480,
+        "mtf_ozet": 500,
         "grafikler": 2600,
         "replay": 1600,
-        "genel_arastirma": 800,
+        "genel_arastirma": 280,
         "kap_baglam": 1100,
         "kap_durum": 250,
         "ek_baglam_diger": 2500,
@@ -86,7 +88,7 @@ PROMPT_BUDGETS: dict[str, PromptBudget] = {
     "extended": API_EXTENDED_BUDGET,
 }
 
-_SINGLE_TAGS = ("meta", "tetikleyici", "grafikler", "replay", "genel_arastirma")
+_SINGLE_TAGS = ("meta", "tetikleyici", "mtf_ozet", "grafikler", "replay", "genel_arastirma")
 _TAG_PATTERNS: dict[str, re.Pattern[str]] = {
     tag: re.compile(rf"<{tag}\b[^>]*>.*?</{tag}>", re.DOTALL) for tag in _SINGLE_TAGS
 }

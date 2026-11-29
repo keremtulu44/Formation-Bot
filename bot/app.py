@@ -1129,6 +1129,12 @@ def main_loop():
         _pkg.logger.warning(f"KAP arka plan toplayıcısı kapatılamadı: {e}")
     finally:
         setattr(_pkg, "_kap_runner_ref", None)
+    try:
+        from ai_prompt.service import reset_shared_live_router
+
+        reset_shared_live_router()
+    except Exception as e:
+        _pkg.logger.debug("Paylaşımlı AI router kapatılamadı: %s", e)
     # Webhook modunda: kapanışta gelen güncellemeler 503 alsın (Telegram tekrar
     # dener; yarım kalan komut yanıtı üretilmez).
     setattr(_pkg, "_telegram_update_processor_ref", None)

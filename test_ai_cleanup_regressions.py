@@ -1,0 +1,159 @@
+"""AI akışı temizliği: veri koruma, paylaşımlı soğuma ve doğrulama kapıları (ağ yok)."""
+from copy import deepcopy
+from datetime import datetime
+import json
+from types import SimpleNamespace
+
+import httpx
+import pandas as pd
+import pytest
+
+import config
+from ai_prompt import build_api_prompt, build_from_local_cache, parse_ai_response
+from ai_prompt import service
+from ai_prompt.budget import utf16_len
+from test_ai_live_integration import (
+    VALID_AI_REPLY,
+    _mock_router_wrapper_ok,
+    _sample_alert_data,
+)
+from test_ai_prompt_budget import _worst_kap_payload, _worst_trigger
+
+CUT = config.ISTANBUL_TZ.localize(datetime(2026, 9, 25, 18, 5))
+
+
+@pytest.fixture(scope="module")
+def packet():
+    return build_from_local_cache("BIMAS", as_of=CUT, main_tf="4h", render_charts=False)
+
+
+def _frames_and_packet(monkeypatch, packet, memory):
+    monkeypatch.setattr(service, "build_from_local_cache", lambda *a, **k: packet)
+    monkeypatch.setattr(service, "build_from_frames", lambda *a, **k: packet)
+    frame = pd.DataFrame({"close": [100.0] * 5})
+    if not memory:
+        return None
+    return SimpleNamespace(to_dataframe=lambda _: frame, to_gunluk_dataframe=lambda _: None)
+
+
+@pytest.mark.parametrize("memory", [False, True])
+def test_manual_cache_and_memory_reject_unsafe_output_equally(monkeypatch, packet, memory):
+    import test_ai_live_integration as integration
+
+    manager = _frames_and_packet(monkeypatch, packet, memory)
+    bad = VALID_AI_REPLY.replace("2s yapı yukarı yönlü", "hemen al fırsatı; 2s yapı yukarı yönlü")
+    monkeypatch.setattr(integration, "VALID_AI_REPLY", bad)
+    reply = service.run_manual_ai_analysis(
+        "BIMAS",
+        deque_manager=manager,
+        now=CUT,
+        router=_mock_router_wrapper_ok(),
+    )
+    assert "AI analizi alınamadı (validation_failed)" in reply
+    assert "hemen al" not in reply and "🧭 Genel Tablo" not in reply
+
+
+@pytest.mark.parametrize("memory", [False, True])
+@pytest.mark.parametrize("failure", ["prompt_error", "client_error"])
+def test_manual_paths_handle_prompt_and_client_exceptions(monkeypatch, packet, memory, failure):
+    manager = _frames_and_packet(monkeypatch, packet, memory)
+    router = _mock_router_wrapper_ok()
+
+    def fail(*a, **kw):
+        raise RuntimeError("synthetic failure")
+
+    if failure == "prompt_error":
+        monkeypatch.setattr(service, "build_api_prompt", fail)
+    else:
+        monkeypatch.setattr(router, "ask_bundle", fail)
+    reply = service.run_manual_ai_analysis("BIMAS", deque_manager=manager, now=CUT, router=router)
+    assert f"AI analizi alınamadı ({failure})" in reply
+
+
+def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms(monkeypatch, packet):
+    """Canlı alarmlarda ApiWrapper hata verdiğinde paylaşımlı router üzerinde soğuma korunmalı
+    ve bir sonraki alarmda ApiWrapper sıkıştırılmadan doğrudan Gemini yedeğine gidilmelidir.
+    """
+    _frames_and_packet(monkeypatch, packet, False)
+    wrapper_calls = {"n": 0}
+    gem_calls = {"n": 0}
+
+    from ai_prompt import AIClientRouter, ApiWrapperClient, GeminiFreeClient
+
+    live_router = AIClientRouter(
+        [
+            ApiWrapperClient(
+                "https://wrap.example.test",
+                "w-key",
+                transport=httpx.MockTransport(
+                    lambda req: (
+                        wrapper_calls.__setitem__("n", wrapper_calls["n"] + 1),
+                        httpx.Response(200, text='data: {"status":"problem"}\n'),
+                    )[1]
+                ),
+            ),
+            GeminiFreeClient(
+                "g1-key",
+                name="gemini_free_1",
+                transport=httpx.MockTransport(
+                    lambda req: (
+                        gem_calls.__setitem__("n", gem_calls["n"] + 1),
+                        httpx.Response(
+                            200,
+                            json={"candidates": [{"content": {"parts": [{"text": VALID_AI_REPLY}]}}]},
+                        ),
+                    )[1]
+                ),
+            ),
+        ],
+        wrapper_cooldown_seconds=600.0,
+    )
+    monkeypatch.setattr(service, "get_shared_live_router", lambda: live_router)
+
+    alert1 = _sample_alert_data()
+    alert2 = _sample_alert_data()
+    assert service.enrich_alarm_with_ai(alert1, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
+    assert service.enrich_alarm_with_ai(alert2, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
+    assert wrapper_calls["n"] == 1  # İkinci alarmda ApiWrapper HİÇ çağrılmadı!
+    assert gem_calls["n"] == 2
+
+
+def test_compact_context_compacts_labels_without_dropping_evidence(packet):
+    before = deepcopy(packet)
+    kwargs = dict(trigger=_worst_trigger(), kap_context=_worst_kap_payload())
+    std_bundle = build_api_prompt(packet, **kwargs)
+    assert utf16_len(std_bundle["user"]) <= 4000
+
+    normal = build_api_prompt(packet, budget="extended", **kwargs)
+    compact = build_api_prompt(packet, budget="extended", compact_context=True, **kwargs)
+    stable = lambda text: [
+        line
+        for line in text.splitlines()
+        if not line.startswith(("Durum: dış yapı=", "Durum: hacim=", "Dış yapı durumu:", "Hacim motoru:"))
+    ]
+    assert stable(normal["user"]) == stable(compact["user"])
+    assert utf16_len(compact["user"]) < utf16_len(normal["user"])
+    assert packet == before
+    assert "hazır değil" in compact["user"]
+    assert compact["metadata"]["kap_rules_included"]
+
+
+def test_telegram_utf16_limit_rejects_without_cutting_conditions(monkeypatch, packet):
+    _frames_and_packet(monkeypatch, packet, False)
+    payload = _sample_alert_data()
+    payload["bar_metni"] = "🕯" * 1800
+    with pytest.raises(ValueError, match="uzunluk"):
+        service.format_ai_alarm_message(payload, parse_ai_response(VALID_AI_REPLY)["visible_text"])
+    assert not service.enrich_alarm_with_ai(
+        payload,
+        df_1h=pd.DataFrame({"close": [100.0] * 5}),
+        as_of=CUT,
+        router=_mock_router_wrapper_ok(),
+    )
+    assert "ai_yorum_mesaji" not in payload
+    json.dumps(payload, default=str)
+
+
+@pytest.mark.parametrize("value", [float("inf"), -float("inf"), float("nan"), True, -1, 0])
+def test_invalid_close_prices_are_not_rendered_as_financial_levels(value):
+    assert service._tr_price(value) == ""

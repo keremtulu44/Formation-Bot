@@ -357,11 +357,12 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
-        ("AI_SHADOW_LOG", False, "Gizli [AI_SONUC] gölge kaydı (varsayılan 1 = açık)"),
         ("AI_WRAPPER_BASE_URL", False, "ApiWrapper temel adresi (yalnız /v1/ask, model otomatik)"),
         ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı"),
-        ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (sabit model: gemini-3.8-flash)"),
-        ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (sabit model: gemini-3.8-flash)"),
+        ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
+        ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
+        ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
+        ("GEMINI_MODEL", False, "İsteğe bağlı Gemini model adı (varsayılan: gemini-2.5-flash)"),
         ("KAP_BAGLAM_AKTIF", False, "KAP arka plan SQLite WAL toplayıcısı (varsayılan 1 = açık)"),
         ("KAP_ARSIV_YOLU", False, "İsteğe bağlı KAP SQLite arşiv yolu (boş = DATA_DIR/kap_arsiv.sqlite)"),
         ("KAP_TARAMA_ARALIK_SN", False, "KAP tarama aralığı, saniye (varsayılan 180)"),
@@ -416,13 +417,6 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     if politika_ham and politika_ham not in {"P0", "P4", "P6"}:
         satir(WARN, f"YENI_DOMAIN_ALARM_POLITIKA tanınmıyor ({politika_ham})",
               "Desteklenen canlı politikalar: P0, P4, P6 (varsayılan P6).")
-    ai_shadow_ham = (degerler.get("AI_SHADOW_LOG") or "").strip().lower()
-    if ai_shadow_ham in {"1", "true", "yes", "on", "acik", "açık", "evet"}:
-        satir(WARN, "AI_SHADOW_LOG ortamda AÇIK",
-              "Gölge AI kayıtları yalnızca Supabase ai_yorum_test tablosuna yazar; Telegram yayını açmaz.")
-    elif ai_shadow_ham and ai_shadow_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}:
-        satir(WARN, f"AI_SHADOW_LOG değeri tanınmıyor ({ai_shadow_ham})",
-              "Belirsizliği önlemek için 0 veya 1 kullanın.")
     def _temiz(v: str) -> str:
         s = (v or "").strip()
         while len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
@@ -731,7 +725,7 @@ def kontrol_telegram(token: str, chat_id: str, mesaj_gonder: bool,
               "Grup/kanal yayını ayrı doğrulanır; public komutları PUBLIC_COMMANDS_ENABLED "
               "ve grup hedefiyle çalışır. Kişisel DM komutları isteniyorsa TELEGRAM_CHAT_ID ekleyin.")
     else:
-        satir(OK, "DM hedefi tanımlı: /formasyonlar · /durum · /tara · /grafik · /yardim",
+        satir(OK, "DM hedefi tanımlı: /formasyonlar · /durum · /tara · /grafik · /ai · /yardim",
               "getMe ve hedefin varlığı komut yolunun veya mesaj tesliminin çalıştığını kanıtlamaz; "
               "yetkili sohbetten komut deneyin. Aynı token'ı ikinci bir kopya da dinlerse "
               "Telegram 409 Conflict verebilir.")
@@ -1256,6 +1250,26 @@ def kontrol_render(url: str, test_key: str) -> None:
             elif isinstance(kuyruk.get("pending"), int) and kuyruk["pending"]:
                 satir(WARN, f"Bildirim kuyruğunda {kuyruk['pending']} bekleyen var",
                       f"En eski: {kuyruk.get('oldest_created') or '?'} · son hata: {_kisa(kuyruk.get('last_error') or 'yok', 120, test_key, url, hedef)} · deneme: {kuyruk.get('attempts')}")
+            ai_ist = govde.get("ai_istemci") if isinstance(govde.get("ai_istemci"), dict) else None
+            if isinstance(ai_ist, dict):
+                if ai_ist.get("aktif") and ai_ist.get("hazir"):
+                    zincir = " -> ".join(str(x) for x in (ai_ist.get("saglayicilar") or [])) or "?"
+                    ek_ai = f"model: {ai_ist.get('gemini_model') or 'gemini-2.5-flash'}"
+                    if ai_ist.get("wrapper_sogumada"):
+                        ek_ai += f" · ApiWrapper soğumada ({ai_ist.get('wrapper_kalan_soguma_sn', 0)}s)"
+                    satir(OK, f"Canlı AI yorum zinciri hazır ({zincir})", ek_ai)
+                elif ai_ist.get("aktif"):
+                    satir(WARN, "Canlıda AI_YORUM_AKTIF açık ama sağlayıcı anahtarı yok",
+                          "Render → Environment içine AI_WRAPPER_BASE_URL+AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 ekleyin; şimdilik düz kart gider.")
+                else:
+                    satir(OK, "Canlıda AI yorum kapalı (AI_YORUM_AKTIF=0)", "Klasik düz alarm kartları gönderilir.")
+            kap_ist = govde.get("kap_baglam") if isinstance(govde.get("kap_baglam"), dict) else None
+            if isinstance(kap_ist, dict) and kap_ist.get("aktif"):
+                if kap_ist.get("son_hata"):
+                    satir(WARN, "Canlı KAP toplayıcısında son hata kaydı var",
+                          _kisa(kap_ist.get("son_hata"), 160, test_key, url, hedef))
+                elif kap_ist.get("calisiyor"):
+                    satir(OK, "Canlı KAP arka plan toplayıcısı çalışıyor")
             kontrol_render_komut_durumu(govde)
         else:
             satir(FAIL, "200 döndü ama gövde beklenen JSON değil",

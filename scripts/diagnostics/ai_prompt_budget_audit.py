@@ -37,7 +37,6 @@ from ai_prompt import (  # noqa: E402
 from ai_prompt.api_messages import _build_system_prompt  # noqa: E402
 from ai_prompt.builder import ROOT as PROMPT_ROOT, _research as build_research  # noqa: E402
 from ai_prompt.kap_bridge import KAP_SYNTHESIS_INSTRUCTION  # noqa: E402
-from ai_prompt.verdict import HIDDEN_VERDICT_INSTRUCTION  # noqa: E402
 
 DEFAULT_DATES = ("2026-09-25", "2026-09-23")
 
@@ -158,18 +157,17 @@ def run_audit(
         "talimat_kisa_txt": utf16_len((PROMPT_ROOT / "talimat_kisa.txt").read_text(encoding="utf-8").strip()),
         "talimat_api_txt": utf16_len((PROMPT_ROOT / "talimat_api.txt").read_text(encoding="utf-8").strip()),
         "kap_synthesis_instruction": utf16_len(KAP_SYNTHESIS_INSTRUCTION),
-        "hidden_verdict_instruction": utf16_len(HIDDEN_VERDICT_INSTRUCTION),
     }
 
     system_variants = {}
     failures: list[str] = []
-    for name, modality, verdict, kap_rules in (
-        ("text_only_plain", "text_only", False, False),
-        ("text_only_verdict", "text_only", True, False),
-        ("text_only_verdict_kap_var", "text_only", True, True),
-        ("multimodal_verdict_kap_var", "multimodal", True, True),
+    for name, modality, kap_rules in (
+        ("text_only_plain", "text_only", False),
+        ("text_only_kap_var", "text_only", True),
+        ("multimodal_plain", "multimodal", False),
+        ("multimodal_kap_var", "multimodal", True),
     ):
-        txt = _build_system_prompt(modality, include_hidden_verdict=verdict, include_kap_rules=kap_rules)
+        txt = _build_system_prompt(modality, include_kap_rules=kap_rules)
         u16 = utf16_len(txt)
         system_variants[name] = {
             "utf16": u16,
@@ -199,6 +197,7 @@ def run_audit(
         for k in (
             "meta",
             "tetikleyici",
+            "mtf_ozet",
             "grafikler",
             "replay",
             "genel_arastirma",
@@ -243,22 +242,20 @@ def run_audit(
 
             # 3) API prompt variants
             try:
-                b_ps = build_api_prompt(strict_pkt, include_hidden_verdict=True)
+                b_ps = build_api_prompt(strict_pkt)
                 buckets["api_plain_strict_user"].append((b_ps["user_size"], case))
 
-                b_pr = build_api_prompt(retro_pkt, include_hidden_verdict=True)
+                b_pr = build_api_prompt(retro_pkt)
                 buckets["api_plain_retro_user"].append((b_pr["user_size"], case))
 
                 b_yok = build_api_prompt(
                     retro_pkt,
-                    include_hidden_verdict=True,
                     kap_context=_kap_yok_context(sym),
                 )
                 buckets["api_yok_retro_user"].append((b_yok["user_size"], case))
 
                 b_worst = build_api_prompt(
                     retro_pkt,
-                    include_hidden_verdict=True,
                     kap_context=_worst_kap_context(sym, cut_date),
                     trigger=trigger,
                 )
@@ -268,7 +265,6 @@ def run_audit(
                 b_worst_mm = build_api_prompt(
                     retro_pkt,
                     modality="multimodal",
-                    include_hidden_verdict=True,
                     kap_context=_worst_kap_context(sym, cut_date),
                     trigger=trigger,
                 )

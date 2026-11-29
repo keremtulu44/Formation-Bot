@@ -1,41 +1,64 @@
 """Canlı alarm ve DM `/ai` komutu için uçtan uca AI yorum orkestrasyon katmanı.
 
 Sorumluluklar:
-  - Sıralı sağlayıcı zincirini çalıştırır:
-      ApiWrapper (/v1/ask) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart yedeği.
-  - Hiçbir AI anahtarı tanımlı değilse 0 ms içinde çıkıp düz karta düşer.
-  - Başarılı ve Telegram doğrulamasından geçen AI yorumunu ana alarm mesajı olarak
-    biçimlendirir; gizli `[AI_SONUC ...]` bloğu Telegram alarmına ASLA sızmaz.
-  - `AI_SHADOW_LOG` açıksa gizli `[AI_SONUC ...]` 5-filtre kaydını yerel JSON'a ve
-    Supabase tanımlıysa `public.ai_yorum_test` tablosuna kaydeder.
-  - Herhangi bir hata, zaman aşımı veya yapısal doğrulama başarısızlığında istisna
-    yükseltmez; arayan katman kesintisiz olarak düz teknik kartı gönderir.
+  - Sıralı ve soğuma (cooldown) korumalı sağlayıcı zincirini çalıştırır:
+      ApiWrapper (/v1/ask) -> Gemini #1 -> Gemini #2 -> düz kart yedeği.
+  - ApiWrapper hata verdiğinde yorulmaması için paylaşımlı canlı router üzerinde
+    soğuma (varsayılan 600 sn) aktif kalır ve istekler doğrudan yedek Gemini API'lerine gider.
+  - Canlı çağrılarda geçici Matplotlib PNG çizimi yapılmaz (`render_charts=False`).
+  - Hem canlı alarmlarda hem manuel `/ai` komutunda aynı iki başlıklı, sıfır-edebiyat
+    standardını (`🧭 Genel Tablo` / `📍 Kritik Denge ve Seviyeler`, ≤120 kelime) uygular.
+  - AI asla alarm tetiklemesini engellemez veya filtrelemez; herhangi bir hata,
+    zaman aşımı veya doğrulama başarısızlığında arayan katman kesintisiz düz kartı gönderir.
 """
 from __future__ import annotations
 
 import logging
+import math
 import os
+import threading
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
 import config
 from secrets_redaction import redact_sensitive_text
 
-from .api_messages import API_PROMPT_VERSION, build_api_prompt
+from .api_messages import build_api_prompt
+from .budget import utf16_len
 from .builder import build_from_frames, build_from_local_cache
-from .client import AIClientRouter
-from .shadow_store import (
-    DEFAULT_LOCAL_SHADOW_FILE,
-    build_shadow_record,
-    save_shadow_record,
-)
+from .client import AIClientRouter, DEFAULT_GEMINI_MODEL, DEFAULT_WRAPPER_COOLDOWN_S, _clean_env_value
+from .commentary import format_telegram_ai_body
+from .compact import _time
 
 logger = logging.getLogger(__name__)
+_AI_ALARM_LOCK = threading.Lock()
+_AI_ALARM_COUNTS: Counter[str] = Counter()
+
+_LIVE_ROUTER_LOCK = threading.Lock()
+_LIVE_ROUTER_CACHE: tuple[tuple[Any, ...], AIClientRouter] | None = None
+
+
+def _note_alarm_outcome(outcome: Mapping[str, Any]) -> None:
+    reason = "ok" if outcome.get("ok") else str(outcome.get("reason") or "other")
+    if reason not in {
+        "ok",
+        "stale_or_unknown_data",
+        "all_providers_failed",
+        "validation_failed",
+        "packet_error",
+        "client_error",
+    }:
+        reason = "other"
+    with _AI_ALARM_LOCK:
+        _AI_ALARM_COUNTS[reason] += 1
+
 
 _TF_TR = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}
+_TF_LONG_TR = {"1h": "1 saat", "2h": "2 saat", "4h": "4 saat", "1d": "Günlük"}
 _STATE_TR = {
     "KIRILIM_TEYITLI": "Kırılım Teyitli",
     "RETEST_BASARILI": "Retest Başarılı",
@@ -49,6 +72,56 @@ _PROVIDER_LABEL = {
     "gemini_free_2": "Gemini #2",
 }
 _TELEGRAM_SAFE_MAX = 4000
+
+
+def _env_router_signature(env: Mapping[str, str]) -> tuple[str, ...]:
+    return (
+        _clean_env_value(env.get("AI_WRAPPER_BASE_URL")),
+        _clean_env_value(env.get("AI_WRAPPER_API_KEY")),
+        _clean_env_value(env.get("AI_WRAPPER_COOLDOWN_SN")),
+        _clean_env_value(env.get("GEMINI_API_KEY_1") or env.get("GEMINI_API_KEY")),
+        _clean_env_value(env.get("GEMINI_API_KEY_2")),
+        _clean_env_value(env.get("GEMINI_MODEL")),
+        _clean_env_value(env.get("GEMINI_BASE_URL")),
+    )
+
+
+def get_shared_live_router() -> AIClientRouter:
+    """Canlı alarmlar ve `/ai` arasında bağlantı havuzunu ve ApiWrapper soğumasını paylaşır."""
+    global _LIVE_ROUTER_CACHE
+    sig = _env_router_signature(os.environ)
+    with _LIVE_ROUTER_LOCK:
+        if _LIVE_ROUTER_CACHE is not None and _LIVE_ROUTER_CACHE[0] == sig:
+            return _LIVE_ROUTER_CACHE[1]
+        old_router = _LIVE_ROUTER_CACHE[1] if _LIVE_ROUTER_CACHE is not None else None
+        new_router = AIClientRouter.from_env(os.environ)
+        _LIVE_ROUTER_CACHE = (sig, new_router)
+    if old_router is not None:
+        for prov in old_router.providers:
+            close_fn = getattr(prov, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("Eski AI istemcisi kapatılamadı: %s", exc)
+    return new_router
+
+
+def reset_shared_live_router() -> None:
+    """Testler için paylaşımlı router ve soğuma durumunu sıfırlar."""
+    global _LIVE_ROUTER_CACHE
+    with _LIVE_ROUTER_LOCK:
+        old = _LIVE_ROUTER_CACHE[1] if _LIVE_ROUTER_CACHE is not None else None
+        _LIVE_ROUTER_CACHE = None
+    if old is not None:
+        old.reset_cooldowns()
+        for prov in old.providers:
+            close_fn = getattr(prov, "close", None)
+            if callable(close_fn):
+                try:
+                    close_fn()
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug("AI istemcisi sıfırlanırken kapatılamadı: %s", exc)
 
 
 def _current_secret_values(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
@@ -71,7 +144,7 @@ def _current_secret_values(env: Mapping[str, str] | None = None) -> tuple[str, .
 def is_ai_configured(env: Mapping[str, str] | None = None) -> bool:
     """En az bir AI sağlayıcısı (ApiWrapper veya Gemini #1/#2) yapılandırılmış mı?"""
     try:
-        router = AIClientRouter.from_env(env)
+        router = get_shared_live_router() if env is None else AIClientRouter.from_env(env)
         return len(router.providers) > 0
     except Exception:  # noqa: BLE001
         return False
@@ -79,18 +152,38 @@ def is_ai_configured(env: Mapping[str, str] | None = None) -> bool:
 
 def ai_health_summary(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """`/health` için sıfır ağ / sıfır sır AI istemci durumu özeti."""
+    cooldown_map: dict[str, float] = {}
+    gemini_model = DEFAULT_GEMINI_MODEL
+    cooldown_cfg = DEFAULT_WRAPPER_COOLDOWN_S
     try:
-        providers = list(AIClientRouter.from_env(env).provider_names())
+        router = get_shared_live_router() if env is None else AIClientRouter.from_env(env)
+        providers = list(router.provider_names())
+        cooldown_map = router.cooldown_status()
+        cooldown_cfg = router.wrapper_cooldown_seconds
+        for prov in router.providers:
+            if getattr(prov, "model", None):
+                gemini_model = str(prov.model)
+                break
     except Exception:  # noqa: BLE001
         providers = []
+
+    with _AI_ALARM_LOCK:
+        alarm_counts = dict(_AI_ALARM_COUNTS)
     aktif = bool(config.ai_yorum_enabled())
+    wrapper_rem = float(cooldown_map.get("api_wrapper", 0.0))
     return {
         "aktif": aktif,
         "dm_aktif": bool(config.ai_yorum_dm_enabled()),
         "public_aktif": bool(config.ai_yorum_public_enabled()),
-        "shadow_log_aktif": bool(config.ai_shadow_log_enabled()),
         "saglayicilar": providers,
+        "gemini_model": gemini_model,
+        "wrapper_soguma_suresi_sn": int(round(cooldown_cfg)),
+        "wrapper_sogumada": wrapper_rem > 0,
+        "wrapper_kalan_soguma_sn": wrapper_rem,
         "hazir": bool(aktif and providers),
+        "alarm_sonuclari_oturum": alarm_counts,
+        "alarm_toplam_butce_sn": config.AI_ALARM_TOPLAM_BUTCE_SN,
+        "alarm_saglayici_butce_sn": config.AI_ALARM_SAGLAYICI_BUTCE_SN,
     }
 
 
@@ -107,11 +200,28 @@ def _ensure_tz_frame(frame: pd.DataFrame | None) -> pd.DataFrame | None:
 def _tr_price(value: Any) -> str:
     try:
         num = float(value)
-        if pd.isna(num):
+        if isinstance(value, bool) or not math.isfinite(num) or num <= 0:
             return ""
         return f"{num:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
     except (TypeError, ValueError):
         return ""
+
+
+def _normalize_direction_label(raw: Any) -> str | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        if raw > 0:
+            return "yukarı"
+        if raw < 0:
+            return "aşağı"
+        return None
+    text = str(raw).strip()
+    if text in {"1", "+1", "up", "bullish", "yukari", "yukarı"}:
+        return "yukarı"
+    if text in {"-1", "down", "bearish", "asagi", "aşağı"}:
+        return "aşağı"
+    return text or None
 
 
 def _resolve_kap_archive_path(explicit_path: str | None = None) -> Path | None:
@@ -154,82 +264,8 @@ def _read_live_kap_context(
             origin=origin,  # type: ignore[arg-type]
             force=True,
         )
-    except Exception as exc:  # noqa: BLE001 - KAP okuma hatası AI'yi durdurmaz
-        logger.debug("KAP bağlamı okunamadı (%s): %s", symbol, type(exc).__name__)
-        return None
-
-
-def _resolve_shadow_local_path(explicit_path: str | os.PathLike[str] | None = None) -> Path | None:
-    if explicit_path is not None:
-        return Path(explicit_path)
-    data_dir = str(getattr(config, "DATA_DIR", "") or os.getenv("DATA_DIR") or "").strip()
-    if data_dir:
-        return Path(data_dir) / DEFAULT_LOCAL_SHADOW_FILE
-    try:
-        from state import paths as _state_paths
-
-        resolved = _state_paths.son_tarama_data_dir()
-        return Path(resolved) / DEFAULT_LOCAL_SHADOW_FILE
-    except Exception:  # noqa: BLE001
-        return Path(DEFAULT_LOCAL_SHADOW_FILE)
-
-
-def _make_shadow_supabase_store(explicit_store: Any = None) -> tuple[Any, bool]:
-    if explicit_store is not None:
-        return explicit_store, bool(getattr(explicit_store, "writable", False))
-    try:
-        from supabase_store import SupabaseStore
-
-        store = SupabaseStore.from_env(read_only=False)
-        if store is not None and getattr(store, "writable", False):
-            return store, True
     except Exception as exc:  # noqa: BLE001
-        logger.debug("AI gölge Supabase istemcisi açılamadı: %s", type(exc).__name__)
-    return None, False
-
-
-def _persist_shadow_safe(
-    packet: Mapping[str, Any],
-    bundle: Mapping[str, Any],
-    raw_ai_text: str,
-    *,
-    provider: str | None,
-    model: str | None,
-    source_kind: str,
-    trigger_kind: str | None,
-    kap_context: Mapping[str, Any] | None,
-    telegram_delivered: bool,
-    shadow_local_path: str | os.PathLike[str] | None = None,
-    shadow_store: Any = None,
-) -> dict[str, Any] | None:
-    if not config.ai_shadow_log_enabled():
-        return None
-    try:
-        model_label = f"{provider or 'ai'}:{model or 'default'}"
-        record, _parsed = build_shadow_record(
-            packet,
-            raw_ai_text,
-            model_adi=model_label,
-            prompt_surumu=str(bundle.get("version") or API_PROMPT_VERSION),
-            system_sha256=str(bundle.get("system_sha256") or ""),
-            kaynak_turu=source_kind,
-            tetikleyici_tur=trigger_kind,
-            kap_context=kap_context,
-            telegrama_gitti=telegram_delivered,
-        )
-        local_path = _resolve_shadow_local_path(shadow_local_path)
-        store, allow_supa = _make_shadow_supabase_store(shadow_store)
-        return save_shadow_record(
-            record,
-            store=store,
-            local_path=local_path,
-            allow_supabase_write=allow_supa,
-        )
-    except Exception as exc:  # noqa: BLE001 - gölge kaydı alarmı asla durdurmaz
-        logger.warning(
-            "AI gölge kaydı atlandı: %s",
-            redact_sensitive_text(str(exc), *_current_secret_values())[:160],
-        )
+        logger.debug("KAP bağlamı okunamadı (%s): %s", symbol, type(exc).__name__)
         return None
 
 
@@ -237,14 +273,10 @@ def format_ai_alarm_message(
     alert_data: Mapping[str, Any],
     visible_text: str,
 ) -> str:
-    """Ana alarm kartının YERİNE gidecek temiz Telegram AI yorum mesajını biçimlendirir.
-
-    Gizli `[AI_SONUC ...]` bloğu bu fonksiyona gelmeden önce ayıklanmıştır ve
-    Telegram mesajına ASLA dahil edilmez.
-    """
+    """Ana alarm kartının YERİNE gidecek iki başlıklı temiz Telegram AI bildirimini biçimlendirir."""
     stock = str(alert_data.get("stock_name") or "").strip().upper()
     tf = str(alert_data.get("timeframe") or "").strip().lower()
-    tf_tr = _TF_TR.get(tf, tf or "4s")
+    tf_tr = _TF_LONG_TR.get(tf, tf or "4 saat")
     pattern = str(alert_data.get("pattern_name") or "").strip()
     state = str(alert_data.get("state") or "").strip().upper()
     state_tr = _STATE_TR.get(state, state.replace("_", " ").title() if state else "")
@@ -270,13 +302,13 @@ def format_ai_alarm_message(
     if meta_parts:
         lines.append(" · ".join(meta_parts))
     lines.append("")
-    lines.append(visible_text.strip())
+    lines.append(format_telegram_ai_body(visible_text))
     lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
 
     text = "\n".join(lines).strip()
-    if len(text) > _TELEGRAM_SAFE_MAX:
-        text = text[: _TELEGRAM_SAFE_MAX - 1].rstrip() + "…"
+    if utf16_len(text) > _TELEGRAM_SAFE_MAX:
+        raise ValueError("AI alarm mesajı Telegram güvenli uzunluk sınırını aştı")
     return text
 
 
@@ -289,19 +321,18 @@ def generate_ai_commentary_for_frames(
     df_1d: pd.DataFrame | None = None,
     source_kind: str = "alarm",
     trigger_kind: str | None = None,
+    trigger: Mapping[str, Any] | None = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
-    shadow_local_path: str | os.PathLike[str] | None = None,
-    shadow_store: Any = None,
-    telegram_delivered_hint: bool = False,
 ) -> dict[str, Any]:
-    """OHLCV çerçevelerinden prompt + KAP bağlamı kurup AI zincirini çalıştırır."""
+    """OHLCV çerçevelerinden sıfır-PNG veri paketi + KAP bağlamı kurup AI zincirini çalıştırır."""
+    del trigger_kind  # tetikleyici bilgisi doğrudan `trigger` içinde taşınır
     sym = str(symbol or "").strip().upper()
     tf = str(main_tf or "4h").strip().lower()
     if config.sembol_turu(sym) != "hisse":
         return {"ok": False, "reason": "non_equity", "fallback_to_plain_card": True}
 
-    active_router = router if router is not None else AIClientRouter.from_env()
+    active_router = router if router is not None else get_shared_live_router()
     if not active_router.providers:
         return {"ok": False, "reason": "no_providers", "fallback_to_plain_card": True}
 
@@ -318,31 +349,82 @@ def generate_ai_commentary_for_frames(
             main_tf=tf,
             daily=daily,
             research_mode="strict",
-            source="canlı tarama verisi",
+            source=(
+                f"{'canlı tarama' if source_kind == 'alarm' else 'manuel önbellek'}; "
+                f"1H kaynak={hourly.attrs.get('veri_kaynagi', 'bilinmiyor')}"
+            ),
+            render_charts=False,
         )
-    except Exception as exc:  # noqa: BLE001 - prompt kurulum hatası düz karta düşer
+        if source_kind == "alarm" and tf == "1h":
+            from data.quality import hourly_fetch_validator
+
+            validate = hourly_fetch_validator(sym, as_of)
+            if validate is not None and validate(hourly)[0]:
+                packet["timeframes"]["1h"]["expected_delay_minutes"] = 0
+    except Exception as exc:  # noqa: BLE001
         logger.warning("AI veri paketi kurulamadı (%s %s): %s", sym, tf, exc)
         return {"ok": False, "reason": "packet_error", "fallback_to_plain_card": True}
+
+    return _generate_ai_commentary_for_packet(
+        packet,
+        router=active_router,
+        source_kind=source_kind,
+        trigger=trigger,
+        kap_arsiv_yolu=kap_arsiv_yolu,
+    )
+
+
+def _generate_ai_commentary_for_packet(
+    packet: Mapping[str, Any],
+    *,
+    router: AIClientRouter,
+    source_kind: str,
+    trigger: Mapping[str, Any] | None = None,
+    kap_arsiv_yolu: str | None = None,
+) -> dict[str, Any]:
+    """Canlı ve yerel veri aynı hata, taze veri ve doğrulama kapılarından geçer."""
+    sym, tf = str(packet["symbol"]), str(packet["main_tf"])
+    main_data = (packet.get("timeframes") or {}).get(tf, {})
+    delay = main_data.get("expected_delay_minutes")
+    try:
+        fresh_main = (
+            main_data.get("status") == "available"
+            and math.isfinite(float(delay))
+            and float(delay) == 0
+        )
+    except (TypeError, ValueError):
+        fresh_main = False
+    if source_kind == "alarm" and not fresh_main:
+        return {"ok": False, "reason": "stale_or_unknown_data", "fallback_to_plain_card": True}
 
     kap_ctx = _read_live_kap_context(sym, packet["as_of"], kap_arsiv_yolu=kap_arsiv_yolu)
     try:
         bundle = build_api_prompt(
             packet,
             modality="text_only",
-            include_hidden_verdict=True,
             kap_context=kap_ctx,
+            trigger=trigger,
+            compact_context=(source_kind == "alarm"),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("AI prompt derlenemedi (%s %s): %s", sym, tf, exc)
         return {"ok": False, "reason": "prompt_error", "fallback_to_plain_card": True}
 
     max_wall = config.ai_yorum_max_bekleme_sn()
+    budget_args: dict[str, Any] = {}
+    if source_kind == "alarm":
+        max_wall = min(
+            max_wall or config.AI_ALARM_SAGLAYICI_BUTCE_SN,
+            config.AI_ALARM_SAGLAYICI_BUTCE_SN,
+        )
+        budget_args["max_total_seconds"] = config.AI_ALARM_TOPLAM_BUTCE_SN
+
     try:
-        asked = active_router.ask_bundle(
+        asked = router.ask_bundle(
             bundle,
             parse_response=True,
-            require_verdict=False,
             max_wall_seconds_per_provider=max_wall,
+            **budget_args,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning(
@@ -357,32 +439,21 @@ def generate_ai_commentary_for_frames(
     parsed = asked["parsed"]
     if not result.ok or not result.text or not isinstance(parsed, Mapping):
         ozet = ", ".join(f"{a.provider}:{a.outcome}" for a in result.attempts)
-        logger.warning("AI sağlayıcı zinciri başarısız (%s %s) [%s] -> düz kart yedeği", sym, tf, ozet)
+        has_val_fail = any(a.outcome == "validation_failed" for a in result.attempts)
+        reason_code = "validation_failed" if has_val_fail else "all_providers_failed"
+        logger.warning("AI sağlayıcı zinciri tamamlanamadı (%s %s) [%s] -> düz kart yedeği", sym, tf, ozet)
         return {
             "ok": False,
-            "reason": "all_providers_failed",
+            "reason": reason_code,
             "result": result,
             "parsed": parsed,
             "fallback_to_plain_card": True,
         }
 
-    ok_tg = bool(parsed.get("ok_for_telegram")) and bool(str(parsed.get("visible_text") or "").strip())
-    shadow_res = _persist_shadow_safe(
-        packet,
-        bundle,
-        result.text,
-        provider=result.provider,
-        model=result.model,
-        source_kind=source_kind,
-        trigger_kind=trigger_kind,
-        kap_context=kap_ctx,
-        telegram_delivered=bool(telegram_delivered_hint and ok_tg),
-        shadow_local_path=shadow_local_path,
-        shadow_store=shadow_store,
-    )
-
-    if not ok_tg:
-        err = ((parsed.get("validation") or {}).get("error")) or "yapısal doğrulama geçemedi"
+    visible = str(parsed.get("visible_text") or "").strip()
+    if not parsed.get("ok_for_telegram") or not visible:
+        validation = parsed.get("validation") or {}
+        err = validation.get("error") or ", ".join(validation.get("warnings") or []) or "doğrulama geçemedi"
         logger.warning(
             "AI yanıtı Telegram doğrulamasından geçemedi (%s %s, %s: %s) -> düz kart yedeği",
             sym,
@@ -395,17 +466,15 @@ def generate_ai_commentary_for_frames(
             "reason": "validation_failed",
             "result": result,
             "parsed": parsed,
-            "shadow": shadow_res,
             "fallback_to_plain_card": True,
         }
 
     return {
         "ok": True,
-        "visible_text": str(parsed["visible_text"]).strip(),
-        "verdict": parsed.get("verdict"),
+        "visible_text": visible,
+        "packet": packet,
         "result": result,
         "parsed": parsed,
-        "shadow": shadow_res,
         "fallback_to_plain_card": False,
     }
 
@@ -418,23 +487,13 @@ def enrich_alarm_with_ai(
     as_of: Any = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
-    shadow_local_path: str | os.PathLike[str] | None = None,
-    shadow_store: Any = None,
 ) -> bool:
-    """Klasik formasyon alarm sözlüğüne AI yorum mesajını ekler; hata hâlinde dokunmaz.
-
-    Başarılı olursa `alert_data["ai_yorum_mesaji"]` alanını doldurup True döner.
-    Herhangi bir sorunda False döner ve notifier kesintisiz olarak düz kartı gönderir.
-    """
+    """Alarm sözlüğüne AI yorum mesajını ekler; hata hâlinde dokunmaz (alarmı asla engellemez)."""
     if not isinstance(alert_data, dict):
         return False
     if not config.ai_yorum_enabled():
         return False
-    if not (
-        config.ai_yorum_dm_enabled()
-        or config.ai_yorum_public_enabled()
-        or config.ai_shadow_log_enabled()
-    ):
+    if not (config.ai_yorum_dm_enabled() or config.ai_yorum_public_enabled()):
         return False
     if router is None and not is_ai_configured():
         return False
@@ -444,7 +503,38 @@ def enrich_alarm_with_ai(
     stock = str(alert_data.get("stock_name") or "").strip().upper()
     tf = str(alert_data.get("timeframe") or "4h").strip().lower()
     state = str(alert_data.get("state") or "").strip().upper()
-    cutoff = as_of or alert_data.get("bar_kapanis") or alert_data.get("timestamp") or datetime.now(config.ISTANBUL_TZ)
+    cutoff = (
+        as_of
+        or alert_data.get("bar_kapanis")
+        or alert_data.get("timestamp")
+        or datetime.now(config.ISTANBUL_TZ)
+    )
+
+    trigger_dict: dict[str, Any] = {
+        "kind": alert_data.get("trigger_kind") or "formasyon_alarm",
+        "timeframe": tf,
+        "state": state,
+        "pattern_name": alert_data.get("pattern_name"),
+        "direction": _normalize_direction_label(
+            alert_data.get("direction")
+            if alert_data.get("direction") is not None
+            else alert_data.get("break_dir")
+        ),
+        "level": alert_data.get("critical_price_level"),
+        "support_level": alert_data.get("support_level"),
+        "break_price": alert_data.get("break_price"),
+        "upper_now": alert_data.get("upper_now"),
+        "lower_now": alert_data.get("lower_now"),
+        "reclaim_kind": alert_data.get("reclaim_kind"),
+        "regime": alert_data.get("regime"),
+        "relation": alert_data.get("relation"),
+        "invalid_reason": alert_data.get("invalid_reason"),
+        "bar_open": alert_data.get("bar_time"),
+        "bar_close": alert_data.get("bar_kapanis"),
+        "summary": alert_data.get("trigger_summary"),
+        "reasons": alert_data.get("trigger_reasons"),
+        "counter_evidence": alert_data.get("domain_karsi"),
+    }
 
     outcome = generate_ai_commentary_for_frames(
         stock,
@@ -454,16 +544,21 @@ def enrich_alarm_with_ai(
         df_1d=df_1d,
         source_kind="alarm",
         trigger_kind=state or None,
+        trigger=trigger_dict,
         router=router,
         kap_arsiv_yolu=kap_arsiv_yolu,
-        shadow_local_path=shadow_local_path,
-        shadow_store=shadow_store,
-        telegram_delivered_hint=bool(config.ai_yorum_dm_enabled() or config.ai_yorum_public_enabled()),
     )
+    _note_alarm_outcome(outcome)
+    alert_data["ai_yorum_durum"] = "ok" if outcome.get("ok") else outcome.get("reason", "hata")
     if not outcome.get("ok"):
         return False
 
-    alert_data["ai_yorum_mesaji"] = format_ai_alarm_message(alert_data, outcome["visible_text"])
+    try:
+        message = format_ai_alarm_message(alert_data, outcome["visible_text"])
+    except ValueError as exc:
+        logger.warning("AI alarm biçimlenemedi (%s %s): %s -> düz kart", stock, tf, exc)
+        return False
+    alert_data["ai_yorum_mesaji"] = message
     res = outcome.get("result")
     if res is not None:
         alert_data["ai_yorum_saglayici"] = res.provider
@@ -489,10 +584,17 @@ def build_ai_replacement_text_for_signal(
     df_1h: pd.DataFrame | None,
     df_1d: pd.DataFrame | None = None,
     as_of: Any = None,
+    direction: Any = None,
+    support_level: float | None = None,
+    reclaim_kind: str | None = None,
+    regime: str | None = None,
+    relation: str | None = None,
+    bar_open: str | None = None,
+    bar_close: str | None = None,
+    reasons: Sequence[str] | None = None,
+    summary: str | None = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
-    shadow_local_path: str | os.PathLike[str] | None = None,
-    shadow_store: Any = None,
 ) -> str | None:
     """Stabil 4s ve Yeni Domain tekil kartları için AI yorum metni üretir (hata -> None)."""
     payload: dict[str, Any] = {
@@ -500,9 +602,19 @@ def build_ai_replacement_text_for_signal(
         "timeframe": timeframe,
         "pattern_name": pattern_name,
         "state": state,
+        "trigger_kind": state.lower() if state else "sinyal",
         "candle_close_price": close_price,
         "close_price": close_price,
         "bar_metni": bar_metni,
+        "direction": direction,
+        "support_level": support_level,
+        "reclaim_kind": reclaim_kind,
+        "regime": regime,
+        "relation": relation,
+        "bar_time": bar_open,
+        "bar_kapanis": bar_close,
+        "trigger_reasons": list(reasons) if reasons else None,
+        "trigger_summary": summary,
     }
     if not enrich_alarm_with_ai(
         payload,
@@ -511,8 +623,6 @@ def build_ai_replacement_text_for_signal(
         as_of=as_of,
         router=router,
         kap_arsiv_yolu=kap_arsiv_yolu,
-        shadow_local_path=shadow_local_path,
-        shadow_store=shadow_store,
     ):
         return None
     return payload.get("ai_yorum_mesaji")
@@ -526,17 +636,16 @@ def run_manual_ai_analysis(
     now: datetime | None = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
-    shadow_local_path: str | os.PathLike[str] | None = None,
-    shadow_store: Any = None,
 ) -> str:
-    """DM `/ai <SEMBOL> [TF]` komutu için tam canlı analiz metni döndürür."""
+    """DM `/ai <SEMBOL> [TF]` komutu için canlı alarmla birebir aynı formatta analiz döndürür."""
     sym = str(symbol or "").strip().upper()
     tf_norm = str(tf or "4h").strip().lower()
     tf_tr = _TF_TR.get(tf_norm, tf_norm)
+    tf_long = _TF_LONG_TR.get(tf_norm, tf_tr)
     if config.sembol_turu(sym) != "hisse":
         return f"ℹ️ {sym} BIST hissesi değil; `/ai` yalnızca BIST hisselerinde çalışır."
 
-    active_router = router if router is not None else AIClientRouter.from_env()
+    active_router = router if router is not None else get_shared_live_router()
     if not active_router.providers:
         return (
             "⚠️ Hiçbir AI sağlayıcısı yapılandırılmamış.\n"
@@ -565,60 +674,28 @@ def run_manual_ai_analysis(
             main_tf=tf_norm,
             df_1d=df_1d,
             source_kind="manuel",
-            trigger_kind="komut_ai",
             router=active_router,
             kap_arsiv_yolu=kap_arsiv_yolu,
-            shadow_local_path=shadow_local_path,
-            shadow_store=shadow_store,
-            telegram_delivered_hint=True,
         )
     else:
-        # Bellek önbelleğinde yoksa yerel bot_data seed dosyasını dene.
         try:
-            packet = build_from_local_cache(sym, as_of=simdi, main_tf=tf_norm)
+            packet = build_from_local_cache(
+                sym,
+                as_of=simdi,
+                main_tf=tf_norm,
+                render_charts=False,
+            )
         except Exception as exc:  # noqa: BLE001
             return f"⚠️ {sym} ({tf_tr}) için önbellekte yeterli veri bulunamadı ({type(exc).__name__})."
-        kap_ctx = _read_live_kap_context(sym, packet["as_of"], kap_arsiv_yolu=kap_arsiv_yolu)
-        bundle = build_api_prompt(
+        outcome = _generate_ai_commentary_for_packet(
             packet,
-            modality="text_only",
-            include_hidden_verdict=True,
-            kap_context=kap_ctx,
+            router=active_router,
+            source_kind="manuel",
+            kap_arsiv_yolu=kap_arsiv_yolu,
         )
-        asked = active_router.ask_bundle(
-            bundle,
-            parse_response=True,
-            require_verdict=False,
-            max_wall_seconds_per_provider=config.ai_yorum_max_bekleme_sn(),
-        )
-        res = asked["result"]
-        parsed = asked["parsed"]
-        if not res.ok or not res.text or not isinstance(parsed, Mapping):
-            outcome = {"ok": False, "reason": "all_providers_failed", "result": res, "parsed": parsed}
-        else:
-            _persist_shadow_safe(
-                packet,
-                bundle,
-                res.text,
-                provider=res.provider,
-                model=res.model,
-                source_kind="manuel",
-                trigger_kind="komut_ai",
-                kap_context=kap_ctx,
-                telegram_delivered=bool(parsed.get("ok_for_telegram")),
-                shadow_local_path=shadow_local_path,
-                shadow_store=shadow_store,
-            )
-            outcome = {
-                "ok": bool(parsed.get("visible_text")),
-                "visible_text": str(parsed.get("visible_text") or "").strip(),
-                "verdict": parsed.get("verdict"),
-                "result": res,
-                "parsed": parsed,
-            }
 
     res = outcome.get("result")
-    if not outcome.get("ok") and not outcome.get("visible_text"):
+    if not outcome.get("ok"):
         denemeler = ""
         if res is not None and getattr(res, "attempts", None):
             denemeler = "\nDenemeler: " + ", ".join(
@@ -632,21 +709,30 @@ def run_manual_ai_analysis(
 
     provider_tr = _PROVIDER_LABEL.get(getattr(res, "provider", "") or "", getattr(res, "provider", "AI"))
     elapsed = float(getattr(res, "total_elapsed_s", 0.0))
+
+    pkt = outcome.get("packet")
+    main_row = ((pkt.get("timeframes") or {}).get(tf_norm) or {}) if isinstance(pkt, Mapping) else {}
+    price_str = _tr_price(main_row.get("last_close"))
+    last_close_ts = main_row.get("last_close_time") or (pkt.get("as_of") if isinstance(pkt, Mapping) else None)
+    meta_parts: list[str] = []
+    if price_str:
+        meta_parts.append(f"Kapanış: {price_str} TL")
+    if last_close_ts:
+        year = pd.Timestamp(simdi).year
+        rendered_ts = _time(last_close_ts, year)
+        if rendered_ts and rendered_ts != "bilinmiyor":
+            meta_parts.append(f"Son kapanış: {rendered_ts}")
+
     lines = [
-        f"🤖 {sym} · {tf_tr} · AI Analiz ({provider_tr} · {elapsed:.1f}s)",
-        "",
-        str(outcome.get("visible_text") or "").strip(),
+        f"🤖 {sym} · {tf_long} · AI Genel Analiz ({provider_tr} · {elapsed:.1f}s)",
     ]
-    verdict = outcome.get("verdict")
-    if isinstance(verdict, Mapping) and verdict:
-        lines.append("")
-        lines.append(
-            f"🧪 Özet: eğilim={verdict.get('egilim', '-')} · "
-            f"güç={verdict.get('guc', '-')} · MTF={verdict.get('mtf_uyum', '-')} · "
-            f"risk={verdict.get('risk', '-')} · yayın={verdict.get('yayin_degeri', '-')}"
-        )
+    if meta_parts:
+        lines.append(" · ".join(meta_parts))
+    lines.append("")
+    lines.append(format_telegram_ai_body(str(outcome.get("visible_text") or "")))
+    lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
     text = "\n".join(lines).strip()
-    if len(text) > _TELEGRAM_SAFE_MAX:
-        text = text[: _TELEGRAM_SAFE_MAX - 1].rstrip() + "…"
+    if utf16_len(text) > _TELEGRAM_SAFE_MAX:
+        return f"⚠️ {sym} · {tf_tr} AI yanıtı güvenli mesaj sınırını aştı; yorum kesilerek gösterilmedi."
     return text

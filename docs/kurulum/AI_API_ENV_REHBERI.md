@@ -1,68 +1,68 @@
-# AI API, KAP ve Gölge Kayıt Ortam Değişkenleri Rehberi
+# AI API ve KAP Ortam Değişkenleri Rehberi
 
-Bu dosya, gizli anahtarları **sonradan dolduracağınız** zaman hiçbir değişken adını unutmamanız için kalıcı başvuru listesidir. Gerçek anahtarlar/URL'ler repoya yazılmaz; **Render Dashboard → Service → Environment** (veya yerel `.env`) bölümüne eklenir.
+Bu dosya, gizli anahtarları **Render Dashboard → Service → Environment** (veya yerel `.env`) bölümüne eklerken başvuru listesidir. Gerçek anahtarlar/URL'ler repoya yazılmaz.
 
 ---
 
 ## 1. Doldurmanız Gereken 4 Gizli Anahtar (Render → Environment)
 
-Yalnızca aşağıdaki **4** alanı eklemeniz yeterlidir:
 - **ApiWrapper modeli otomatik** seçilir (istek gövdesinde `model` alanı gönderilmez).
-- **Gemini #1 ve #2** dengeli sabit **`gemini-3.8-flash`** modelini kullanır (ayrı model env'i gerekmez).
-- Tüm çalışma şalterleri kodda ve `render.yaml` içinde **varsayılan olarak AÇIK (`1`)** gelir:
+- **Gemini #1 ve #2** varsayılan olarak **`gemini-2.5-flash`** modelini kullanır (`GEMINI_MODEL` ile değiştirilebilir).
+- **ApiWrapper kesinti koruması:** ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için varsayılan `600` sn (10 dk) soğumaya alınır ve istekler doğrudan yedek Gemini API'lerine yönlendirilir.
 
 ```env
 # 1) Birincil sağlayıcı: ApiWrapper (yalnızca POST {BASE_URL}/v1/ask, model otomatik)
 AI_WRAPPER_BASE_URL=https://...
 AI_WRAPPER_API_KEY=...
 
-# 2) Yedek #1 & #2: Ücretsiz Gemini API anahtarları (sabit dengeli model: gemini-3.8-flash)
+# 2) Yedek #1 & #2: Gemini API anahtarları (varsayılan model: gemini-2.5-flash)
 GEMINI_API_KEY_1=...
 GEMINI_API_KEY_2=...
 ```
 
-> **Not:** Değerleri yanlışlıkla tırnak içinde (`"..."`) yapıştırsanız bile istemci katmanı tırnak ve boşlukları otomatik temizler. `AI_WRAPPER_BASE_URL` sonuna `/v1/ask` yazsanız da yazmasanız da otomatik tek `/v1/ask` olarak normalize edilir.
-
 ---
 
-## 2. Zaten Varsayılan AÇIK Olan Çalışma Şalterleri (Değiştirmek İsterseniz)
+## 2. Varsayılan AÇIK Çalışma Şalterleri
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
-| `AI_YORUM_AKTIF` | `1` | Ana şalter: canlı alarmlarda düz kart yerine AI yorumu gönderir. Sağlayıcı anahtarı yoksa veya 3 sağlayıcı da düşerse otomatik düz kart gider. |
-| `AI_YORUM_DM` | `1` | DM alarmlarında AI yorumu (`0` yaparsanız yalnız DM düz karta döner). |
-| `AI_YORUM_PUBLIC` | `1` | Public grup/kanal alarmlarında AI yorumu (`0` yaparsanız yalnız Public düz karta döner). |
-| `AI_YORUM_MAX_BEKLEME_SN` | `0` | `0` = ApiWrapper'da toplam süre sınırı yok (yalnız `10s` bağlanma + `45s` sessizlik zaman aşımı). İsteğe bağlı üst sınır koymak için örn. `240` yazılabilir. |
-| `AI_SHADOW_LOG` | `1` | AI yanıtının sonundaki gizli `[AI_SONUC ...]` 5-filtre bloğunu yerel `DATA_DIR/ai_yorum_test.json` dosyasına ve `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` varsa doğrudan Supabase `public.ai_yorum_test` tablosuna kaydeder. Telegram mesajından gizli blok kesinlikle ayıklanır. |
-| `KAP_BAGLAM_AKTIF` | `1` | Arka plan KAP SQLite WAL toplayıcısını çalıştırır; alarm anında yalnızca alarmdan ÖNCE yayımlanmış taze bildirimleri AI promptuna ekler. |
-| `KAP_WARMUP_ACILISTA` | `1` | Render Free geçici diskte restart sonrası boş KAP arşivini son 7 günle hızlıca doldurur. |
+| `AI_YORUM_AKTIF` | `1` | Ana şalter: canlı alarmlarda düz kart yerine iki başlıklı AI kartı gönderir. Tüm sağlayıcılar düşerse otomatik düz kart gider (hiçbir alarm engellenmez). |
+| `AI_YORUM_DM` | `1` | DM alarmlarında AI yorumu. |
+| `AI_YORUM_PUBLIC` | `1` | Public grup/kanal alarmlarında AI yorumu. |
+| `AI_WRAPPER_COOLDOWN_SN` | `600` | ApiWrapper hata verdiğinde soğumada kalacağı süre (saniye). Bu süre boyunca ApiWrapper sıkıştırılmaz, doğrudan yedek Gemini API'leri kullanılır. |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Yedek Gemini sağlayıcılarının kullanacağı model adı. |
+| `AI_YORUM_MAX_BEKLEME_SN` | `0` | Manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme (sn). Canlı alarmlarda `AI_ALARM_SAGLAYICI_BUTCE_SN` (20s) ve `AI_ALARM_TOPLAM_BUTCE_SN` (45s) uygulanır. |
+| `KAP_BAGLAM_AKTIF` | `1` | Arka plan KAP SQLite WAL toplayıcısını çalıştırır; yalnızca alarmdan önce yayımlanmış taze bildirimleri AI promptuna ekler. |
+| `KAP_WARMUP_ACILISTA` | `1` | Açılışta boş KAP arşivini son 7 günle doldurur. |
 | `KAP_TARAMA_ARALIK_SN` | `180` | KAP arka plan tarama aralığı (saniye). |
 | `KAP_MAX_YAS_GUN` | `7` | Alarm bağlamına alınacak azami KAP bildirim yaşı (gün). |
 | `KAP_ARSIV_YOLU` | *(boş)* | Boş = `DATA_DIR/kap_arsiv.sqlite`. |
 
 ---
 
-## 3. Çalışma Sırası (Canlı Akış)
+## 3. Çalışma Akışı ve Bildirim Standardı
 
-1. Alarm tetiklenir (Klasik Formasyon, Stabil 4s Geri Alım veya Yeni Domain).
-2. Bot kapanmış 1s/2s/4s/1g mumlarını ve yerel KAP SQLite WAL arşivini kullanarak promptu derler (`system` ve `prompt` ayrı gönderilir).
-3. Sırayla dener:
-   1. **`ApiWrapper`** (`POST {AI_WRAPPER_BASE_URL}/v1/ask`, SSE `wait` → `done`; `problem` / 45 sn sessizlik / HTTP != 200 / kopma / bozuk JSON gelirse **tekrar denemeden** hemen yedeğe geçer; bir sonraki soruda yeniden önce ApiWrapper'ı dener).
-   2. **`Ücretsiz Gemini #1`** (`GEMINI_API_KEY_1`)
-   3. **`Ücretsiz Gemini #2`** (`GEMINI_API_KEY_2`)
-   4. **Düz teknik kart yedeği** (hiçbir alarm kaybolmaz).
-4. AI yanıtı 3 başlıklı yapı doğrulamasından geçerse gizli `[AI_SONUC ...]` bloğu ayıklanıp gölge tabloya (`ai_yorum_test`) yazılır; temiz görünür yorum hem DM hem Public kanala ana alarm mesajı olarak gider.
+1. Alarm tetiklendiğinde (Klasik Formasyon, Stabil 4s Geri Alım veya Domain) veya özel DM'den `/ai HISSE [TF]` (kısayol: `/yorum HISSE [TF]`) istendiğinde bot 1s/2s/4s/1g kapalı mumlarını, bölgeleri (`OB`/`FVG`/`Stabil`), hacmi ve KAP arşivini tek bir sıfır-PNG veri paketinde (`<= 4000` karakter) birleştirir.
+2. İki net başlık (`🧭 Genel Tablo` ve `📍 Kritik Denge ve Seviyeler`), 90–100 kelime hedef (en fazla 120 kelime) ve sıfır-edebiyat kuralıyla sentez üretilir.
+3. Sağlayıcı sırası: **`ApiWrapper`** → **`Gemini #1`** → **`Gemini #2`** → **Düz teknik kart yedeği**. AI asla alarmı filtrelemez veya iptal etmez.
 
 ---
 
-## 4. Anahtarları Ekledikten Sonra 3 Hızlı Kontrol
+## 4. Deploy Öncesi ve Sonrası Doğrulama Komutları
 
-1. **Kurulum doktoru (yerel / Render Shell):**
-   ```bash
-   python deploy_check.py --skip-network
-   ```
-   `AI alarm zinciri hazır: ApiWrapper -> Gemini#1 -> Gemini#2 -> düz kart` satırını görmelisiniz.
-2. **Canlı sağlık ucu (`GET /health`):**
-   `ai_istemci.hazir: true`, `ai_istemci.saglayicilar: ["api_wrapper", "gemini_free_1", "gemini_free_2"]` ve `kap_baglam.aktif: true` görünür (hiçbir gizli değer dönmez).
-3. **Telefondan canlı DM testi:**
-   Botun özel DM'sine `/ai BIMAS 4s` yazın. Sağlayıcı adı, süre, görünür 3 başlıklı yorum ve 5-filtre özetini doğrudan Telegram DM'de görürsünüz.
+```bash
+# 1) Çevrimdışı repo + bağımlılık + ortam doktoru (+ örnek 4s PNG çizimi)
+python deploy_check.py --skip-network --grafik-test
+
+# 2) Canlı Render servisini dışarıdan doğrula (/health, commit, webhook, AI zinciri ve KAP durumu)
+python deploy_check.py --url https://<servis-adin>.onrender.com
+
+# 3) (İsteğe bağlı, tek seferlik) Telegram /komut menüsünü DM (/ai dahil) ve grup yöneticilerine göre güncelle
+python kanal_acilis.py --komutlar-uygula
+
+# 4) Telegram özel DM'den canlı uçtan uca kontrol
+#    /durum       -> AI yorum zinciri, soğuma durumu ve KAP toplayıcısını gösterir
+#    /teshis      -> Webhook, grup yetkileri ve AI/KAP hazırlığını gösterir
+#    /ai THYAO 4s -> Bayat önbellek varsa tazeler, canlı AI + KAP yorumu üretir
+```
+

@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -524,9 +524,78 @@ def _research(cutoff: pd.Timestamp, mode: str) -> list[dict]:
     return results
 
 
+class _FastBadgeExtent:
+    __slots__ = ("width",)
+
+    def __init__(self, width: float) -> None:
+        self.width = width
+
+
+class _FastBadgeNoopAx:
+    """Matplotlib figürü kurmadan `_rvol_rozetleri` piksel-bar oranını veren hafif eksen."""
+
+    __slots__ = ("_xlim", "_extent")
+
+    def __init__(self, xlim: tuple[float, float], width_px: float) -> None:
+        self._xlim = xlim
+        self._extent = _FastBadgeExtent(width_px)
+
+    def get_xlim(self) -> tuple[float, float]:
+        return self._xlim
+
+    def get_window_extent(self) -> _FastBadgeExtent:
+        return self._extent
+
+    def get_ylim(self) -> tuple[float, float]:
+        raise RuntimeError("fast-mode")
+
+    def annotate(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def _fast_volume_badges(view: Mapping[str, Any], frame: pd.DataFrame) -> list[dict]:
+    """Canlı AI çağrıları için geçici Matplotlib PNG çizmeden RVOL rozetlerini birebir seçer."""
+    from grafik.core import _kare_olcu, sag_bosluk_mum
+    from grafik.markers import _rvol_rozetleri
+    from grafik.render import _sag_serit_px_hesapla
+
+    stamps = view.get("zamanlar") or []
+    n = len(view.get("kapanis") or [])
+    if n <= 0:
+        return []
+    olcu = _kare_olcu(view)
+    genislik = float(olcu.get("genislik") or 1080.0)
+    sag_serit_px = float(_sag_serit_px_hesapla(view))
+    ax_width_px = max(200.0, 0.910 * genislik - sag_serit_px) * (56.0 / 60.0)
+    xlim = (-0.8, float(n) - 0.5 + float(sag_bosluk_mum(n)))
+    ax = _FastBadgeNoopAx(xlim, ax_width_px)
+    res = _rvol_rozetleri(
+        ax,
+        view,
+        n,
+        list(view.get("dusuk") or []),
+        list(view.get("yuksek") or []),
+        fig=None,
+    )
+    out: list[dict] = []
+    for badge in res.get("rozetler") or ():
+        bar = badge.get("bar")
+        if isinstance(bar, int) and 0 <= bar < len(stamps) and stamps[bar] is not None:
+            stamp = pd.Timestamp(stamps[bar])
+            idx = frame.index.get_indexer([stamp])[0]
+            out.append({
+                "bar_open": stamp.isoformat(),
+                "age_bars": len(frame) - 1 - int(idx) if idx >= 0 else None,
+                "direction": badge.get("yon"),
+                "value": badge.get("deger"),
+            })
+    return out
+
+
 def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
                       main_tf: str = "4h", daily: pd.DataFrame | None = None,
-                      research_mode: str = "strict", source: str = "çağıranın yerel OHLCV verisi") -> dict:
+                      research_mode: str = "strict", source: str = "çağıranın yerel OHLCV verisi",
+                      render_charts: bool = True) -> dict:
     symbol = str(symbol).strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{1,12}", symbol):
         raise ValueError("Sembol yalnız A-Z ve 0-9 içermeli; uzantı veya dosya yolu verilmez")
@@ -612,36 +681,14 @@ def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
                 chart_events.append({"bar_open": frame.index[idx].isoformat(), "age_bars": len(frame) - 1 - idx,
                     "type": event.get("tur"), "direction": "yukarı" if event.get("yon") == "ust" else "aşağı",
                     "level": _num(event.get("seviye"))})
-        # RVOL values in the internal ribbon are not necessarily drawn: the
-        # renderer shows only selected badges. Measure the actual normal
-        # offline rendering rather than treating the last raw value as visible.
-        # The temporary image is removed immediately; no chart is sent.
-        with tempfile.TemporaryDirectory(prefix="ai_prompt_chart_") as directory:
-            chart_path, chart_meta = grafik.ciz(snapshot, tf, {
-                "cikti": str(Path(directory) / "chart.png"), "serit": True,
-            })
-        draw_errors = set(chart_meta.get("eksik_katmanlar") or ())
-        fallback = any("çökme modu" in str(w) for w in chart_meta.get("uyarilar", ()))
-        if not chart_path or "cizim" in draw_errors or fallback:
-            result["timeframes"][tf] = {"status": "grafik çizilemedi; görünür katmanlar bilinmiyor"}
-            continue
-        if "zone" in draw_errors:
-            zones = []
-        if "ms" in draw_errors:
-            chart_events = []
-        drawn_badges = []
-        for badge in (chart_meta.get("serit") or {}).get("rozetler", []):
-            bar = badge.get("bar")
-            stamps = view.get("zamanlar") or []
-            if isinstance(bar, int) and 0 <= bar < len(stamps) and stamps[bar] is not None:
-                stamp = pd.Timestamp(stamps[bar])
-                idx = frame.index.get_indexer([stamp])[0]
-                drawn_badges.append({"bar_open": stamp.isoformat(),
-                                      "age_bars": len(frame) - 1 - int(idx) if idx >= 0 else None,
-                                      "direction": badge.get("yon"), "value": badge.get("deger")})
         ribbon = view.get("serit") or {}
-        chart_levels = [{"label": level.get("etiket"), "price": _num(level.get("fiyat"))}
-                        for level in (view.get("olay") or {}).get("seviyeler", [])] if "ms" not in draw_errors else []
+        rvol_series = ribbon.get("degerler")
+        last_bar_rvol = None
+        if isinstance(rvol_series, Sequence) and len(rvol_series) > 0:
+            raw_last_rvol = rvol_series[-1]
+            if isinstance(raw_last_rvol, (int, float)) and not isinstance(raw_last_rvol, bool) and math.isfinite(float(raw_last_rvol)) and float(raw_last_rvol) > 0:
+                last_bar_rvol = _num(float(raw_last_rvol))
+
         price_range = grafik._yatay_aralik(list(view.get("kapanis") or []) + list(view.get("yuksek") or [])
                                           + list(view.get("dusuk") or []), extra_prices)
         def last_visible(layer, visible):
@@ -652,9 +699,50 @@ def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
             if not series or _num(series[-1]) != level or level is None:
                 return None
             return level if price_range[0] <= level <= price_range[1] else None
-        drawn_layers = chart_meta.get("cizgiler") or {}
-        stabil_level = last_visible(view.get("stabil"), stabil_visible) if (drawn_layers.get("stabil") or {}).get("cizildi") and "stabil" not in draw_errors else None
-        resistance_level = last_visible(view.get("stabil_direnc"), resistance_visible) if (drawn_layers.get("stabil_direnc") or {}).get("cizildi") and "stabil_direnc" not in draw_errors else None
+
+        if render_charts:
+            # RVOL values in the internal ribbon are not necessarily drawn: the
+            # renderer shows only selected badges. Measure the actual normal
+            # offline rendering rather than treating the last raw value as visible.
+            # The temporary image is removed immediately; no chart is sent.
+            with tempfile.TemporaryDirectory(prefix="ai_prompt_chart_") as directory:
+                chart_path, chart_meta = grafik.ciz(snapshot, tf, {
+                    "cikti": str(Path(directory) / "chart.png"), "serit": True,
+                })
+            draw_errors = set(chart_meta.get("eksik_katmanlar") or ())
+            fallback = any("çökme modu" in str(w) for w in chart_meta.get("uyarilar", ()))
+            if not chart_path or "cizim" in draw_errors or fallback:
+                result["timeframes"][tf] = {"status": "grafik çizilemedi; görünür katmanlar bilinmiyor"}
+                continue
+            if "zone" in draw_errors:
+                zones = []
+            if "ms" in draw_errors:
+                chart_events = []
+            drawn_badges = []
+            for badge in (chart_meta.get("serit") or {}).get("rozetler", []):
+                bar = badge.get("bar")
+                stamps = view.get("zamanlar") or []
+                if isinstance(bar, int) and 0 <= bar < len(stamps) and stamps[bar] is not None:
+                    stamp = pd.Timestamp(stamps[bar])
+                    idx = frame.index.get_indexer([stamp])[0]
+                    drawn_badges.append({"bar_open": stamp.isoformat(),
+                                          "age_bars": len(frame) - 1 - int(idx) if idx >= 0 else None,
+                                          "direction": badge.get("yon"), "value": badge.get("deger")})
+            chart_levels = [{"label": level.get("etiket"), "price": _num(level.get("fiyat"))}
+                            for level in (view.get("olay") or {}).get("seviyeler", [])] if "ms" not in draw_errors else []
+            drawn_layers = chart_meta.get("cizgiler") or {}
+            stabil_level = last_visible(view.get("stabil"), stabil_visible) if (drawn_layers.get("stabil") or {}).get("cizildi") and "stabil" not in draw_errors else None
+            resistance_level = last_visible(view.get("stabil_direnc"), resistance_visible) if (drawn_layers.get("stabil_direnc") or {}).get("cizildi") and "stabil_direnc" not in draw_errors else None
+            extra_draw_warnings = list(chart_meta.get("eksik_katmanlar") or [])
+        else:
+            draw_errors = set()
+            drawn_badges = _fast_volume_badges(view, frame)
+            chart_levels = [{"label": level.get("etiket"), "price": _num(level.get("fiyat"))}
+                            for level in (view.get("olay") or {}).get("seviyeler", [])]
+            stabil_level = last_visible(view.get("stabil"), stabil_visible)
+            resistance_level = last_visible(view.get("stabil_direnc"), resistance_visible)
+            extra_draw_warnings = []
+
         try:
             expected = beklenen_son_kapanis_ani(tf, now=cutoff)
             delay = max(0, int((expected - pd.Timestamp(end)).total_seconds() / 60)) if expected is not None else None
@@ -670,6 +758,7 @@ def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
             pattern["quality"] = _num(chart_quality)
         entry = {"status": "available", "bars": len(frame), "expected_delay_minutes": delay, "last_open": frame.index[-1].isoformat(),
                  "last_close_time": pd.Timestamp(end).isoformat(), "last_close": _num(frame.close.iloc[-1]),
+                 "last_bar_rvol": last_bar_rvol,
                  "pattern": ({"status": "error", "warnings": ["çizim hatası"]} if "formasyon" in draw_errors else
                              {**pattern,
                               "upper_touches": (view.get("formasyon") or {}).get("upper_touches"),
@@ -683,7 +772,7 @@ def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
                  "fvg": _fvg_status(domains.get("fvg")),
                  "ob_quality": _name(getattr(domains.get("order_block"), "data_quality", None)),
                  "ob_status": _safe_status(domains.get("order_block")),
-                 "chart_warnings": list(dict.fromkeys(list(view.get("uyarilar") or []) + list(view.get("eksik_katmanlar") or []) + list((view.get("zone") or {}).get("hata") or []) + list(chart_meta.get("eksik_katmanlar") or []))),
+                 "chart_warnings": list(dict.fromkeys(list(view.get("uyarilar") or []) + list(view.get("eksik_katmanlar") or []) + list((view.get("zone") or {}).get("hata") or []) + extra_draw_warnings)),
                  "stabil": _stabil(domains.get("stabil")),
                  "stabil_daily_replay": _stabil_daily_replay(domains.get("stabil")), "zones": zones,
                  "zone_selection_omitted": max(0, len((view.get("zone") or {}).get("cizilen") or ()) - len(zones)),
@@ -693,7 +782,8 @@ def build_from_frames(symbol: str, hourly: pd.DataFrame, *, as_of: Any,
 
 
 def build_from_local_cache(symbol: str, *, as_of: Any, main_tf: str = "4h",
-                           data_dir: str = "bot_data", research_mode: str = "strict") -> dict:
+                           data_dir: str = "bot_data", research_mode: str = "strict",
+                           render_charts: bool = True) -> dict:
     symbol = str(symbol).strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{1,12}", symbol):
         raise ValueError("Geçersiz sembol")
@@ -720,7 +810,8 @@ def build_from_local_cache(symbol: str, *, as_of: Any, main_tf: str = "4h",
     daily_file = directory / f"{symbol}_gunluk.json"
     daily = _clean_frame(read_json(daily_file, "1d"), "1d", cutoff).tail(500) if daily_file.is_file() else None
     return build_from_frames(symbol, hourly, as_of=cutoff, main_tf=main_tf, daily=daily,
-                             research_mode=research_mode, source=f"yerel {symbol}.json; sağlayıcı bilinmiyor")
+                             research_mode=research_mode, source=f"yerel {symbol}.json; sağlayıcı bilinmiyor",
+                             render_charts=render_charts)
 
 
 def _same_level(a: Any, b: Any) -> bool:
