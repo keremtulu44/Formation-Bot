@@ -1178,6 +1178,12 @@ def dispatch_domain_alarm_candidates(
                     df_1h=df_1h,
                     df_1d=df_1d,
                     as_of=as_of_dt,
+                    support_level=cand.support_level,
+                    relation=cand.relation,
+                    bar_open=cand.bar_open,
+                    bar_close=cand.bar_close,
+                    reasons=tuple(cand.card_lines) if cand.card_lines else cand.reasons,
+                    summary=cand.relation,
                     router=router,
                 )
                 if ai_text:

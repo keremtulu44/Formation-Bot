@@ -1353,6 +1353,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                             'break_strength': getattr(active, 'break_strength', q),
                             'break_price': break_price,
                             'retest_seen': getattr(snap, 'retest_seen', None),
+                            'invalid_reason': getattr(snap, 'invalid_reason', None),
                             'upper_touches': upper_touches,
                             'lower_touches': lower_touches,
                             'age_bars': age_bars,

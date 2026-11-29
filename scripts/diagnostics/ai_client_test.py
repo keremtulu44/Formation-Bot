@@ -34,18 +34,13 @@ from ai_prompt import (  # noqa: E402
 )
 
 SAMPLE_VALID_REPLY = (
-    "🧭 Mevcut durum\n"
-    "BIMAS 4H grafikte Simetrik Üçgen yukarı kırılım sonrası retest bekliyor; "
-    "dış yapı aşağı geçişte kaldığı için görüş koşullu kararsız, yukarı eğilime yakın. "
-    "En önemli karşı kanıt 4H dış yapıda henüz yukarı BOS teyidi olmamasıdır. "
-    "410,75 altı kalıcı kapanış bu görünümü zayıflatır.\n\n"
-    "🔎 Bağlam\n"
-    "4H hacim motoru hazır değil, yerel hacim teyit sayılmaz. Günlük Stabil destek 390,00 "
-    "seviyesinde ve fiyat bu desteğin üzerinde seyrediyor; kısa seans mumu teyit sayılmaz.\n\n"
-    "🕯️ Replay notu\n"
-    "4H +OB 410,75–423,50 iki temas grubu sonrası son kapanışta orijinal bandın üzerinde; "
-    "sonraki kapanmış mum henüz oluşmamış. 432,00–437,50 −OB temas almamış.\n\n"
-    "[AI_SONUC egilim=yukari | guc=orta | mtf_uyum=karma | risk=orta | yayin_degeri=izle]"
+    "🧭 Genel Tablo\n"
+    "BIMAS 4s grafikte Simetrik Üçgen yukarı kırıldı ve retest bekliyor. "
+    "2s yapı yukarı yönlü, ancak 4s dış yapıda henüz yukarı BOS teyidi yok ve 1s yapı aşağı geçişte. "
+    "Son 4s mumunda hacim ortalamanın altında. Güncel doğrulanmış KAP gelişmesi yok.\n\n"
+    "📍 Kritik Denge ve Seviyeler\n"
+    "410,75–423,50 +OB bandı ilk destek; 410,75 altı 4s kapanış kırılımı geçersizleştirir. "
+    "Yukarıda 432,00–437,50 −OB ve 437,50 Stabil direnci ilk engel; ana zemin 390,00 Stabil desteği."
 )
 
 
@@ -79,7 +74,6 @@ def _load_bundle(
     return build_api_prompt(
         packet,
         modality="text_only",
-        include_hidden_verdict=True,
         kap_context=kap_ctx,
     )
 
@@ -142,28 +136,33 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         ApiWrapperClient("https://wrapper.example", "test-wrapper-key", transport=httpx.MockTransport(_wrap_ok)),
         GeminiFreeClient("gem-1", name="gemini_free_1", transport=httpx.MockTransport(_gemini_ok)),
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
-    ]).ask_bundle(bundle, require_verdict=True)
+    ]).ask_bundle(bundle)
     assert r_a["result"].ok and r_a["result"].provider == "api_wrapper"
     assert r_a["result"].attempts[0].wait_events == 2
-    assert r_a["parsed"]["ok_for_telegram"] and r_a["parsed"]["verdict"]["egilim"] == "yukari"
+    assert r_a["parsed"]["ok_for_telegram"]
     print("  [OK] Senaryo A: ApiWrapper (2× wait + Türkçe \\u kaçışı + done) -> api_wrapper")
 
-    # Senaryo B
-    r_b = AIClientRouter([
+    # Senaryo B (Soğuma kontrolü dahil: ikinci çağrıda ApiWrapper sıkıştırılmaz!)
+    router_b = AIClientRouter([
         ApiWrapperClient("https://wrapper.example", "test-wrapper-key", transport=httpx.MockTransport(_wrap_problem)),
         GeminiFreeClient("gem-1", name="gemini_free_1", transport=httpx.MockTransport(_gemini_ok)),
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
-    ]).ask_bundle(bundle, require_verdict=True)
+    ], wrapper_cooldown_seconds=600.0)
+    r_b = router_b.ask_bundle(bundle)
     assert wrapper_calls["n"] == 1  # ApiWrapper'a tekrar gönderilmedi!
     assert r_b["result"].ok and r_b["result"].provider == "gemini_free_1"
-    print("  [OK] Senaryo B: ApiWrapper problem (tekrarsız) -> gemini_free_1")
+    r_b2 = router_b.ask_bundle(bundle)
+    assert wrapper_calls["n"] == 1  # Soğuma süresince ApiWrapper sıkıştırılmadı!
+    assert r_b2["result"].attempts[0].outcome == "cooldown_skip"
+    assert r_b2["result"].provider == "gemini_free_1"
+    print("  [OK] Senaryo B: ApiWrapper problem (tekrarsız + soğuma koruması) -> gemini_free_1")
 
     # Senaryo C
     r_c = AIClientRouter([
         ApiWrapperClient("https://wrapper.example", "test-wrapper-key", transport=httpx.MockTransport(_wrap_503)),
         GeminiFreeClient("gem-1", name="gemini_free_1", transport=httpx.MockTransport(_gemini_429)),
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
-    ]).ask_bundle(bundle, require_verdict=True)
+    ]).ask_bundle(bundle)
     assert r_c["result"].ok and r_c["result"].provider == "gemini_free_2"
     print("  [OK] Senaryo C: ApiWrapper 503 + Gemini #1 429 -> gemini_free_2")
 
@@ -172,7 +171,7 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         ApiWrapperClient("https://wrapper.example", "test-wrapper-key", transport=httpx.MockTransport(_wrap_problem)),
         GeminiFreeClient("gem-1", name="gemini_free_1", transport=httpx.MockTransport(_gemini_429)),
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_429)),
-    ]).ask_bundle(bundle, require_verdict=False)
+    ]).ask_bundle(bundle)
     assert not r_d["result"].ok and r_d["fallback_to_normal_alarm"] is True
     assert len(r_d["result"].attempts) == 3
     print("  [OK] Senaryo D: 3 sağlayıcı da düştü -> normal alarm yedeğine güvenli dönüş")
@@ -200,7 +199,6 @@ def _run_live(bundle: dict[str, Any], *, max_wall_seconds: float | None) -> int:
     out = router.ask_bundle(
         bundle,
         parse_response=True,
-        require_verdict=False,
         max_wall_seconds_per_provider=max_wall_seconds,
     )
     res = out["result"]
@@ -218,9 +216,9 @@ def _run_live(bundle: dict[str, Any], *, max_wall_seconds: float | None) -> int:
 
     parsed = out["parsed"] or {}
     print(f"\nKazanan sağlayıcı: {res.provider} (model={res.model or 'varsayılan'}, toplam={res.total_elapsed_s}s)")
-    print(f"Doğrulama: tg_ok={parsed.get('ok_for_telegram')} shadow_ok={parsed.get('ok_for_shadow_log')} "
-          f"verdict={parsed.get('verdict')} warnings={(parsed.get('validation') or {}).get('warnings')}")
-    print("\n--- GÖRÜNÜR YORUM (gizli blok ayıklanmış) ---")
+    print(f"Doğrulama: tg_ok={parsed.get('ok_for_telegram')} "
+          f"warnings={(parsed.get('validation') or {}).get('warnings')}")
+    print("\n--- GÖRÜNÜR YORUM ---")
     print(parsed.get("visible_text") or res.text)
     return 0
 

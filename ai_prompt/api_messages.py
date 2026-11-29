@@ -1,12 +1,22 @@
-"""AI API sağlayıcıları için önbelleklenebilir system/user prompt derleyicisi.
+"""Gerçek API çağrıları için birleşik, sıfır-edebiyat mesaj paketi derleyicisi.
 
-Bu modül tamamen yerel ve ağsızdır: HTTP isteği atmaz, API anahtarı okumaz,
-SDK bağımlılığı eklemez ve canlı motor/alarm state'ini değiştirmez.
-Üretilen `system` metni aynı modalite ve kural kombinasyonu için semboller
-arası bayt-birebir sabittir (OpenAI / Anthropic / Gemini prompt caching uyumlu);
-dinamik grafik, replay, araştırma ve harici bağlam verisi XML sınırlarıyla
-ayrılmış `user` mesajına konur ve tek-kaynak `PromptBudget` sistematiğiyle
-ölçülüp denetlenir.
+`compact.py` ve `talimat_kisa.txt` elle kopyala-yapıştır akışı için
+aynen korunur. Bu modül ise API istemcilerine gönderilecek `system` ve `user`
+mesajlarını yapılandırılmış, bütçe-denetimli ve önbelleklenebilir biçimde üretir.
+
+Tasarım ilkeleri:
+  1) `system` mesajı tüm sembol/zaman dilimlerinde birebir statiktir (`talimat_api.txt`
+     + modalite notu + yalnızca `kap_var` ise statik KAP kuralları) -> sağlayıcı
+     prompt önbelleği (prefix cache) ile tam uyumludur.
+  2) `user` mesajı veri-sınırı açık XML benzeri bölümlerden oluşur (`<veri_paketi>`)
+     ve standart profilde kesinlikle <= 4000 karakter/UTF-16 birimdir:
+       - `<meta>`: kaynak, kesit, veri ve grafik uyarıları
+       - `<tetikleyici>`: (isteğe bağlı) canlı alarm tetikleyicisi ve nedenleri
+       - `<mtf_ozet>`: 1s, 2s, 4s ve 1g yapı, formasyon, son mum RVOL ve Stabil özeti
+       - `<grafikler>`: 1H/2H/4H/1D çizili katmanlar + dış yapı + son mum RVOL
+       - `<replay>`: ana TF bölge temas grupları ve Stabil günlük destek geçmişi
+       - `<genel_arastirma>`: yalnızca çok temaslı kritik bölge varsa 1 satırlık kısa not
+       - `<ek_baglam ad="...">`: KAP / haber / ek bağlam yuvaları
 """
 from __future__ import annotations
 
@@ -15,7 +25,6 @@ import re
 from typing import Any, Mapping, Sequence
 
 import pandas as pd
-
 from notification_context import _VOLUME_STATE_LABELS
 
 from .budget import (
@@ -25,14 +34,24 @@ from .budget import (
     resolve_budget,
     utf16_len,
 )
-from .builder import ROOT, STABIL_LABELS, TF_ORDER, _label, _num, _same_level
-from .compact import _drawn_context, _replay, _research, _stabil, _time
+from .builder import (
+    PATTERN_STATES,
+    ROOT,
+    STABIL_LABELS,
+    TF_ORDER,
+    _fmt,
+    _label,
+    _num,
+    _same_level,
+)
+from .compact import _drawn_context, _replay, _stabil, _time
 from .kap_bridge import KAP_SYNTHESIS_INSTRUCTION, format_kap_for_prompt
-from .verdict import HIDDEN_VERDICT_INSTRUCTION
 
-API_PROMPT_VERSION = "api-v1"
+API_PROMPT_VERSION = "api-v2"
 DEFAULT_MAX_USER_CHARS = API_STANDARD_BUDGET.user_hard_max
 HARD_MAX_USER_CHARS = 12000
+
+_TF_SHORT_TR = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}
 
 _MODALITY_NOTES = {
     "text_only": (
@@ -46,7 +65,7 @@ _MODALITY_NOTES = {
 
 _SAFE_TAG_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 _RESERVED_TAG_RE = re.compile(
-    r"<\s*(/?)\s*(ek_baglam|veri_paketi|tetikleyici|grafikler|replay|genel_arastirma|meta)\b([^>]*)>",
+    r"<\s*(/?)\s*(ek_baglam|veri_paketi|tetikleyici|mtf_ozet|grafikler|replay|genel_arastirma|meta)\b([^>]*)>",
     re.IGNORECASE,
 )
 
@@ -54,6 +73,14 @@ _RESERVED_TAG_RE = re.compile(
 def _escape_data_text(text: str) -> str:
     """Harici metinlerdeki açılış ve kapanış XML etiketlerini etkisizleştir (veri sınırı koruması)."""
     return _RESERVED_TAG_RE.sub(lambda m: f"&lt;{m.group(1)}{m.group(2)}{m.group(3)}&gt;", str(text))
+
+
+def _fmt_rvol(value: Any) -> str | None:
+    v = _num(value)
+    if v is None or v <= 0:
+        return None
+    s = f"{v:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{s}×"
 
 
 def _pct_vs(close: Any, level: Any) -> str:
@@ -97,53 +124,134 @@ def _attach_stabil_distances(tf_lines: list[str], row: Mapping[str, Any]) -> Non
             tf_lines[idx] = f"{line[:-1]}{res_pct}."
 
 
+def _build_mtf_panoramic_lines(packet: Mapping[str, Any]) -> list[str]:
+    """1s, 2s, 4s ve 1g dış yapı / formasyon / son mum hacim uyumunu tek bakışta özetler."""
+    timeframes = packet.get("timeframes") or {}
+    structure_parts: list[str] = []
+    vol_parts: list[str] = []
+
+    for tf in TF_ORDER:
+        label = _TF_SHORT_TR.get(tf, tf)
+        row = timeframes.get(tf) or {}
+        if row.get("status") != "available":
+            structure_parts.append(f"{label}=veri yok")
+            continue
+
+        ms = row.get("market_structure") or {}
+        ext = (ms.get("scopes") or {}).get("dış") if ms.get("status") == "available" else None
+        ext_state = str(ext.get("state")) if isinstance(ext, Mapping) and ext.get("state") else "belirsiz"
+
+        pat = row.get("pattern") or {}
+        pat_note = ""
+        if pat.get("status") == "available" and pat.get("type"):
+            p_state = _label(PATTERN_STATES, str(pat.get("state") or ""))
+            b_dir = pat.get("break_direction")
+            arrow = "↑" if b_dir == "yukarı" else ("↓" if b_dir == "aşağı" else "")
+            pat_note = f", {pat['type']} ({p_state}{(' ' + arrow) if arrow else ''})"
+
+        structure_parts.append(f"{label}={ext_state}{pat_note}")
+
+        rvol_str = _fmt_rvol(row.get("last_bar_rvol"))
+        if rvol_str:
+            vol_parts.append(f"{label}={rvol_str}")
+
+    out = ["<mtf_ozet>", "Yapı ve formasyon: " + " | ".join(structure_parts) + "."]
+    if vol_parts:
+        out.append("Son kapanmış mum RVOL: " + " | ".join(vol_parts) + ".")
+
+    row_4h = timeframes.get("4h") or {}
+    row_1d = timeframes.get("1d") or {}
+    close_ref = row_4h.get("last_close") or row_1d.get("last_close")
+    sup = row_4h.get("chart_stabil_support")
+    if sup is None:
+        sup = row_1d.get("chart_stabil_support")
+    res = row_4h.get("chart_stabil_resistance")
+    if res is None:
+        res = row_1d.get("chart_stabil_resistance")
+
+    stabil_bits: list[str] = []
+    if sup is not None:
+        stabil_bits.append(f"destek {_fmt(sup)}{_pct_vs(close_ref, sup)}")
+    if res is not None:
+        stabil_bits.append(f"direnç {_fmt(res)}{_pct_vs(close_ref, res)}")
+    if stabil_bits:
+        out.append("Ana Stabil seviyeler: " + ", ".join(stabil_bits) + ".")
+
+    out.append("</mtf_ozet>")
+    return out
+
+
 def _rich_tf_lines(
     tf: str,
     row: Mapping[str, Any],
     *,
     compact: bool = False,
+    skip_status: bool = False,
     seen_stabil_roles: set[str] | None = None,
 ) -> list[str]:
-    """Packet içinde zaten bulunan ama çıplak grafik özetinde saklı kalan motor durumları."""
+    """Packet içinde zaten bulunan motor durumlarını ve son mum RVOL bilgisini yüzeye çıkarır."""
     if row.get("status") != "available":
         return []
     out: list[str] = []
 
-    ext_state: str | None = None
-    ms = row.get("market_structure") or {}
-    if ms.get("status") == "available":
-        ext = (ms.get("scopes") or {}).get("dış")
-        if isinstance(ext, Mapping) and ext.get("state"):
-            ext_state = str(ext["state"])
+    if not skip_status:
+        ext_state: str | None = None
+        int_state: str | None = None
+        ms = row.get("market_structure") or {}
+        if ms.get("status") == "available":
+            scopes = ms.get("scopes") or {}
+            ext = scopes.get("dış")
+            if isinstance(ext, Mapping) and ext.get("state"):
+                ext_state = str(ext["state"])
+            inn = scopes.get("iç")
+            if isinstance(inn, Mapping) and inn.get("state"):
+                cand_int = str(inn["state"])
+                if cand_int != ext_state:
+                    int_state = cand_int
 
-    vol_text: str | None = None
-    vol = row.get("volume") or {}
-    if vol.get("status") == "available":
-        state = str(vol.get("state") or "")
-        if state == "PARTICIPATION_PENDING":
-            vol_text = "hazır değil" if compact else "hazır değil (sonuç çıkarılmaz)"
-        elif state == "PARTICIPATION_VOLUME_UNAVAILABLE":
-            vol_text = "veri yok" if compact else "hacim verisi yok (sonuç çıkarılmaz)"
-        elif state == "PARTICIPATION_NEUTRAL":
-            vol_text = "nötr"
-        elif state:
-            vol_text = _VOLUME_STATE_LABELS.get(state, state)
-    elif vol.get("status"):
-        vol_text = str(vol["status"])
+        vol_text: str | None = None
+        vol = row.get("volume") or {}
+        if vol.get("status") == "available":
+            state = str(vol.get("state") or "")
+            if state == "PARTICIPATION_PENDING":
+                vol_text = "hazır değil" if compact else "hazır değil (sonuç çıkarılmaz)"
+            elif state == "PARTICIPATION_VOLUME_UNAVAILABLE":
+                vol_text = "veri yok" if compact else "hacim verisi yok (sonuç çıkarılmaz)"
+            elif state == "PARTICIPATION_NEUTRAL":
+                vol_text = "nötr"
+            elif state:
+                vol_text = _VOLUME_STATE_LABELS.get(state, state)
+        elif vol.get("status"):
+            vol_text = str(vol["status"])
 
-    if compact:
-        parts = []
-        if ext_state:
-            parts.append(f"dış yapı={ext_state}")
-        if vol_text:
-            parts.append(f"hacim={vol_text}")
-        if parts:
-            out.append("Durum: " + "; ".join(parts) + ".")
-    else:
-        if ext_state:
-            out.append(f"Dış yapı durumu: {ext_state}.")
-        if vol_text:
-            out.append(f"Hacim motoru: {vol_text}.")
+        rvol_str = _fmt_rvol(row.get("last_bar_rvol"))
+
+        if compact:
+            parts = []
+            if ext_state:
+                parts.append(f"dış yapı={ext_state}")
+            if int_state:
+                parts.append(f"iç yapı={int_state}")
+            if vol_text:
+                parts.append(f"hacim={vol_text}")
+            if rvol_str:
+                parts.append(f"son_rvol={rvol_str}")
+            if parts:
+                out.append("Durum: " + "; ".join(parts) + ".")
+        else:
+            if ext_state and int_state:
+                out.append(f"Dış yapı durumu: {ext_state}. İç yapı: {int_state}.")
+            elif ext_state:
+                out.append(f"Dış yapı durumu: {ext_state}.")
+            elif int_state:
+                out.append(f"Dış yapı durumu: belirsiz. İç yapı: {int_state}.")
+            if vol_text:
+                if rvol_str:
+                    out.append(f"Hacim motoru: {vol_text}; son mum RVOL={rvol_str}.")
+                else:
+                    out.append(f"Hacim motoru: {vol_text}.")
+            elif rvol_str:
+                out.append(f"Son mum RVOL: {rvol_str}.")
 
     if tf == "4h":
         roles_str = _stabil_roles_text(row, include_h4=True)
@@ -155,8 +263,6 @@ def _rich_tf_lines(
                 if wd_str:
                     seen_stabil_roles.add(wd_str)
     elif tf == "1d":
-        # 4H zaten güncel 4s rolünü içerir; 1D bir önceki günlük kapanıştan
-        # hesaplandığı için eski 4s rolünü tekrarlayıp çelişki üretme.
         has_4h_roles = bool(seen_stabil_roles)
         roles_str = _stabil_roles_text(row, include_h4=not has_4h_roles)
         if roles_str and (seen_stabil_roles is None or roles_str not in seen_stabil_roles):
@@ -164,6 +270,56 @@ def _rich_tf_lines(
             if seen_stabil_roles is not None:
                 seen_stabil_roles.add(roles_str)
     return out
+
+
+def _concise_api_research_note(
+    packet: Mapping[str, Any],
+    row_main: Mapping[str, Any],
+    main_tf: str,
+) -> list[str]:
+    """API çağrılarında yalnız kritik bölge teması varsa tek satırlık kısa arşiv notu döndürür."""
+    if row_main.get("status") != "available":
+        return []
+    included = {
+        str(item.get("id")): item
+        for item in (packet.get("research") or [])
+        if isinstance(item, Mapping) and item.get("included")
+    }
+    if not included:
+        return []
+
+    replay_zones = (row_main.get("replay") or {}).get("zones") or []
+    multi_ob = any(
+        z.get("family") == "OB"
+        and isinstance(z.get("episodes"), int)
+        and z["episodes"] >= 3
+        for z in replay_zones
+        if isinstance(z, Mapping)
+    )
+    stabil_rep = row_main.get("stabil_daily_replay") or {}
+    multi_stabil = (
+        row_main.get("chart_stabil_support") is not None
+        and _same_level(stabil_rep.get("support_level"), row_main.get("chart_stabil_support"))
+        and isinstance(stabil_rep.get("episode_count"), int)
+        and stabil_rep["episode_count"] >= 3
+    )
+    has_1d_fvg = main_tf == "1d" and any(
+        z.get("family") == "FVG"
+        for z in (row_main.get("zones") or [])
+        if isinstance(z, Mapping)
+    )
+
+    notes: list[str] = []
+    if multi_ob and "ob-temas-2026-10-21" in included:
+        notes.append("3+ temaslı OB zayıflamış sayılmaz; temas sonrası kapanış esas alınır (rapor 2026-10-21)")
+    if multi_stabil and "stabil-gunluk-destek-2026-11-11" in included:
+        notes.append("Çok temaslı günlük Stabil destekte kırılma varsayılmaz; kapanış izlenir (rapor 2026-11-11)")
+    if has_1d_fvg and "fvg-1d-2026-10-21" in included:
+        notes.append("1g FVG temaslarında tek mum ret kanıtı değildir (rapor 2026-10-21)")
+
+    if not notes:
+        return []
+    return ["Bağlam notu: " + "; ".join(notes[:2]) + "."]
 
 
 def _render_trigger(trigger: Mapping[str, Any], year: int) -> list[str]:
@@ -175,6 +331,15 @@ def _render_trigger(trigger: Mapping[str, Any], year: int) -> list[str]:
         "state",
         "pattern_name",
         "direction",
+        "level",
+        "support_level",
+        "break_price",
+        "upper_now",
+        "lower_now",
+        "reclaim_kind",
+        "regime",
+        "relation",
+        "invalid_reason",
         "bar_open",
         "bar_close",
         "summary",
@@ -187,6 +352,10 @@ def _render_trigger(trigger: Mapping[str, Any], year: int) -> list[str]:
             if rendered == "bilinmiyor":
                 rendered = _escape_data_text(str(value))
             lines.append(f"{key}: {rendered}")
+        elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            num_val = _num(value)
+            if num_val is not None:
+                lines.append(f"{key}: {_fmt(num_val)}")
         else:
             lines.append(f"{key}: {_escape_data_text(str(value))}")
     reasons = trigger.get("reasons")
@@ -194,6 +363,11 @@ def _render_trigger(trigger: Mapping[str, Any], year: int) -> list[str]:
         clean = "; ".join(_escape_data_text(str(r)) for r in reasons if str(r).strip())
         if clean:
             lines.append(f"reasons: {clean}")
+    counter = trigger.get("counter_evidence")
+    if isinstance(counter, Sequence) and not isinstance(counter, (str, bytes)) and counter:
+        clean_counter = "; ".join(_escape_data_text(str(c)) for c in counter if str(c).strip())
+        if clean_counter:
+            lines.append(f"counter_evidence: {clean_counter}")
     lines.append("</tetikleyici>")
     return lines
 
@@ -220,28 +394,14 @@ def _normalize_extra_sections(
 def _build_system_prompt(
     modality: str,
     *,
-    include_hidden_verdict: bool = False,
     include_kap_rules: bool = False,
-    output_profile: str = "standard",
 ) -> str:
     if modality not in _MODALITY_NOTES:
         raise ValueError(f"Desteklenmeyen modalite: {modality!r} ('text_only' veya 'multimodal' olmalı)")
     base = (ROOT / "talimat_api.txt").read_text(encoding="utf-8").strip()
-    if output_profile not in {"standard", "alarm"}:
-        raise ValueError(f"Bilinmeyen çıktı profili: {output_profile}")
-    if output_profile == "alarm":
-        from .commentary import ALARM_MAX_WORDS
-
-        core, separator, _ = base.partition("\nÇIKTI\n")
-        if not separator:
-            raise ValueError("API talimatında ÇIKTI bölümü eksik")
-        output_rules = (ROOT / "talimat_api_alarm.txt").read_text(encoding="utf-8").strip()
-        base = core + separator + output_rules.format(max_words=ALARM_MAX_WORDS)
     parts = [base, _MODALITY_NOTES[modality]]
     if include_kap_rules:
         parts.append(KAP_SYNTHESIS_INSTRUCTION)
-    if include_hidden_verdict:
-        parts.append(HIDDEN_VERDICT_INSTRUCTION)
     return "\n\n".join(parts)
 
 
@@ -249,6 +409,54 @@ def _strip_leading_blank(lines: list[str]) -> list[str]:
     if lines and isinstance(lines[0], str) and lines[0].startswith("\n"):
         lines = [lines[0].lstrip("\n"), *lines[1:]]
     return lines
+
+
+def _filter_tf_noise(
+    tf: str,
+    main_tf: str,
+    tf_lines: list[str],
+    *,
+    stage: int,
+    seen_stabil_levels: set[tuple[str, str]],
+) -> list[str]:
+    """Alt/yardımcı TF'lerde bilgi taşımayan motor tesisatı ve tekrar satırlarını temizler."""
+    cleaned: list[str] = []
+    for line in tf_lines:
+        if tf in {"1h", "2h"} and (
+            line.startswith("FVG: desteklenmiyor") or line.startswith("FVG: çalıştırılmadı")
+        ):
+            continue
+        if line.startswith("Stabil destek: ") or line.startswith("Stabil direnç: "):
+            prefix, rest = line.split(": ", 1)
+            base_level = rest.split(" (", 1)[0].rstrip(".")
+            key = (prefix, base_level)
+            if tf == "1d" and key in seen_stabil_levels:
+                continue
+            seen_stabil_levels.add(key)
+        if stage >= 7 and tf != main_tf:
+            if line == "Grafikte formasyon adayı yok.":
+                continue
+            if "diğer grafik olayı özet dışı" in line:
+                continue
+            if stage >= 8 and (line.startswith("Hacim (") or line.startswith("Seviye: ")):
+                continue
+        cleaned.append(line)
+    return cleaned
+
+
+def _compact_replay_lines(replay_lines: list[str], *, stage: int) -> list[str]:
+    if stage < 7:
+        return replay_lines
+    out: list[str] = []
+    for idx, line in enumerate(replay_lines):
+        if stage >= 8 and idx == 0 and " | OB:" in line:
+            head = line.split(" | ", 1)[0]
+            out.append(f"{head} (temas grupları; değer=kapanış):")
+            continue
+        if stage >= 8 and ": 0 grup;" in line:
+            continue
+        out.append(line)
+    return out
 
 
 def _compose_user_payload(
@@ -274,31 +482,45 @@ def _compose_user_payload(
     lines: list[str] = [
         f'<veri_paketi sembol="{symbol}" ana_tf="{main_tf}" kesit="{_time(packet["as_of"], year)}" yil="{year}" arastirma_modu="{mode}">',
         "<meta>",
-        f"Durum: {kind}.",
-        f"Kaynak: {packet['source']}; günlük: {packet['daily_source']}.",
-        "İlk kova eksik, son mum kısa olabilir; tüm geçmiş değil, süreklilik tam doğrulanmadı.",
     ]
-    if history_bars is not None:
-        lines.append(f"TF başına son {history_bars} kapanmış mum öncelikli; [E]=daha eski.")
-    if packet.get("quality_notes"):
-        lines.append(
-            "Veri uyarısı: " + "; ".join(_escape_data_text(str(x)) for x in packet["quality_notes"]) + "."
-        )
-    warnings: dict[str, list[str]] = {}
-    for tf in TF_ORDER:
-        for warning in packet["timeframes"][tf].get("chart_warnings", []):
-            warnings.setdefault(str(warning), []).append(tf)
-    for warning, timeframes in warnings.items():
-        if warning == "Stabil direnç gösterilemedi: gerekli günlük veya saatlik kaynak yok":
-            warning = "Stabil direnç: günlük/saatlik kaynak eksik; gösterilemedi"
-        lines.append(f"Grafik uyarısı ({'/'.join(timeframes)}): {_escape_data_text(warning)}.")
+    if stage >= 7:
+        lines.append(f"Durum: {kind}. Kaynak: {packet['source']} (1g: {packet['daily_source']}).")
+        if packet.get("quality_notes"):
+            lines.append(
+                "Veri uyarısı: " + "; ".join(_escape_data_text(str(x)) for x in packet["quality_notes"]) + "."
+            )
+    else:
+        lines.extend([
+            f"Durum: {kind}.",
+            f"Kaynak: {packet['source']}; günlük: {packet['daily_source']}.",
+            "İlk kova eksik, son mum kısa olabilir; tüm geçmiş değil, süreklilik tam doğrulanmadı.",
+        ])
+        if history_bars is not None:
+            lines.append(f"TF başına son {history_bars} kapanmış mum öncelikli; [E]=daha eski.")
+        if packet.get("quality_notes"):
+            lines.append(
+                "Veri uyarısı: " + "; ".join(_escape_data_text(str(x)) for x in packet["quality_notes"]) + "."
+            )
+        warnings: dict[str, list[str]] = {}
+        for tf in TF_ORDER:
+            for warning in packet["timeframes"][tf].get("chart_warnings", []):
+                warnings.setdefault(str(warning), []).append(tf)
+        for warning, timeframes in warnings.items():
+            if warning == "Stabil direnç gösterilemedi: gerekli günlük veya saatlik kaynak yok":
+                warning = "Stabil direnç: günlük/saatlik kaynak eksik; gösterilemedi"
+            lines.append(f"Grafik uyarısı ({'/'.join(timeframes)}): {_escape_data_text(warning)}.")
     lines.append("</meta>")
 
     if trigger is not None:
         lines.extend(_render_trigger(trigger, year))
 
+    if include_rich_context:
+        lines.extend(_build_mtf_panoramic_lines(packet))
+
     lines.append("<grafikler>")
     seen_stabil_roles: set[str] = set()
+    seen_stabil_levels: set[tuple[str, str]] = set()
+    eff_history = (30 if stage >= 8 else history_bars)
     for tf_idx, tf in enumerate(TF_ORDER):
         row = packet["timeframes"][tf]
         tf_lines = _drawn_context(
@@ -307,7 +529,7 @@ def _compose_user_payload(
             year,
             compact_volume=(2 if stage >= 5 else 1 if stage >= 4 else 0),
             baseline=packet["timeframes"]["1h"],
-            history_bars=history_bars,
+            history_bars=eff_history,
         )
         if tf_idx == 0:
             tf_lines = _strip_leading_blank(tf_lines)
@@ -318,11 +540,19 @@ def _compose_user_payload(
                 tf,
                 row,
                 compact=compact_context or stage >= 6,
+                skip_status=(stage >= 8 and tf != main_tf),
                 seen_stabil_roles=seen_stabil_roles,
             )
             if rich:
                 insert_at = min(2, len(tf_lines))
                 tf_lines[insert_at:insert_at] = rich
+        tf_lines = _filter_tf_noise(
+            tf,
+            main_tf,
+            tf_lines,
+            stage=stage,
+            seen_stabil_levels=seen_stabil_levels,
+        )
         lines.extend(tf_lines)
     lines.append("</grafikler>")
 
@@ -335,11 +565,11 @@ def _compose_user_payload(
             year,
             focus_only=stage >= 1,
             last_only=stage >= 3,
-            history_bars=history_bars,
+            history_bars=eff_history,
             compact_header=stage >= 6,
         )
     )
-    lines.extend(replay_lines)
+    lines.extend(_compact_replay_lines(replay_lines, stage=stage))
     if (
         row_main.get("status") == "available"
         and row_main.get("chart_stabil_support") is not None
@@ -348,14 +578,23 @@ def _compose_user_payload(
             row_main["chart_stabil_support"],
         )
     ):
-        lines.extend(_stabil(row_main["stabil_daily_replay"], year, compact_note=stage >= 6))
+        stabil_rep = row_main["stabil_daily_replay"]
+        if stage >= 7 and int(stabil_rep.get("episode_count") or 0) == 0:
+            ws = _time(stabil_rep.get("window_start"), year)
+            lines.append(
+                f"Stabil günlük destek {_fmt(stabil_rep.get('support_level'))} "
+                f"(pencere {ws}+, 0 temas)."
+            )
+        else:
+            lines.extend(_stabil(stabil_rep, year, compact_note=stage >= 6))
     lines.append("</replay>")
 
-    research_lines = _strip_leading_blank(_research(packet, row_main, main_tf, abbreviated=stage >= 2))
-    if research_lines:
-        lines.append("<genel_arastirma>")
-        lines.extend(research_lines)
-        lines.append("</genel_arastirma>")
+    if stage < 2:
+        research_lines = _concise_api_research_note(packet, row_main, main_tf)
+        if research_lines:
+            lines.append("<genel_arastirma>")
+            lines.extend(research_lines)
+            lines.append("</genel_arastirma>")
 
     for sec_name, sec_body in extra_sections:
         lines.append(f'<ek_baglam ad="{sec_name}">')
@@ -373,13 +612,12 @@ def build_api_prompt(
     trigger: Mapping[str, Any] | None = None,
     history_bars: int | None = 60,
     include_rich_context: bool = True,
-    include_hidden_verdict: bool = False,
     kap_context: Mapping[str, Any] | None = None,
     kap_max_age_gun: int = 7,
     extra_sections: Mapping[str, str] | Sequence[tuple[str, str]] | None = None,
     budget: str | PromptBudget = "standard",
     max_user_chars: int | None = None,
-    output_profile: str = "standard",
+    compact_context: bool = False,
 ) -> dict[str, Any]:
     """Sağlayıcıdan bağımsız, önbelleklenebilir ve bütçe-denetimli `system` + `user` paketi üret."""
     budget_profile = resolve_budget(budget)
@@ -402,9 +640,7 @@ def build_api_prompt(
     )
     system_text = _build_system_prompt(
         modality,
-        include_hidden_verdict=include_hidden_verdict,
         include_kap_rules=bool(kap_info["include_kap_rules"]),
-        output_profile=output_profile,
     )
     if budget_profile.system_hard_max > 0 and utf16_len(system_text) > budget_profile.system_hard_max:
         raise ValueError(
@@ -412,11 +648,24 @@ def build_api_prompt(
             f"üst sınır {budget_profile.system_hard_max} ({budget_profile.name})."
         )
 
-    extras = _normalize_extra_sections(extra_sections)
-    if kap_info["section_name"] and kap_info["section_text"]:
-        kap_pair = (kap_info["section_name"], _escape_data_text(kap_info["section_text"]))
-        extras = [kap_pair, *[item for item in extras if item[0] != kap_pair[0]]]
+    base_extras = _normalize_extra_sections(extra_sections)
 
+    def _extras_for_stage(stage: int) -> list[tuple[str, str]]:
+        info = kap_info
+        if kap_context is not None and stage >= 7:
+            cap = 560 if stage >= 8 else 720
+            info = format_kap_for_prompt(
+                kap_context,
+                as_of=packet.get("as_of"),
+                max_age_gun=kap_max_age_gun,
+                max_section_chars=cap,
+            )
+        if info["section_name"] and info["section_text"]:
+            kap_pair = (info["section_name"], _escape_data_text(info["section_text"]))
+            return [kap_pair, *[item for item in base_extras if item[0] != kap_pair[0]]]
+        return list(base_extras)
+
+    extras = _extras_for_stage(0)
     used_stage = 0
     user_text = _compose_user_payload(
         packet,
@@ -425,22 +674,24 @@ def build_api_prompt(
         trigger=trigger,
         include_rich_context=include_rich_context,
         extra_sections=extras,
-        compact_context=output_profile == "alarm",
+        compact_context=compact_context,
     )
     if utf16_len(user_text) > effective_user_max:
-        for stage in range(1, 7):
+        for stage in range(1, 9):
+            stage_extras = _extras_for_stage(stage)
             candidate = _compose_user_payload(
                 packet,
                 stage=stage,
                 history_bars=history_bars,
                 trigger=trigger,
                 include_rich_context=include_rich_context,
-                extra_sections=extras,
-                compact_context=output_profile == "alarm",
+                extra_sections=stage_extras,
+                compact_context=compact_context,
             )
             if utf16_len(candidate) < utf16_len(user_text):
                 user_text = candidate
                 used_stage = stage
+                extras = stage_extras
             if utf16_len(user_text) <= effective_user_max:
                 break
     if utf16_len(user_text) > effective_user_max:
@@ -470,16 +721,15 @@ def build_api_prompt(
         "user": user_text,
         "user_size": utf16_len(user_text),
         "budget": budget_report,
-        "expected_sections": ("🧭 Mevcut durum", "🔎 Bağlam", "🕯️ Replay notu"),
+        "expected_sections": ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler"),
         "metadata": {
             "symbol": packet.get("symbol"),
             "as_of": packet.get("as_of"),
             "main_tf": packet.get("main_tf"),
             "research_mode": packet.get("research_mode"),
             "has_trigger": trigger is not None,
-            "output_profile": output_profile,
             "include_rich_context": bool(include_rich_context),
-            "include_hidden_verdict": bool(include_hidden_verdict),
+            "compact_context": bool(compact_context),
             "budget_profile": budget_profile.name,
             "compaction_stage": used_stage,
             "kap_status": kap_info["status"],

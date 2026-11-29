@@ -154,9 +154,9 @@ services:
         value: "3"
       - key: STABIL_ALARM_TAZE_DK
         value: "390"
-      # --- AI YORUM + YEDEK ZİNCİRİ + GÖLGE KAYIT + KAP BAĞLAMI ---
-      # Sıralı zincir: ApiWrapper (/v1/ask, model otomatik) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart.
-      # Gemini #1 ve #2 sabit dengeli model (gemini-3.8-flash) kullanır; yalnız 4 gizli anahtar girilir.
+      # --- AI YORUM + YEDEK ZİNCİRİ + KAP BAĞLAMI ---
+      # Sıralı zincir: ApiWrapper (/v1/ask, model otomatik + soğuma koruması) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart.
+      # Gemini #1 ve #2 varsayılan olarak gemini-2.5-flash kullanır (GEMINI_MODEL ile değiştirilebilir).
       - key: AI_WRAPPER_BASE_URL
         sync: false
       - key: AI_WRAPPER_API_KEY
@@ -174,9 +174,12 @@ services:
         value: "1"
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"
-      # Gizli [AI_SONUC ...] 5-filtre bloğunu yerele ve Supabase `ai_yorum_test` tablosuna yazar.
-      - key: AI_SHADOW_LOG
-        value: "1"
+      # ApiWrapper hata verdiğinde sıkıştırılmaması için soğuma süresi (saniye).
+      - key: AI_WRAPPER_COOLDOWN_SN
+        value: "600"
+      # Yedek Gemini model adı (varsayılan gemini-2.5-flash).
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"
       # KAP_BAGLAM_AKTIF=1 arka planda yerel DATA_DIR/kap_arsiv.sqlite WAL arşivini besler.
       - key: KAP_BAGLAM_AKTIF
         value: "1"

@@ -966,6 +966,17 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `SEED_DATA_DIR` | `./bot_data` — DATA_DIR'de dosya yoksa **yalnız okuma** için kullanılan seed veri | Hayır |
 | `LOG_DIR` | `/var/log/bist-bot`; yazılamıyorsa otomatik `./logs` | Hayır |
 | `SUPABASE_STORE_PREFIX` | `formation-bot:` — `bot_store` tablosundaki anahtar ön eki (aynı tabloyu paylaşan ikinci örnekle çakışmayı önler; `off` = eski öneksiz davranış) | Hayır |
+| `AI_WRAPPER_BASE_URL` | Birincil AI sağlayıcısı temel adresi (`POST /v1/ask`, model otomatik; örn. `https://...`) | Evet |
+| `AI_WRAPPER_API_KEY` | Birincil ApiWrapper `Bearer` anahtarı | Evet |
+| `AI_WRAPPER_COOLDOWN_SN` | `600` — ApiWrapper hata verdiğinde yorulmaması için soğuma süresi (sn); bu sürede doğrudan Gemini yedeklerine geçilir | Hayır |
+| `GEMINI_API_KEY_1` | 1. ücretsiz Gemini yedek anahtarı (`x-goog-api-key` başlığıyla gönderilir) | Evet |
+| `GEMINI_API_KEY_2` | 2. ücretsiz Gemini yedek anahtarı | Evet |
+| `GEMINI_MODEL` | `gemini-2.5-flash` — Gemini yedek sağlayıcı model adı | Hayır |
+| `AI_YORUM_AKTIF` | `1` (varsayılan açık) — canlı alarmlarda düz kart yerine 2 başlıklı AI kartı gönderir; sorun çıkarsa düz karta düşer | Hayır |
+| `AI_YORUM_DM` / `AI_YORUM_PUBLIC` | `1` / `1` — DM ve public kanal/grup alarmlarında AI yorumu | Hayır |
+| `AI_YORUM_MAX_BEKLEME_SN` | `0` — manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme sn (`0` = varsayılan zaman aşımı) | Hayır |
+| `KAP_BAGLAM_AKTIF` | `1` (varsayılan açık) — arka plan KAP SQLite WAL toplayıcısı (`DATA_DIR/kap_arsiv.sqlite`) | Hayır |
+| `KAP_TARAMA_ARALIK_SN` / `KAP_MAX_YAS_GUN` / `KAP_WARMUP_ACILISTA` | `180` / `7` / `1` — KAP tarama aralığı (sn), azami haber yaşı (gün) ve açılış 7-gün ısınması | Hayır |
 | `RENDER_EXTERNAL_URL` | Render **otomatik** verir (`https://<servis>.onrender.com`); elle eklemeyin | Hayır |
 
 Bildirim akışı: teyitli kırılım, başarılı retest ve daha önce duyurulmuş

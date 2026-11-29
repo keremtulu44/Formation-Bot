@@ -34,9 +34,48 @@ BOT_ACIKLAMASI = """Formation-Bot BIST'te üçgen, kama, bayrak ve flama formasy
 
 Kırılım, retest ve iptal olaylarını tek mesajda bildirir: seviye, kapanış, formasyon kalitesi, bant olgunluğu, piyasa yönü, hacim ve teyidin hangi fiyatta düşeceği. Yanında benzer kurulumların geçmiş sonucu var; bunlar orandır, kazanç değildir.
 
-Komutlar: /formasyonlar /panel /ozet /tara /grafik /karne /olcum /yardim
+Komutlar: /formasyonlar /panel /stabil /ozet /tara /grafik /durum /karne /olcum /yardim
 
 Al/sat sinyali vermez. Yatırım tavsiyesi değildir."""
+
+# --- Telegram Slash (`/`) Komut Menüleri (setMyCommands kapsamları) ----------
+# Kural: komut 1-32 karakter [a-z0-9_], açıklama 3-256 karakter.
+# Özel sahip DM menüsü `/ai` ve `/test` dahil tüm araçları içerir;
+# public grup yöneticisi menüsü yalnızca gruba açık okuma komutlarını taşır.
+VARSAYILAN_KOMUT_MENUSU = (
+    ("yardim", "Komut listesi ve kullanım"),
+    ("durum", "Bot, piyasa ve servis durumu"),
+)
+
+PUBLIC_ADMIN_KOMUT_MENUSU = (
+    ("panel", "4 zaman dilimi evren özeti"),
+    ("formasyonlar", "Aktif formasyon adayları listesi"),
+    ("stabil", "Yapısal destek durumu"),
+    ("ozet", "Günlük tarama özeti"),
+    ("sikisanlar", "Sıkışan formasyonlar"),
+    ("kirilim", "Kırılım adayı veya teyitli olanlar"),
+    ("retest", "Retest bekleyen veya başarılı olanlar"),
+    ("durum", "Bot, veri, AI ve KAP durumu"),
+    ("karne", "Geçmiş sinyal doğruluk karnesi"),
+    ("teshis", "Grup, webhook ve servis teşhisi"),
+    ("yardim", "Komut listesi"),
+)
+
+DM_KOMUT_MENUSU = (
+    ("ai", "Canlı çoklu-TF AI ve KAP teknik özeti (DM)"),
+    ("grafik", "Hisse grafiği üret (1s/2s/4s/1g)"),
+    ("panel", "4 zaman dilimi evren özeti"),
+    ("formasyonlar", "Detaylı formasyon listesi"),
+    ("stabil", "Yapısal destek durumu"),
+    ("tara", "Hisseyi veya evreni yeniden analiz et"),
+    ("ozet", "Günlük tarama özeti"),
+    ("durum", "Bot, veri, AI ve KAP durumu"),
+    ("akis", "Mum çekme ve alarm eleme sicili"),
+    ("karne", "Geçmiş sinyal doğruluk karnesi"),
+    ("teshis", "Grup, webhook ve servis teşhisi"),
+    ("test", "Arşivle kör grafik alıştırması (DM)"),
+    ("yardim", "Tüm komutlar ve kısayollar"),
+)
 
 # --- Sabitlenmiş karşılama mesajı -------------------------------------------
 # Yeni gelen biri 30 saniyede şunları öğrenmeli: ne, ne zaman, ne YOK,

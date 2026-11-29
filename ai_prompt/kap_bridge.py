@@ -49,14 +49,14 @@ _INCOMPLETE_REASONS = frozenset({
 
 KAP_SYNTHESIS_INSTRUCTION = (
     "KAP VE MALİ BAĞLAM (`<ek_baglam ad=\"kap_baglam\">`)\n"
-    "- Haberi ayrı başlık açmadan üç başlığın içine (özellikle Mevcut durum ve Bağlam) yedir; olası "
-    "etkisini teknik görünümle birlikte koşullu dille değerlendir.\n"
-    "- Teknikle haber/mali bağlam aynı yöndeyse destekleyici arka plan, ayrışıyorsa açık karşı risk "
-    "olarak yaz; birini diğerine ezdirme, kanıtlanmamış doğrudan sebep-sonuç kurma.\n"
+    "- Haberi ayrı başlık açmadan iki başlığın içine (özellikle Genel Tablo) yedir; olası "
+    "etkisini teknik görünümle birlikte koşullu değerlendir.\n"
+    "- Teknikle haber/mali bağlam aynı yöndeyse destekleyici arka plan, ayrışıyorsa karşı risk "
+    "olarak yaz; birini diğerine ezdirme, kanıtlanmamış sebep-sonuç kurma.\n"
     "- Bildirim alışkanlığını (seyrek/normal/sık) ve zamanlamayı (seans öncesi/sonrası, hafta sonu, "
-    "yayın yaşı) ağırlıkta gözet; yeni/seans dışı haberde ilk tepkiyle sonraki kapanışı ayır.\n"
+    "yaş) ağırlıkta gözet; seans dışı haberde ilk tepkiyle kapanışı ayır.\n"
     "- Sözleşme/ciro oranı ve mali tablo varsa olduğu gibi kullan, kâr tahmini çıkarma; tablo/kur sınırı "
-    "varsa ölçek uydurma. Revizyon veya bekleyen bildirim varsa ek belirsizlik notu düş."
+    "varsa ölçek uydurma. Revizyon veya bekleyen bildirim varsa belirsizlik notu düş."
 )
 
 
@@ -127,6 +127,7 @@ def format_kap_for_prompt(
     *,
     as_of: Any = None,
     max_age_gun: int = 7,
+    max_section_chars: int = _MAX_KAP_SECTION_CHARS,
 ) -> dict[str, Any]:
     """`alarm_kap_baglami_oku` çıktısını prompt için temiz, TSİ-uyumlu bloğa çevirir."""
     if not isinstance(kap_context, Mapping):
@@ -169,7 +170,9 @@ def format_kap_for_prompt(
         seans_tr = _SEANS_LABELS.get(seans_raw, seans_raw)
         yayin_ist = _fmt_ist(baglam.get("yayin_zamani"), ref_year=ref_year)
         yas = _age_label(baglam.get("yayin_zamani"), as_of)
-        olay = _clean_inline(baglam.get("olay"), limit=_MAX_QUOTE_CHARS)
+        section_limit = max(360, int(max_section_chars))
+        quote_cap = min(_MAX_QUOTE_CHARS, max(120, section_limit - 320))
+        olay = _clean_inline(baglam.get("olay"), limit=quote_cap)
         habit, count_30 = _extract_profile(kap_context)
 
         when_parts = [f"{yayin_ist} TSİ"]
@@ -233,12 +236,13 @@ def format_kap_for_prompt(
                 lines.append(f"Bekleyen bildirim: {p_time} TSİ tarihli {rel} detayı henüz bekleniyor.")
 
         section_text = "\n".join(lines)
-        if len(section_text) > _MAX_KAP_SECTION_CHARS:
+        if len(section_text) > section_limit and olay:
             # Trim only the raw quote body so structured metadata (habit/timing/warnings) is never lost.
-            overflow = len(section_text) - _MAX_KAP_SECTION_CHARS + 16
-            shorter_quote = _clean_inline(baglam.get("olay"), limit=max(120, _MAX_QUOTE_CHARS - overflow))
+            non_quote_len = sum(len(line) + 1 for idx, line in enumerate(lines) if idx != 1)
+            allowed_quote = max(60, section_limit - non_quote_len - len("Doğrulanmış metin: ") - 2)
+            shorter_quote = _clean_inline(baglam.get("olay"), limit=allowed_quote)
             lines[1] = f"Doğrulanmış metin: {shorter_quote}"
-            section_text = "\n".join(lines)[:_MAX_KAP_SECTION_CHARS].rstrip()
+            section_text = "\n".join(lines)
 
         return {
             "status": "var",

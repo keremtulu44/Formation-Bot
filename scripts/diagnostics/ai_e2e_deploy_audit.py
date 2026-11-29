@@ -41,19 +41,13 @@ from kap.runtime import active_kap_universe  # noqa: E402
 from telegram_commands import ArkaPlanYaniti  # noqa: E402
 
 VALID_AI_TEXT = (
-    "🧭 Mevcut durum\n"
-    "Hisse 4H grafikte Simetrik Üçgen yukarı kırılım teyidi üretmiş görünüyor; "
-    "dış yapı geçiş aşamasında kaldığı için görüş koşullu yukarı eğilimde. "
-    "En önemli karşı kanıt üst zaman diliminde henüz teyitli yeni zirve olmamasıdır. "
-    "Kırılım eşiği altı kalıcı kapanış bu görünümü zayıflatır ve eski banda dönüş riskini artırır.\n\n"
-    "🔎 Bağlam\n"
-    "Günlük Stabil destek seviyesi fiyatın altında korunuyor ve kısa vade zemin sağlıyor; "
-    "yerel KAP arşivindeki geçmiş tarihli bildirim bağlam olarak not edilmiştir, "
-    "gelecek tarihli hiçbir kayıt sızmamıştır.\n\n"
-    "🕯️ Replay notu\n"
-    "4H +OB bandı son kapanışta destek olarak korunmuş ve üst direnç bölgesine yaklaşmadan "
-    "önce temiz alan bırakmıştır; sonraki kapanmış mumun hacim davranışı belirleyici olacaktır.\n\n"
-    "[AI_SONUC egilim=yukari | guc=orta | mtf_uyum=karma | risk=orta | yayin_degeri=gonder]"
+    "🧭 Genel Tablo\n"
+    "Hisse 4s grafikte Simetrik Üçgen yukarı kırılım teyidi üretti; 2s yapı yukarı yönlü, "
+    "ancak 1s yapı geçiş aşamasında. Son 4s mumunda hacim ortalamanın üzerinde. "
+    "KAP tarafında geçmiş tarihli sözleşme bildirimi teyitli, gelecek tarihli kayıt yok.\n\n"
+    "📍 Kritik Denge ve Seviyeler\n"
+    "4s +OB bandı ilk destek; kırılım seviyesi altı 4s kapanış mevcut görünümü geçersizleştirir. "
+    "Altta günlük Stabil destek ana zemin, üstte −OB bölgesi ilk direnç olarak izlenir."
 )
 
 PAST_KAP_QUOTE = "Şirketimiz 250 milyon TL tutarında yeni yatırım sözleşmesi imzalamıştır."
@@ -499,7 +493,7 @@ def main() -> int:
                 assert health_data["ai_istemci"]["hazir"] is True
                 assert health_data["ai_istemci"]["saglayicilar"] == ["api_wrapper", "gemini_free_1", "gemini_free_2"]
                 assert health_data["kap_baglam"]["aktif"] is True
-                assert health_data["ai_shadow_aktif"] is True
+                assert "ai_shadow_aktif" not in health_data
             finally:
                 proc.send_signal(signal.SIGTERM)
                 rc = proc.wait(timeout=15)
@@ -514,7 +508,10 @@ def main() -> int:
             _seed_kap_wal_archive(kap_db, "BIMAS")
             print(f"[OK] Aşama 2: KAP evreni yalnız BIST hisseleri ({len(kap_u)} hisse) + WAL arşivi hazır")
 
-            # --- Aşama 3: Gerçek scan_all_stocks -> ApiWrapper SSE + KAP nedenselliği + Supabase + DM/Public ---
+            # --- Aşama 3: Gerçek scan_all_stocks -> ApiWrapper SSE + KAP nedenselliği + DM/Public ---
+            from ai_prompt.service import get_shared_live_router, reset_shared_live_router
+            reset_shared_live_router()
+
             now_dt = datetime(2026, 9, 25, 18, 5, tzinfo=config.ISTANBUL_TZ)
             notifier = notifier_mod.TelegramNotifier()
             notifier.public_min_aralik_sn = 0
@@ -530,7 +527,7 @@ def main() -> int:
             sent_system = state.wrapper_calls[0]["body"]["system"]
             assert PAST_KAP_QUOTE in sent_prompt, "Geçmiş KAP bildirimi canlı prompta girmemiş!"
             assert FUTURE_KAP_QUOTE not in sent_prompt, "GELECEK KAP bildirimi prompta sızmış!"
-            assert "🧭 Mevcut durum" in sent_system
+            assert "🧭 Genel Tablo" in sent_system
             assert len(state.gemini_calls) == 0  # ApiWrapper başarılı, yedek çağrılmadı!
 
             # Telegram DM + Public kontrolü
@@ -538,23 +535,13 @@ def main() -> int:
             dm_msg = next(m["body"]["text"] for m in state.telegram_messages if str(m["body"]["chat_id"]) == "7770001")
             pub_msg = next(m["body"]["text"] for m in state.telegram_messages if str(m["body"]["chat_id"]) == "-1007770002")
             assert dm_msg == pub_msg, "Public mesajı DM'den farklı (metni_sigdir bozması?)"
-            assert dm_msg.startswith("🤖 BIMAS · 4s · Simetrik Üçgen (Kırılım Teyitli)")
-            assert "🧭 Mevcut durum" in dm_msg and "🔎 Bağlam" in dm_msg and "🕯️ Replay notu" in dm_msg
-            assert "AI_SONUC" not in dm_msg
+            assert dm_msg.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli)")
+            assert "🧭 Genel Tablo" in dm_msg and "📍 Kritik Denge ve Seviyeler" in dm_msg
             assert "\n   " not in pub_msg, "Public AI paragrafı yapay 3-boşluk girintiye bölünmüş!"
+            assert state.supabase_rows == [], "Gölge tablo kaldırıldı; Supabase'e yazılmamalı!"
+            print("[OK] Aşama 3: scan_all_stocks -> ApiWrapper SSE + nedensel KAP + DM=Public AI")
 
-            # Supabase ai_yorum_test gerçek TCP UPSERT kontrolü
-            assert len(state.supabase_rows) == 1, f"Supabase ai_yorum_test yazılmadı: {state.supabase_rows}"
-            assert state.supabase_bot_store_writes == [], "Salt-okunur bot_store'a yazma girişimi!"
-            supa_path, supa_row, supa_hdrs = state.supabase_rows[0]
-            assert "/rest/v1/ai_yorum_test" in supa_path
-            assert supa_hdrs.get("apikey") == SUPA_SECRET
-            assert "authorization" not in supa_hdrs  # sb_secret_ anahtarda Bearer OLMAMALI!
-            assert supa_row["sembol"] == "BIMAS" and supa_row["egilim"] == "yukari"
-            assert supa_row["baglam_ozet"]["kap"]["durum"] == "var"
-            print("[OK] Aşama 3: scan_all_stocks -> ApiWrapper SSE + nedensel KAP + Supabase UPSERT + DM=Public AI")
-
-            # --- Aşama 4: ApiWrapper problem (tekrarsız) -> Gemini #1 429 -> Gemini #2 OK (thought temiz) ---
+            # --- Aşama 4: ApiWrapper problem -> soğumaya alınır -> Gemini #1 429 -> Gemini #2 OK ---
             state.telegram_messages.clear()
             state.wrapper_mode = "problem"
             state.gem1_mode = "429"
@@ -565,33 +552,32 @@ def main() -> int:
             assert len(state.wrapper_calls) == 2  # yalnız +1 çağrı (ASLA aynı soruda retry yok!)
             assert len(state.gemini_calls) == 2   # Gemini #1 (429) + Gemini #2 (200)
             assert state.gemini_url_key_leaks == []
+            assert get_shared_live_router().cooldown_status().get("api_wrapper", 0) > 0
             assert len(state.telegram_messages) == 2
             for m in state.telegram_messages:
                 txt = m["body"]["text"]
-                assert txt.startswith("🤖 THYAO · 4s")
+                assert txt.startswith("🤖 THYAO · 4 saat")
                 assert "INTERNAL_THOUGHT" not in txt
-                assert "AI_SONUC" not in txt
-            assert len(state.supabase_rows) == 2
-            print("[OK] Aşama 4: ApiWrapper problem (0 retry) -> Gemini #1 429 -> Gemini #2 (thought temiz) -> DM+Public AI")
+            print("[OK] Aşama 4: ApiWrapper problem (0 retry + soğuma aktif) -> Gemini #1 429 -> Gemini #2 -> DM+Public AI")
 
-            # --- Aşama 5: Sonraki soruda önce ApiWrapper denenir; 3 sağlayıcı da düşer -> DÜZ KART ---
+            # --- Aşama 5: Soğumadayken ApiWrapper SIKIŞTIRILMAZ; Gemini #1+#2 de düşerse -> DÜZ KART ---
             state.telegram_messages.clear()
-            state.wrapper_mode = "eof_drop"
             state.gem1_mode = "429"
             state.gem2_mode = "503"
             asels_1h = _load_frame_1h("ASELS")
             _run_synthetic_scan_alarm("ASELS", asels_1h, notifier, now_dt, "run3")
 
-            assert len(state.wrapper_calls) == 3  # yeni soruda yine İLK ApiWrapper denendi!
-            assert len(state.gemini_calls) == 4   # ardından Gemini #1 + #2
+            assert len(state.wrapper_calls) == 2  # ApiWrapper soğumada olduğu için HİÇ çağrılmadı!
+            assert len(state.gemini_calls) == 4   # doğrudan Gemini #1 + #2 denendi
             assert len(state.telegram_messages) == 2
             for m in state.telegram_messages:
                 txt = m["body"]["text"]
                 assert "ASELS" in txt
-                assert not txt.startswith("🤖 "), "3 sağlayıcı düştüğünde düz kart gitmeliydi!"
-            print("[OK] Aşama 5: Yeni soruda tekrar ApiWrapper -> 3 hata -> DM+Public kesintisiz DÜZ KART yedeği")
+                assert not txt.startswith("🤖 "), "Sağlayıcılar düştüğünde düz kart gitmeliydi!"
+            print("[OK] Aşama 5: Soğumada ApiWrapper sıkıştırılmadı -> yedekler de düşünce kesintisiz DÜZ KART")
 
-            # --- Aşama 6: Stabil 4s AI değişimi + Yeni Domain bozuk AI yanıtında düz kart yedeği ---
+            # --- Aşama 6: Soğuma sıfırlandıktan sonra Stabil 4s AI değişimi + geçersiz AI yanıtında yedek ---
+            get_shared_live_router().reset_cooldowns()
             state.telegram_messages.clear()
             state.wrapper_mode = "ok_sse"
             beh = SimpleNamespace(
@@ -611,10 +597,12 @@ def main() -> int:
                 frames_by_symbol={"BIMAS": (bimas_1h, None, now_dt)},
             )
             assert len(state.telegram_messages) == 2
-            assert all(m["body"]["text"].startswith("🤖 BIMAS · 4s") for m in state.telegram_messages)
+            assert all(m["body"]["text"].startswith("🤖 BIMAS · 4 saat") for m in state.telegram_messages)
 
             state.telegram_messages.clear()
             state.wrapper_mode = "invalid_text"
+            state.gem1_mode = "429"
+            state.gem2_mode = "503"
             config.YENI_DOMAIN_ALARM = True
             dom_cand = DomainAlarmCandidate(
                 symbol="BIMAS", timeframe="4h",
@@ -633,9 +621,10 @@ def main() -> int:
             assert len(state.telegram_messages) == 2
             assert all("BIMAS" in m["body"]["text"] and not m["body"]["text"].startswith("🤖 ")
                        for m in state.telegram_messages)
-            print("[OK] Aşama 6: Stabil 4s AI değişimi + Yeni Domain geçersiz AI yanıtında düz kart yedeği")
+            print("[OK] Aşama 6: Stabil 4s AI değişimi + bozuk AI yanıtında yedek zincir sonrası düz kart")
 
             # --- Aşama 7: DM `/ai BIMAS 4s` arka plan komutu + Public reddi ---
+            get_shared_live_router().reset_cooldowns()
             state.telegram_messages.clear()
             state.wrapper_mode = "ok_sse"
             main_mod._notifier_ref = notifier
@@ -672,10 +661,9 @@ def main() -> int:
                     time.sleep(0.1)
                 assert len(state.telegram_messages) == 1
                 ai_cmd_reply = state.telegram_messages[0]["body"]["text"]
-                assert ai_cmd_reply.startswith("🤖 BIMAS · 4s · AI Analiz (ApiWrapper"), ai_cmd_reply
-                assert "🧪 Özet: eğilim=yukari · güç=orta · MTF=karma · risk=orta · yayın=gonder" in ai_cmd_reply, ai_cmd_reply
+                assert ai_cmd_reply.startswith("🤖 BIMAS · 4 saat · AI Genel Analiz (ApiWrapper"), ai_cmd_reply
+                assert "🧭 Genel Tablo" in ai_cmd_reply and "📍 Kritik Denge ve Seviyeler" in ai_cmd_reply
                 assert "\n   " not in ai_cmd_reply, "DM /ai mesajı yapay 3-boşlukla kırılmış!"
-                assert "[AI_SONUC" not in ai_cmd_reply
             finally:
                 main_mod._deque_manager_ref = None
                 main_mod.datetime = orig_dt_cmd
@@ -684,13 +672,11 @@ def main() -> int:
                         delattr(main_mod, "komut_sohbeti")
                 else:
                     main_mod.komut_sohbeti = orig_ks
-            print("[OK] Aşama 7: DM `/ai BIMAS 4s` arka plan yürütmesi + Public grup reddi")
+            print("[OK] Aşama 7: DM `/ai BIMAS 4s` arka plan yürütmesi (canlı alarmla aynı format) + Public grup reddi")
 
-            # --- Son güvenlik taraması: hiçbir gizli anahtar Telegram'a veya yerel gölgeye sızmadı ---
-            local_shadow = (tmp_dir / "ai_yorum_test.json").read_text(encoding="utf-8")
+            # --- Son güvenlik taraması: hiçbir gizli anahtar Telegram'a sızmadı ---
             all_tg_bodies = json.dumps([m["body"] for m in state.telegram_messages])
             for secret in (WRAPPER_SECRET, GEM1_SECRET, GEM2_SECRET, SUPA_SECRET, TG_TOKEN):
-                assert secret not in local_shadow
                 assert secret not in all_tg_bodies
             assert state.wrapper_illegal_paths == []
             assert state.gemini_url_key_leaks == []

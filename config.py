@@ -965,19 +965,6 @@ YENI_DOMAIN_ALARM_POLITIKA = os.getenv("YENI_DOMAIN_ALARM_POLITIKA", "P6").strip
 if YENI_DOMAIN_ALARM_POLITIKA not in ("P0", "P6", "P4"):
     YENI_DOMAIN_ALARM_POLITIKA = "P0"
 
-# --- AI Gölge (Shadow) Değerlendirme Kaydı (kullanıcı kararı: varsayılan AÇIK) ---
-# AI yanıtının sonundaki gizli [AI_SONUC ...] 5-filtre bloğunu ayıklayıp
-# yerel DATA_DIR/ai_yorum_test.json dosyasına ve Supabase tanımlıysa
-# `public.ai_yorum_test` tablosuna yazar.
-AI_SHADOW_LOG = os.getenv("AI_SHADOW_LOG", "1").strip().lower() in {
-    "1", "true", "yes", "on", "acik", "açık", "evet",
-}
-
-
-def ai_shadow_log_enabled() -> bool:
-    return bool(AI_SHADOW_LOG)
-
-
 # --- KAP Alarm Bağlamı Arşivi (`kap/` paketi; kullanıcı kararı: varsayılan AÇIK) ---
 # Arka plan SQLite WAL toplayıcısı ve salt-okunur alarm bağlamı sorgusu.
 KAP_BAGLAM_AKTIF = os.getenv("KAP_BAGLAM_AKTIF", "1").strip().lower() in {
@@ -1004,18 +991,20 @@ def _env_str_temiz(name: str, default: str = "") -> str:
 
 # --- AI API İstemci Katmanı & Canlı Alarm Entegrasyonu ---
 # Sıralı zincir: ApiWrapper (/v1/ask, model otomatik) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart.
-# Env'de yalnız 4 gizli anahtar gerekir; Gemini modeli dengeli sabit modeldir.
+# ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için soğuma (cooldown) uygulanır.
 AI_WRAPPER_BASE_URL = _env_str_temiz("AI_WRAPPER_BASE_URL")
 AI_WRAPPER_API_KEY = _env_str_temiz("AI_WRAPPER_API_KEY")
+AI_WRAPPER_COOLDOWN_SN = _env_int("AI_WRAPPER_COOLDOWN_SN", 600, minimum=0)
 GEMINI_API_KEY_1 = (
     _env_str_temiz("GEMINI_API_KEY_1")
     or _env_str_temiz("GEMINI_API_KEY")
 )
 GEMINI_API_KEY_2 = _env_str_temiz("GEMINI_API_KEY_2")
-GEMINI_FIXED_MODEL = "gemini-3.8-flash"
+GEMINI_MODEL = _env_str_temiz("GEMINI_MODEL") or "gemini-2.5-flash"
 
 # Canlı alarmlarda düz kart yerine AI yorumu gönderim şalterleri (hepsi varsayılan AÇIK;
 # anahtar girilmemişse veya tüm AI sağlayıcıları düşerse otomatik düz kart gider).
+# AI asla alarm tetiklemesini filtrelemez veya engellemez.
 AI_YORUM_AKTIF = os.getenv("AI_YORUM_AKTIF", "1").strip().lower() in {
     "1", "true", "yes", "on", "acik", "açık", "evet",
 }
@@ -1025,7 +1014,7 @@ AI_YORUM_DM = os.getenv("AI_YORUM_DM", "1").strip().lower() in {
 AI_YORUM_PUBLIC = os.getenv("AI_YORUM_PUBLIC", "1").strip().lower() in {
     "1", "true", "yes", "on", "acik", "açık", "evet",
 }
-# 0 = toplam süre sınırı yok (ApiWrapper kuralı: 10s bağlanma + 45s sessizlik);
+# 0 = toplam süre sınırı yok (manuel /ai için);
 # isteğe bağlı pozitif saniye (örn. 240) sağlayıcı başına üst sınır koyar.
 AI_YORUM_MAX_BEKLEME_SN = _env_int("AI_YORUM_MAX_BEKLEME_SN", 0, minimum=0)
 # Sadece canlı alarm API zinciri; manuel /ai ve offline deneyler ayrı kalır.

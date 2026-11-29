@@ -652,6 +652,12 @@ def dispatch_stabil_scan_candidates(
                     df_1h=df_1h,
                     df_1d=df_1d,
                     as_of=as_of_dt,
+                    direction="yukarı",
+                    support_level=cand.support_level,
+                    reclaim_kind=getattr(cand.behavior, "reclaim_kind", None),
+                    bar_open=cand.bar_open_ts,
+                    bar_close=cand.bar_close_ts,
+                    reasons=cand.card_lines,
                     router=router,
                 )
                 if ai_text:
