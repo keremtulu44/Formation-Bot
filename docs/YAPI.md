@@ -1,8 +1,7 @@
 # Depo Yapısı — Plan ve Uygulama Kaydı
 
-> **Durum:** Yürürlükte (2026-10-20).
-> **Kapsam:** Yalnız **belge ve görsel yerleşimi**. Kod, test, davranış, iş mantığı
-> değişmedi. Bu belge "hangi dosya nerede olmalı, neden orada" sorusunun tek cevabıdır.
+> **Durum:** Yürürlükte; yerleşim ilkeleri 2026-10-20'de kayda alındı, mevcut ana ağaç 2026-12-01'de yeniden denetlendi.
+> **Kapsam:** Belge/görsel yerleşimi ve ana kod paketlerinin güncel, seçilmiş haritası. Bu tam dosya dökümü değildir; çalışma zamanı ve dağıtım sözleşmesi için [Render rehberine](kurulum/RENDER_DEPLOY.md) bakın.
 > **Giriş noktası:** [README.md](README.md) (belge haritası) · [../README.md](../README.md) (proje).
 
 ## 1. İlkeler
@@ -25,13 +24,25 @@
 
 ```
 .
-├── README.md                       ← proje girişi + belge haritası bağlantısı
-├── main.py · test_*.py · conftest.py  ← KOD: yerinde (main.py İNCE başlatıcı — §8)
-├── bot/ grafik/ notifier/ data/    ← KOD PAKETLERİ (2026-10-26 modülerleştirme — §8)
-├── requirements*.txt · pytest.ini · render.yaml · .env.example · *.sql · *.service
-├── backfill_data/ · bot_data/      ← VERİ: yerinde
-├── scripts/ patterns/ state/ domain_engines/ research/ reporting/ transport/ analytics/
-└── docs/
+├── README.md · config.py · main.py · health_server.py · deploy_check.py
+│                                    ← proje girişi, runtime ayarları, başlangıç ve sağlık
+├── telegram_commands.py · telegram_menu.py · acilis_metinleri.py
+│                                    ← root-level Telegram adapter/menu assets
+├── test_*.py · conftest.py · pytest.ini
+│                                    ← root'ta duran testler (ayrı `tests/` paketi yok)
+├── .python-version · requirements*.txt · render.yaml · .env.example · *.sql
+│                                    ← build, ortam örneği ve deploy tanımları
+├── .github/workflows/               ← CI parity · manuel hook · best-effort keep-alive
+├── bot/ data/ patterns/ domain_engines/ notifier/ grafik/
+│                                    ← tarama/runtime, veri, formasyon/domain ve teslim
+├── ai_prompt/ · market_commentary/ · kap/
+│                                    ← AI istemci, Exa'lı günlük haberli rapor, KAP bağlamı
+├── reporting/ state/ transport/ analytics/ research/
+│                                    ← sunum, kalıcılık, adaptör, ölçüm ve replay
+├── scripts/                          ← deploy kurulumu, teşhis, veri/backfill, araştırma
+├── bot_data/ · backfill_data/ · capraz_piyasa_data/
+│                                    ← seed/cache ve araştırma verileri; kalıcılık Git-ignore politikasına bağlı
+└── docs/                              ← belge haritası, mimari, kurulum, araştırma ve kayıtlar
     ├── README.md                   ← BELGE HARİTASI (tek giriş, durum + tarih)
     ├── mimari/                     ← KOD BAĞLANTILARI: ana adres mimari/README.md
     ├── YAPI.md                     ← bu belge: yerleşim planı ve kuralları
@@ -149,39 +160,45 @@ toplaması gibi çalışma zamanı sözleşmelerine dokunur ve ayrı bir doğrul
 4. Belgeyi koda bağlayan bir yol varsa (üretici script, komut çıktısı) aynı commit'te güncelle.
 5. Yürürlükten kalkan belgeyi silme; `arsiv/` altına taşı ve başına arşiv bandı koy.
 
-## 8. Kod paket yapısı (2026-10-26 modülerleştirme)
+## 8. Kod paket yapısı (2026-10-26 modülerleştirme; 2026-12-01 ağaç kontrolü)
 
-> 2026-10-26: mega dosyalar (`main.py` 5096, `grafik.py`, `notifier.py`,
-> `data.py`) `docs/tasarim/MODULERLESTIRME_PLANI_2026-10-26.md` planına göre
-> bölündü. **Giriş sözleşmesi aynı:** `python main.py`. Davranış farkı sıfır.
-> Ayrıntı + sapma kaydı: planın başındaki DURUM notu.
+> 2026-10-26'da büyük runtime dosyaları (`main.py`, grafik, notifier ve data)
+> davranış sözleşmesini koruyarak paketlere bölündü; ayrıntı ve o tarihteki sapmalar
+> [modülerleştirme planında](tasarim/MODULERLESTIRME_PLANI_2026-10-26.md) kayıtlıdır.
+> Güncel giriş hâlâ `python main.py`; kökte `notifier.py`/`data.py` değil,
+> `notifier/` ve `data/` paketleri vardır.
 
 ```
-main.py                 # İNCE başlatıcı (60 satır): stdlib + `from bot import *`
+main.py                 # İnce giriş; bot facade, sinyal/kapanış ve Render health sunucusu
+config.py               # Ortam, evren, eşikler ve runtime politikası
 bot/
-├── __init__.py         # namespace yüzeyi: import bloğu + tüm modüllerin yeniden
-│                       #   bağları + __all__ (yama yüzeyi main namespace'inde)
-├── statestore.py       # süreç ref'leri + durum kalıcılığı + sayaç depoları
-├── counters.py         # günlük sayaçlar, reset_daily_if_needed
-├── heartbeat.py        # write_heartbeat + _heartbeat_*
-├── commands.py         # Telegram komutları/webhook, /grafik işi, /tarama isteği
-├── lifecycle_events.py # olay sınıflandırma/kayıt/invalidation
-├── scan.py             # scan_all_stocks + tarama hattı
-├── security.py         # alarm izin/politika kapıları
-├── summary.py          # özet/gönderim/gece bakımı
-└── app.py              # setup_logging, signal_handler, main_loop
-grafik/                 # 10 modül (Faz 2)
-notifier/               # api, format_kart, format_summary, util (Faz 1)
-data/                   # fetch → replay → backfill → seed_cache + __main__.py
+├── __init__.py         # dış facade / __all__; main namespace yama uyumluluğu
+├── app.py              # setup_logging ve main_loop
+├── scan.py             # scan_all_stocks ve tarama hattı
+├── commands.py         # bot komut handler'ları ve arka plan işleri
+├── statestore.py       # süreç ref'leri ve durum depoları
+├── domain_alarm_service.py · stabil_service.py · domain_alarm_events.py
+├── counters.py · heartbeat.py · lifecycle_events.py · summary.py · security.py
+data/                   # fetch, replay, seed_cache, backfill, quality
+patterns/               # formasyon adayları, lifecycle ve seçim/politika
+domain_engines/         # market-structure, volume, FVG, OB, Stabil motorları
+grafik/                 # grafik geometry, indicator, panel, render modülleri
+notifier/               # Telegram API/kuyruk adapter'ı ve kart/özet biçimleri
+telegram_commands.py    # gelen Telegram updates, rol/yetki ve komut dağıtımı
+telegram_menu.py        # yan menü tanımı ve callback çözümü
+ai_prompt/              # ApiWrapper /v1/ask, Gemini fallback, chat/model state
+market_commentary/      # Exa Search + taze kaynak filtresi + günlük/haftalık rapor/store
+kap/                    # alarm öncesi resmi KAP bağlamı ve yerel SQLite arşivi
+health_server.py        # /health, /ready, korumalı /test ve /webhook
+reporting/ state/ transport/ analytics/ research/ scripts/
 ```
 
-**Geç bağlama kuralı (plan §3):** yamalı adlar `main` namespace'inde tek
-sahipli; `bot/*` çağrı anında `_pkg.X` okur, global rebind'ler
-`setattr(_pkg, ...)` yazar → `monkeypatch.setattr(main, X)` yamaları (579)
-aynen yakalanır. Kırık test yaması YOK (`test_patch_yuzeyi.py` güvencesi).
+**Geç bağlama kuralı (modülerleştirme planı §3):** `bot/*` bazı runtime
+bağımlılıklarını çağrı anında `_pkg.X` üzerinden okur ve değiştirilebilir referansları
+aynı namespace'e yazar. Bu yüzden statik import grafiği tek başına çalışma zamanındaki
+tüm bağları göstermez; `test_patch_yuzeyi.py` bu facade/yama sözleşmesini korur.
 
-**Girişler:** `python main.py` (AYNI) · `BOT_HEALTH_SMOKE_ONLY=1` (AYNI) ·
-`python -m data` (eski `python data.py` dumanı) · `python deploy_check.py` (AYNI).
+**Girişler:** `python main.py` · `BOT_HEALTH_SMOKE_ONLY=1` (yalnız HTTP liveness; ana döngü/dış servisler kapalı) · `python -m data` · `python deploy_check.py`.
 
 
 ## Stabil kayıtlarının yerleşimi (2026-11-01)

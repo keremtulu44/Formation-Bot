@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ApiWrapper + 2× Ücretsiz Gemini yedek zinciri bağımsız test aracı.
+"""ApiWrapper `/v1/ask` + 2× Ücretsiz Gemini yedek zinciri bağımsız test aracı.
 
 Varsayılan mod (`--mock`) tamamen ağsızdır ve gerçek bir BIST promptu üzerinde
 tüm SSE / yedek geçiş senaryolarını doğrular. Gerçek API denemesi için açıkça
@@ -85,35 +85,37 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         f"user={bundle['user_size']} u16) ==="
     )
 
-    ascii_done_line = "data: " + json.dumps(
-        {"status": "done", "text": SAMPLE_VALID_REPLY, "elapsed": 34.2, "id": "req-1", "extra": "ok"},
-        ensure_ascii=True,
-    )
-
-    # 1) ApiWrapper: yorum satırı + 2 wait + ASCII kaçışlı Türkçe done -> doğrudan başarılı
-    def _wrap_ok(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/ask"
-        assert request.headers["authorization"] == "Bearer test-wrapper-key"
-        body = json.loads(request.content.decode("utf-8"))
-        assert "prompt" in body and "system" in body and "model" not in body
-        sse = (
-            ": keepalive comment\n"
-            "\n"
-            'data: {"status": "wait", "elapsed": 30}\n'
-            "\n"
-            'data: {"status": "wait", "elapsed": 45}\n'
-            "\n"
-            f"{ascii_done_line}\n"
+    def _ask_stream(text: str) -> httpx.Response:
+        events = [
+            {"status": "wait", "elapsed": 1},
+            {"status": "done", "text": text},
+        ]
+        sse = ": keepalive comment\n\n" + "".join(
+            "data: " + json.dumps(event, ensure_ascii=True) + "\n\n"
+            for event in events
         )
         return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
 
-    # 2) ApiWrapper: problem -> tekrar denemeden Gemini #1'e geçiş
+    # 1) ApiWrapper /v1/ask: varsayılan virtual model fleet + wait/done SSE.
+    def _wrap_ok(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert request.url.path == "/v1/ask"
+        assert request.headers["authorization"] == "Bearer test-wrapper-key"
+        body = json.loads(request.content.decode("utf-8"))
+        assert body["model"] == "fleet"
+        assert set(body) == {"prompt", "system", "model"}
+        assert body["system"]
+        assert "<veri_paketi" in body["prompt"]
+        assert len(body["prompt"]) + len(body["system"]) <= 7_500
+        return _ask_stream(SAMPLE_VALID_REPLY)
+
+    # 2) HTTP hatası -> API aynı soruda tekrar edilmeden Gemini #1'e geçiş.
     wrapper_calls = {"n": 0}
 
     def _wrap_problem(request: httpx.Request) -> httpx.Response:
-        del request
         wrapper_calls["n"] += 1
-        return httpx.Response(200, text='data: {"status": "problem"}\n')
+        assert request.method == "POST" and request.url.path == "/v1/ask"
+        return httpx.Response(502, json={"error": "simulated upstream failure"})
 
     def _gemini_ok(request: httpx.Request) -> httpx.Response:
         assert "x-goog-api-key" in request.headers
@@ -128,7 +130,7 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
 
     def _wrap_503(request: httpx.Request) -> httpx.Response:
-        del request
+        assert request.method == "POST" and request.url.path == "/v1/ask"
         return httpx.Response(503, text="unavailable")
 
     # Senaryo A
@@ -138,24 +140,24 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
     ]).ask_bundle(bundle)
     assert r_a["result"].ok and r_a["result"].provider == "api_wrapper"
-    assert r_a["result"].attempts[0].wait_events == 2
+    assert r_a["result"].attempts[0].wait_events == 1
     assert r_a["parsed"]["ok_for_telegram"]
-    print("  [OK] Senaryo A: ApiWrapper (2× wait + Türkçe \\u kaçışı + done) -> api_wrapper")
+    print("  [OK] Senaryo A: ApiWrapper /v1/ask (wait + done SSE) -> api_wrapper")
 
-    # Senaryo B (Soğuma kontrolü dahil: ikinci çağrıda ApiWrapper sıkıştırılmaz!)
+    # Senaryo B (Soğuma kontrolü dahil: ikinci çağrıda AI API sıkıştırılmaz!)
     router_b = AIClientRouter([
         ApiWrapperClient("https://wrapper.example", "test-wrapper-key", transport=httpx.MockTransport(_wrap_problem)),
         GeminiFreeClient("gem-1", name="gemini_free_1", transport=httpx.MockTransport(_gemini_ok)),
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
     ], wrapper_cooldown_seconds=600.0)
     r_b = router_b.ask_bundle(bundle)
-    assert wrapper_calls["n"] == 1  # ApiWrapper'a tekrar gönderilmedi!
+    assert wrapper_calls["n"] == 1  # AI API'a tekrar gönderilmedi!
     assert r_b["result"].ok and r_b["result"].provider == "gemini_free_1"
     r_b2 = router_b.ask_bundle(bundle)
-    assert wrapper_calls["n"] == 1  # Soğuma süresince ApiWrapper sıkıştırılmadı!
+    assert wrapper_calls["n"] == 1  # Soğuma süresince AI API sıkıştırılmadı!
     assert r_b2["result"].attempts[0].outcome == "cooldown_skip"
     assert r_b2["result"].provider == "gemini_free_1"
-    print("  [OK] Senaryo B: ApiWrapper problem (tekrarsız + soğuma koruması) -> gemini_free_1")
+    print("  [OK] Senaryo B: AI API problem (tekrarsız + soğuma koruması) -> gemini_free_1")
 
     # Senaryo C
     r_c = AIClientRouter([
@@ -164,7 +166,7 @@ def _run_mock_suite(bundle: dict[str, Any]) -> int:
         GeminiFreeClient("gem-2", name="gemini_free_2", transport=httpx.MockTransport(_gemini_ok)),
     ]).ask_bundle(bundle)
     assert r_c["result"].ok and r_c["result"].provider == "gemini_free_2"
-    print("  [OK] Senaryo C: ApiWrapper 503 + Gemini #1 429 -> gemini_free_2")
+    print("  [OK] Senaryo C: AI API 503 + Gemini #1 429 -> gemini_free_2")
 
     # Senaryo D
     r_d = AIClientRouter([
@@ -186,7 +188,7 @@ def _run_live(bundle: dict[str, Any], *, max_wall_seconds: float | None) -> int:
     if not names:
         print(
             "HATA: Ortamda yapılandırılmış AI sağlayıcısı yok "
-            "(AI_WRAPPER_BASE_URL+AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 tanımlayın).",
+            "(AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 tanımlayın; ApiWrapper URL'si sabittir).",
             file=sys.stderr,
         )
         return 2
@@ -224,7 +226,7 @@ def _run_live(bundle: dict[str, Any], *, max_wall_seconds: float | None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ApiWrapper + 2× Gemini AI istemci test aracı")
+    parser = argparse.ArgumentParser(description="AI API + 2× Gemini AI istemci test aracı")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mock", action="store_true", help="Ağsız sahte SSE + yedek zincir testi (varsayılan)")
     mode.add_argument("--live", action="store_true", help="Ortam değişkenleriyle gerçek API testi")

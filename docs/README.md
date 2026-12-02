@@ -11,6 +11,8 @@
 
 ## Ne arıyorsan buraya
 
+**1 Aralık tarihli repo/API/alarm kontrolü:** [Ayrıntılı denetim](denetim/GENEL_KONTROL_2026-12-01.md) başlangıç snapshot'ıdır; AI protokol kesiti sonraki düzeltmelerle superseded edilmiştir. Güncel repo→CI→Render zinciri [dağıtım haritasında](kurulum/DEPLOYMENT_PATH.md), Exa/API anahtar sınırı [AI/API rehberindedir](kurulum/AI_API_ENV_REHBERI.md). Mock testleri canlı servis doğrulaması değildir.
+
 **Alarmın doğru yerde tetiklenmesi:** [Geometri ve tetikleme zamanı kontrolü](denetim/ALARM_TETIKLEME_YERI_2026-11-27.md) — eğimli formasyon çizgisi ile sabit fiyat kontrolü arasındaki uyumsuzluk düzeltildi; 200-seri önce/sonra ölçümü. Son yön/AI talimatı ekleri geri alındı; yeni görsel veya filtre yok, deploy yapılmadı.
 
 **27 Kasım alarm incelemesi:** [Nedensel replay, anlamlı olay kapsamı ve bastırılan alarmlar](denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md) — onarılmış 200-seri aday akışı, 200/200 önek eşitliği, seçilen/reddedilen sonuçlar ve gecikme; hedef adet azaltmak değil. Önceki [sistem/filtre denetimi](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md) eski rekonstrüksiyonun kusurlarını ve günlük sayı proxy'sini korur. Canlı eşik değişikliği yok.
@@ -19,7 +21,7 @@
 |---|---|
 | Dosyalar nasıl bağlı, domain bilgisi alarma nasıl dönüşüyor? | **[Mimari merkez](mimari/README.md)** |
 | Botu kuracağım / çalıştıracağım | [kurulum/LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) |
-| Render'a (canlıya) çıkaracağım | [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) |
+| Repo → CI → Render dağıtım zinciri | [kurulum/DEPLOYMENT_PATH.md](kurulum/DEPLOYMENT_PATH.md) · ayrıntılı kurulum/runbook: [RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) |
 | Telefondan NATIVE 1h/2h/4h/1d arşiv verisi çekeceğim | [kurulum/TERMUX_BACKFILL.md](kurulum/TERMUX_BACKFILL.md) |
 | Native veri arşivi geldi mi / doğrulama sayıları | [denetim/NATIVE_VERI_GELISI_2026-11-19.md](denetim/NATIVE_VERI_GELISI_2026-11-19.md) · [Termux çekim rehberi](kurulum/TERMUX_BACKFILL.md) |
 | **Alarm politikası (P6) canlıda + deploy kontrolü** | [karar belgesi](arastirma/ALARM_POLITIKA_CANLI_2026-11-21.md) · [deploy kontrolü ve operatör kararları](operasyon/DEPLOY_KONTROL_2026-11-21.md) |
@@ -109,7 +111,8 @@
 | Dosya | Durum | İçerik |
 |---|---|---|
 | [kurulum/LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) | Yürürlükte | Yerel/Termux kurulumu, bilinen build hataları |
-| [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) | Yürürlükte | Render + Supabase + Telegram + keep-alive |
+| [kurulum/DEPLOYMENT_PATH.md](kurulum/DEPLOYMENT_PATH.md) | Yürürlükte | Kaynak dal → CI → Render → health/ready doğrulaması; deploy/uptime kanıt sınırları |
+| [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) | Yürürlükte | Ayrıntılı Render + Supabase + Telegram + keep-alive kurulum ve sorun giderme runbook'u |
 | [kurulum/TERMUX_BACKFILL.md](kurulum/TERMUX_BACKFILL.md) | Yürürlükte | Mevcut yerel klondan NATIVE 1h/2h/4h/1d çekimi, doğrulama, commit/push; **2026-11-19 koşusu tamamlandı**, replay ayrı turda |
 
 ### `operasyon/` — canlıya alma ve işletim
@@ -133,6 +136,7 @@ diye bakmadan önce kodun kendisine ve [YAPI.md](YAPI.md) §6'ya bakın.
 
 | Dosya | Tarih | Ne ölçtü |
 |---|---|---|
+| [denetim/GENEL_KONTROL_2026-12-01.md](denetim/GENEL_KONTROL_2026-12-01.md) | 2026-12-01 | Tarihli repo/ağaç, Yahoo+TV veri API, Telegram ve alarm incelemesi. İçindeki OpenAI-compatible AI kesiti daha sonraki `/v1/ask` + Exa düzeltmeleriyle superseded; güncel zincir için [dağıtım haritası](kurulum/DEPLOYMENT_PATH.md) ve [AI/API rehberi](kurulum/AI_API_ENV_REHBERI.md) |
 | [denetim/ALARM_TETIKLEME_YERI_2026-11-27.md](denetim/ALARM_TETIKLEME_YERI_2026-11-27.md) | 2026-11-27 | Alarmın doğru mumda tetiklenmesi: motor çizgisi / bildirim seviyesi uyumsuzluğu, geometri hizalama düzeltmesi, 200-seri önce/sonra ve gerçek arşivli sahte taşıma testi; görsel/tahmin kuralı eklenmedi |
 | [denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md](denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md) | 2026-11-27 | Onarılmış 200-seri nedensel aday akışı, 200/200 önek eşitliği; seçilen/bastırılan ilk bariyer, kapanış/MAE, yön asimetrisi, cooldown bilgi proxy'si ve gecikme; adet azaltma hedefi veya canlı eşik değişikliği yok |
 | [denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md) | 2026-11-27 | 200-seri native tekrar koşusu; P6/cooldown ve alternatiflerin 22 seanslık olay yükü, 8/8 prefix farkı ve yön kusurları, üç alarm yolu filtre haritası; yeni canlı filtre seçimi değil |

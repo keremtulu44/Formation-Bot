@@ -227,8 +227,9 @@ Belge zinciri: [docs/README.md](docs/README.md) (harita) →
 
 ## Render ve Supabase dağıtımı
 
-> Adım adım kurulum (Python sürümü sabitleme, Supabase `sb_secret_` anahtarı,
-> telefondan Telegram token alma, keep-alive) için: **[docs/kurulum/RENDER_DEPLOY.md](docs/kurulum/RENDER_DEPLOY.md)**
+> Gerçek repo → CI → Render zinciri: **[docs/kurulum/DEPLOYMENT_PATH.md](docs/kurulum/DEPLOYMENT_PATH.md)**.
+> Adım adım kurulum (Supabase, Telegram, keep-alive) ve sorun giderme:
+> **[docs/kurulum/RENDER_DEPLOY.md](docs/kurulum/RENDER_DEPLOY.md)**.
 
 Build Command `bash scripts/install_deploy_dependencies.sh`, Start Command
 `python main.py`. Mevcut Dashboard servisinin build ayarı ayrıca güncellenip
@@ -375,10 +376,13 @@ yalnız saat filtresini kaldırır, 7/24 çalışma sağlamaz. Sonuçları
 
 Telegram komutları için Render **Environment** bölümüne `TELEGRAM_BOT_TOKEN` ve
 `TELEGRAM_CHAT_ID` ekleyin (secret değerleri Git'e veya sohbete koymayın).
-`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlı ve şu
-anda **salt okunurdur**: eski cache/durum okunabilir, fakat yeni OHLCV, karne,
-bildirim durumu ve heartbeat Supabase'e yazılmaz. Render'ın geçici diski
-restart/deploy'da yerel geçmişi, bekleyen bildirimleri ve cooldown durumunu
+`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlıdır ve
+varsayılan olarak salt okunur çalışır: eski cache/durum okunabilir, fakat yeni
+OHLCV, karne, heartbeat veya genel state yazılmaz. İki ayrı opt-in vardır:
+`SUPABASE_DELIVERY_WRITES=1` yalnız bekleyen teslim kuyruğunu,
+`SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız günlük/haftalık piyasa yorumu
+arşivini yazar. Render'ın geçici diski restart/deploy'da yerel geçmişi,
+bekleyen bildirimleri ve cooldown durumunu
 sıfırlayabilir; kalıcı disk kullanılması ayrı yapılandırma gerektirir. Uzak
 çoklu örnek tespiti de salt okunur modda kapalıdır. Yeniden başlatılan analiz
 snapshot'ı güncel sonuç diye kullanılmaz; `/panel` yeni veriyle tarama başlatır.
@@ -403,34 +407,42 @@ geçirme gerektirir.
 
 ## Dosya haritası
 
-| Dosya | İçerik |
+### Canlı uygulama
+
+| Yol | Sorumluluk |
 |---|---|
-| `main.py` | Bot döngüsü: fetch → resample → motor → Telegram + heartbeat; veri-yok/split kapıları |
-| `canli_tarama.py` | Aktif evren (48 sembol) × 4 TF (1h/2h/4h/1d) canlı tarama raporu — **Pine karşılaştırması için** |
-| `config.py` | Profiller (eşikler), hisse listesi, tatil/yarım gün takvimi, timing sabitleri |
-| `data/` (`fetch.py`, `replay.py`, `seed_cache.py`) | yfinance fetch (`auto_adjust=False`), StockDequeManager (1H + ayrı 1D deque), tatil/veri-yok/split yardımcıları |
-| `scan_pacer.py` | Seri Yahoo istekleri için rastgele aralık, 10'lu istek grubu ve grup molası |
-| `supabase_store.py` | Supabase REST API adaptörü; servis anahtarı yalnızca environment'tan okunur |
-| `telegram_commands.py` | İki yönlü Telegram: `getUpdates` uzun yoklaması, yetki kontrolü, komut dağıtımı, 401/409 yönetimi (webhook modunda da aynı komut dağıtımı kullanılır) |
-| `live_state.py` | Tarama thread'i ile komut thread'i arasında thread-safe canlı formasyon/durum paylaşımı |
-| `health_server.py` | Render `PORT` varsa `/health` liveness (+ canlılık alanları, `?strict=1`), korumalı `/test` (X-Test-Key) ve `POST /webhook` (secret_token başlığı) uçları + IP başına rate limit |
-| `supabase_schema.sql` | Cache ve çalışma durumları için tek JSONB store tablosu; Supabase SQL Editor'da çalıştırılır |
-| `deploy_check.py` | Kurulum doktoru: repo/env, Supabase okuma bağlantısı, Telegram ve Render `/health`/opsiyonel `/test` kontrolleri; bilinmeyen/uyarılar ayrıca incelenmeli (sır yazdırmaz) |
-| `.github/workflows/deploy.yml` | Yalnız elle tetiklenen Render Deploy Hook; push'ta çalışmaz. Dashboard auto-deploy ayarı ayrıca doğrulanmalıdır. |
-| `.github/workflows/ci.yml` | Render eşdeğeri CI: Python 3.12 kurulumu, pytest, zamanlama regresyonu ve `PORT` verilip `/health` duman testi |
-| `.github/workflows/keepalive.yml` | `/health` pingi için en iyi çaba cron hedefi; fiili sıklık ve koşunun ping atıp atmadığı ayrıca izlenmeli |
-| `docs/kurulum/RENDER_DEPLOY.md` | Render Free + Supabase + Telegram kurulum rehberi; build hatası ve keep-alive dahil |
-| `.python-version` | Render build'ı için Python 3.12 sabitlemesi (3.14'te pandas derlenemiyor) |
-| `requirements-optional.txt` | Deploy zincirinde olmayan isteğe bağlı paketler (borsapy) |
-| `patterns/` | Motor: `candidate.py` (geometri + bayrak/flama), `pivots.py`, `pole.py` (direk), `lifecycle.py` (state makinesi), `violation.py`, `selection.py`, `mathutil.py` |
-| `notifier.py` | Telegram: 4 saat cooldown + global günlük/saatlik kapanı |
-| `bot_data/` | Hisse cache'leri — **bilerek git-tracked** (kullanıcı isteği) |
-| `scripts/ornek_gorsel_uret.py` | **Örnek görsel üretim sistemi:** sentetik veriyle, botun kendi çizim zinciriyle DEMO alarm kartı karesi üretir (6 senaryo; `bot_data`'ya yazmaz). Çıktılar ve katalog: `docs/gorseller/ornek_galeri/` |
-| `directional_zone_replay.py` + `run_directional_zone_replay.py` | OB/FVG nedensel (as-of) replay çekirdeği + çevrimdışı koşucu — 708 seri, `dz_*` CSV üretir |
-| `research/soru_cevaplama.py` + `research/soru_kapisi.py` | S01–S32 cevap motoru + yayın kapısı (altın toplam, tutarlılık, §6 kova bazeline) |
-| `notifier/kart_yorum.py` | Kart yorumu:32 kapılı ölçüm havuzu (◇/dikkat satırları); kapıdan geçmeyen ölçüm karta yazılmaz |
-| `scripts/ornek_kartlar.py` | 9 örnek kartlık galeri (canlı süzgeçsiz biçim dâhil) |
-| `docs/` | Tüm anlatı belgeleri — harita ve durum tablosu: `docs/README.md`; yerleşim kuralları: `docs/YAPI.md` |
+| `main.py` | İnce giriş noktası; `bot` paketini yükler, sinyalleri ve Render health sunucusunu başlatır. Tarama döngüsü `bot/app.py` içindedir. |
+| `bot/` | Uygulama, tarama, komutlar, alarm politikası, Stabil yolu, heartbeat ve süreç durumu. Ana tarama: `bot/scan.py`; giriş/başlatma: `bot/app.py`. |
+| `config.py` | Eşikler, evren, takvim, environment ayarları; ApiWrapper varsayılan hostu `https://apiwrapper.onrender.com`. |
+| `data/` · `patterns/` · `domain_engines/` | Piyasa verisi/kapanmış mumlar, formasyon lifecycle'ı ve native teknik domain motorları. |
+| `notifier/` · `grafik/` · `health_server.py` | Telegram teslim/kuyrukları, grafik üretimi ve `/health`, `/ready`, `/webhook` HTTP yüzeyi. `notifier` bir **pakettir**; kökte `notifier.py` yoktur. |
+| `telegram_commands.py` · `telegram_menu.py` | Gelen komutların güvenlik kapısı/dağıtımı ve Telegram yan menüsü. |
+| `ai_prompt/` | ApiWrapper `/v1/ask` istemcisi, sanal model seçimi, prompt doğrulama ve Gemini yedek zinciri. |
+| `market_commentary/` · `kap/` | XAUUSD/XAGUSD/XU100 günlük/haftalık yorum; haber araması yalnız Exa (`EXA_API_KEY`), freshness filtresi/arşiv ve BIST şirket açıklaması bağlamı. |
+| `reporting/` · `state/` · `transport/` · `analytics/` · `research/` | Sunum, durum, taşıma adaptörleri, performans ve çevrimdışı araştırma/replay araçları. |
+
+### Build, deploy ve doğrulama
+
+| Yol | Sorumluluk |
+|---|---|
+| `.python-version` · `requirements-deploy.txt` | Render/CI Python 3.12 ve canlı bağımlılık pinleri. `requirements.txt` tarihsel araştırma ortamıdır; deploy için kullanılmaz. |
+| `scripts/install_deploy_dependencies.sh` | Render ve CI'ın ortak build adımı; araçları/bağımlılıkları kurar ve `pip check` çalıştırır. |
+| `render.yaml` | İsteğe bağlı Render Blueprint; mevcut Dashboard servisini kendiliğinden değiştirmez veya ikinci servisi önlemez. |
+| `.github/workflows/ci.yml` | `main` ve `arena/**` push'ları/PR'lar için bağımlılık, Ruff, pytest, çevrimdışı doktor ve health smoke kontrolleri. |
+| `.github/workflows/deploy.yml` | Manuel Render Deploy Hook; yalnız `main` referansını kabul eder. Normal production yolu Render'ın `main` branch'ine bağlı **After CI Checks Pass** ayarıdır. |
+| `.github/workflows/keepalive.yml` | En iyi çaba `/health` pingi; uptime veya cron zamanlaması garantisi değildir. |
+| `deploy_check.py` | Ortam/dependency doktoru; `--skip-network` ağsızdır, normal/`--url` modu dış servisleri denetleyebilir. |
+| `scripts/diagnostics/` · `test_*.py` | Mock/local-server entegrasyon kontrolleri ve root'taki regresyon testleri. Testler `tests/` altına taşınmamıştır. |
+| `docs/kurulum/DEPLOYMENT_PATH.md` · `docs/kurulum/RENDER_DEPLOY.md` | As-built repo→CI→Render yolu, kurulum/runbook, secret'lar, health doğrulama ve rollback rehberi. |
+
+### Veri ve dokümantasyon
+
+| Yol | Sorumluluk |
+|---|---|
+| `bot_data/` · `backfill_data/` · `capraz_piyasa_data/` | Seed/cache ve araştırma verileri; hangi dizinin Git'te taşındığını `git status` ile ayrıca doğrulayın. Render geçici diski kalıcı depolama değildir. |
+| `supabase_schema.sql` · `supabase_store.py` | Tek JSONB store şeması ve istemcisi. Varsayılan okuma; dar remote write ayarları ayrı opt-in'dir. |
+| `docs/README.md` · `docs/YAPI.md` · `docs/mimari/README.md` | Belge indeksi, depo düzeni ve runtime bağımlılık/çağrı haritası. |
+| `directional_zone_replay.py` · `run_directional_zone_replay.py` · `research/` | OB/FVG ve alarm davranışları için as-of replay/ölçüm; canlı teslim kanıtı değildir. |
 
 ## Canlı tarama raporu nasıl okunur (Pine karşılaştırması)
 
@@ -486,8 +498,9 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
 ### Kalıcılık ve doğruluk sınırları
 
 - Render'ın varsayılan `DATA_DIR`'i geçici olabilir; restart/redeploy yeni yerel
-  cache, bildirim kuyruğu, cooldown ve karne verisini kaybettirebilir. Mevcut
-  Supabase entegrasyonu salt okunurdur; tanımlamak yeni state yedeği yazmaz.
+  cache, bildirim kuyruğu, cooldown ve karne verisini kaybettirebilir. Supabase
+  varsayılanı salt okunurdur; iki ayrı opt-in yalnız teslim kuyruğu veya
+  `state:market_commentary:*` arşivine yazabilir.
 - Public metin kuyruğu, günlük sayaç ve serileştirilebilen bekleyen grafik
   snapshot'ı yerel günlük duruma yazılır; ancak yazım/serileştirme başarısızsa,
   gün değişirse veya yerel disk silinirse restart'ta korunacağı garanti edilmez.

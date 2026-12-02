@@ -4,21 +4,27 @@ Bu dosya, gizli anahtarları **Render Dashboard → Service → Environment** (v
 
 ---
 
-## 1. Doldurmanız Gereken 4 Gizli Anahtar (Render → Environment)
+## 1. AI API URL'si ve anahtarları (Render → Environment)
 
-- **ApiWrapper modeli otomatik** seçilir (istek gövdesinde `model` alanı gönderilmez).
-- **Gemini #1 ve #2** varsayılan olarak **`gemini-2.5-flash`** modelini kullanır (`GEMINI_MODEL` ile değiştirilebilir).
-- **ApiWrapper kesinti koruması:** ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için varsayılan `600` sn (10 dk) soğumaya alınır ve istekler doğrudan yedek Gemini API'lerine yönlendirilir.
+ApiWrapper'ın sabit HTTPS base URL'si `https://apiwrapper.onrender.com` olarak istemci ve Render yapılandırmasında tanımlıdır; production'da `AI_WRAPPER_BASE_URL` eklemek gerekmez. Gerekirse bu değişkeni yalnız local/staging override için kullanın. İstemci varsayılan olarak `POST /v1/ask` çağırır; base URL kökü, `/v1` veya `/v1/ask` biçimini normalize eder. İstek `Authorization: Bearer <API_KEY>`, `Content-Type: application/json` ve yalnız `{ "prompt": ..., "system"?: ..., "model": ... }` alanlarını taşır. SSE sözleşmesindeki `wait` olayları bekleme durumudur; `done` metni tamamlar, `problem` isteği başarısız kılar. **Yalnız API anahtarı gizlidir**; environment'ta tutulur ve URL'ye/Telegram'a/loglara yazılmaz.
 
 ```env
-# 1) Birincil sağlayıcı: ApiWrapper (yalnızca POST {BASE_URL}/v1/ask, model otomatik)
-AI_WRAPPER_BASE_URL=https://...
 AI_WRAPPER_API_KEY=...
+AI_WRAPPER_PROTOCOL=ask
+AI_WRAPPER_MODEL=fleet
+# İsteğe bağlı local/staging override; production fixed URL'si zaten kodda.
+# AI_WRAPPER_BASE_URL=https://apiwrapper.onrender.com
 
-# 2) Yedek #1 & #2: Gemini API anahtarları (varsayılan model: gemini-2.5-flash)
+# İsteğe bağlı yedekler: Gemini #1 ve #2 (varsayılan: gemini-2.5-flash)
 GEMINI_API_KEY_1=...
 GEMINI_API_KEY_2=...
 ```
+
+Desteklenen **sanal model** seçimleri `fleet` (varsayılan), `web`, `fast`, `deep`, `code` ve `vision`'dır. Telegram `/sohbet` bu altılıyı ağ isteği yapmadan düğmelerle gösterir; seçim yalnız sohbet isteğindeki `model` alanına geçer. Teknik analiz/alarm istekleri `AI_WRAPPER_MODEL` varsayılanını (varsayılan `fleet`) kullanır. Alttaki sağlayıcı/hesap adları veya hesap seçimi istemciye eklenmez. İhtiyaç halinde geçiş dönemi için `AI_WRAPPER_PROTOCOL=chat` OpenAI-uyumlu `/models` + `/chat/completions` yolunu açıkça seçebilir; varsayılan değildir.
+
+Wrapper'ın dış kotası varsayılan olarak **günde 15 mesaj (UTC'de sıfırlanır)**, **7.500 giriş karakteri** ve **2.048 çıkış tokenı**dır; operatör uyarısı %80 kullanımda verilir. `/v1/ask` istemcisi birleşik system+prompt girişini 7.500 karakterle sınırlar; çıkış sınırı wrapper'ın kendi varsayılanıdır ve istemci desteklenmeyen token alanı göndermez. Kota sayımı/uyarısı wrapper tarafında kalır.
+
+Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 sırayla denenir. Gemini #1 hata verir/yanıt doğrulanamazsa zincir Gemini #2'ye devam eder; tüm alarm sağlayıcıları başarısız olursa normal teknik kart korunur.
 
 ---
 
@@ -29,7 +35,7 @@ GEMINI_API_KEY_2=...
 | `AI_YORUM_AKTIF` | `1` | Ana şalter: canlı alarmlarda düz kart yerine iki başlıklı AI kartı gönderir. Tüm sağlayıcılar düşerse otomatik düz kart gider (hiçbir alarm engellenmez). |
 | `AI_YORUM_DM` | `1` | DM alarmlarında AI yorumu. |
 | `AI_YORUM_PUBLIC` | `1` | Public grup/kanal alarmlarında AI yorumu. |
-| `AI_WRAPPER_COOLDOWN_SN` | `600` | ApiWrapper hata verdiğinde soğumada kalacağı süre (saniye). Bu süre boyunca ApiWrapper sıkıştırılmaz, doğrudan yedek Gemini API'leri kullanılır. |
+| `AI_WRAPPER_COOLDOWN_SN` | `600` | AI API hata verdiğinde soğumada kalacağı süre (saniye); bu sürede doğrudan Gemini yedeklerine geçilir. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Yedek Gemini sağlayıcılarının kullanacağı model adı. |
 | `AI_YORUM_MAX_BEKLEME_SN` | `0` | Manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme (sn). Canlı alarmlarda `AI_ALARM_SAGLAYICI_BUTCE_SN` (20s) ve `AI_ALARM_TOPLAM_BUTCE_SN` (45s) uygulanır. |
 | `KAP_BAGLAM_AKTIF` | `1` | Arka plan KAP SQLite WAL toplayıcısını çalıştırır; yalnızca alarmdan önce yayımlanmış taze bildirimleri AI promptuna ekler. |
@@ -44,11 +50,33 @@ GEMINI_API_KEY_2=...
 
 1. Alarm tetiklendiğinde (Klasik Formasyon, Stabil 4s Geri Alım veya Domain) veya özel DM'den `/ai HISSE [TF]` (kısayol: `/yorum HISSE [TF]`) istendiğinde bot 1s/2s/4s/1g kapalı mumlarını, bölgeleri (`OB`/`FVG`/`Stabil`), hacmi ve KAP arşivini tek bir sıfır-PNG veri paketinde (`<= 4000` karakter) birleştirir.
 2. İki net başlık (`🧭 Genel Tablo` ve `📍 Kritik Denge ve Seviyeler`), 90–100 kelime hedef (en fazla 120 kelime) ve sıfır-edebiyat kuralıyla sentez üretilir.
-3. Sağlayıcı sırası: **`ApiWrapper`** → **`Gemini #1`** → **`Gemini #2`** → **Düz teknik kart yedeği**. AI asla alarmı filtrelemez veya iptal etmez.
+3. Sağlayıcı sırası: **ApiWrapper `/v1/ask`** → **`Gemini #1`** → **`Gemini #2`** → **Düz teknik kart yedeği**. AI asla alarmı filtrelemez veya iptal etmez.
 
 ---
 
-## 4. Deploy Öncesi ve Sonrası Doğrulama Komutları
+## 4. Akşam AI Piyasa Yorumu ve Haber Araştırması
+
+`/v1/ask` üzerindeki `web` sanal model sohbet için bir AI model alias'ıdır; kaynaklı günlük piyasa haberi araması ise bu projede yalnız Exa Search API üzerinden yapılır. Exa anahtarı yoksa bot haber uydurmak yerine yeni günlük haberli raporu bekletir. AI sağlayıcısı hata verirse teknik-only bir rapor haberli gibi sunulmaz.
+
+```env
+EXA_API_KEY=...
+MARKET_COMMENTARY_ENABLED=1
+MARKET_COMMENTARY_TIME=20:20
+# İsteğe bağlı kalıcı uzak kopya; varsayılan kapalıdır.
+SUPABASE_MARKET_COMMENTARY_WRITES=0
+```
+
+- Hafta içi varsayılan 20:20 TSİ'de AI, XAUUSD, XAGUSD ve XU100 için kapanmış günlük/saatlik mum özetlerini, göstergeleri ve kaynaklı güncel haber aramasını sentezler. Cuma haftalık sentez üretir; pazartesi önceki haftanın sentezini bağlama alır ve eksik haftalığı gerekirse arşivden telafi eder.
+- XU100 günlük mumları BIST kapanış takvimine göre filtrelenir. XAUUSD/XAGUSD 24 saatlik piyasalardır; 20:00 TSİ bu ürünlerin günlük kapanışı değildir. Rapor metal serilerinde son tamamlanmış saatlik barı ayrıca zaman damgasıyla gösterir; günlük gösterge son tamamlanmış günlük muma dayanır.
+- Rapor `DATA_DIR/market_commentary/daily/` ve `weekly/` altında tarihli JSON olarak atomik kaydedilir. Render'ın geçici diski yeniden başlatmada silinebilir. Uzak kopya istenirse `SUPABASE_MARKET_COMMENTARY_WRITES=1` açılabilir; bu ayrı dar yazıcı yalnız `state:market_commentary:*` anahtarlarına yazabilir. Varsayılan Supabase salt-okunur davranışı değişmez.
+- `/piyasa` yeni günlük rapor üretir; `/piyasa son` son kaydı gösterir; `/piyasa hafta` son haftalık raporu gösterir; `/piyasa yenile hafta` sentezi yeniden kurar. Komut DM-özelidir. Ayrıntılı AI/haber raporu public kanala veya public 18:45 özetine eklenmez; mevcut 18:45 ve 20:00 ürünleri bağımsız kalır.
+- Exa Search `POST https://api.exa.ai/search` üzerinden dokuz odaklı istek yapar: XAUUSD için dolar/faiz/enflasyon/merkez bankaları, jeopolitik risk/savaş/petrol-enerji ve arz-talep; XAGUSD için makro/jeopolitik/petrol, güneş paneli-elektronik-EV sanayi talebi ve maden arzı; XU100 için Türkiye makro/enerji/sermaye akımları. Sekiz haber sorgusu Exa `news` kategorisini kullanır; ayrı KAP sorgusu `includeDomains=["kap.org.tr"]` ile sınırlandırılır. KAP açıklaması endekse veya metallere ait doğrudan bildirim gibi sunulmaz. Anahtar yalnız server-side `x-api-key` HTTP başlığındadır; URL, istek gövdesi, log veya Telegram'a yazılmaz. Exa SDK'sı eklenmez; mevcut `httpx` istemcisi kullanılır.
+- Hafta içi arama penceresi son 24 saat, pazartesi telafi penceresi son 7 gündür; Exa'ya `startPublishedDate`/`endPublishedDate` olarak gönderilir ve yanıt sonrası aynı as-of penceresi tekrar uygulanır. Kesit sonrasına tarihlenen ve bu pencerenin dışındaki yayınlar elenir. Exa `publishedDate` bulunmayan veya zamanı doğrulanamayan kaynaklar işaretlenir; AI bunları güncel katalizör gibi sunmamalıdır. AI fiyat/yön tahmini üretmez; yalnız koşullu izleme başlıkları ve riskleri aktarır.
+- XAU/XAG spot serisi yoksa Yahoo'nun `GC=F`/`SI=F` vadeli yedeği ve her zaman diliminin gerçek sağlayıcı sembolü raporda açıkça belirtilir.
+
+---
+
+## 5. Deploy Öncesi ve Sonrası Doğrulama Komutları
 
 ```bash
 # 1) Çevrimdışı repo + bağımlılık + ortam doktoru (+ örnek 4s PNG çizimi)

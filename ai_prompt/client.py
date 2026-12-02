@@ -1,39 +1,30 @@
-"""AI API istemci katmanı: ApiWrapper (birincil, soğuma korumalı) -> 2× Gemini (yedek) -> normal alarm.
+"""AI istemci katmanı: ApiWrapper `/v1/ask` -> Gemini #1 -> Gemini #2.
 
-Sorumluluk sınırı:
-  - Canlı bot döngüsüne, taramaya veya Telegram'a kendiliğinden bağlanmaz.
-  - Ek ağır SDK bağımlılığı istemez; kurulu `httpx` ile hafif çalışır.
-  - ApiWrapper sözleşmesine birebir uyar:
-      * Yalnızca `POST {BASE_URL}/v1/ask` çağrılır (başka uç çağrılmaz).
-      * `Authorization: Bearer {API_KEY}` ve `Content-Type: application/json`.
-      * Gövde: `{"prompt": ...}` + isteğe bağlı `"system"` ve `"model"`.
-      * HTTP 200 SSE satırları okunur: yalnız `data:` satırları JSON çözülür;
-        boş satırlar ve `:` yorum satırları yok sayılır; yalnız `status`
-        (`wait`, `done`, `problem`) alanına bakılır.
-      * Bağlanma zaman aşımı 10 sn, okuma sessizlik zaman aşımı 45 sn.
-      * `problem` veya bağlantı/sunucu hatası alınan soru ApiWrapper'a TEKRAR
-        GÖNDERİLMEZ; ApiWrapper sıkıştırılmaması için `wrapper_cooldown_seconds`
-        (varsayılan 600 sn) boyunca soğumaya alınır ve istekler doğrudan yedek
-        zincire (`gemini_free_1` -> `gemini_free_2` -> normal alarm) geçer.
-      * Soğuma süresi dolduğunda bir sonraki soruda zincir yine en baştan
-        (`ApiWrapper`) denenir; başarılı olursa soğuma temizlenir.
-  - Doğrulama duyarlı yedekleme:
-      * `ask_bundle(...)` çağrısında bir sağlayıcı biçim/uzunluk/güvenlik kuralına
-        uymayan metin döndürürse süre bütçesi dahilinde sıradaki yedek sağlayıcı denenir.
+Varsayılan canlı istemci `POST /v1/ask` JSON/SSE sözleşmesini kullanır; `fleet`
+varsayılan sanal modeldir ve yalnız kamuya açık sanal alias'lar seçilebilir. İstek
+metni 7.500 karakter sınırında tutulur; ApiWrapper kendi varsayılan 2.048 output
+token kotasını uygular. API anahtarı yalnız Bearer başlığında kalır. İsteğe bağlı
+`AI_WRAPPER_PROTOCOL=chat` geriye dönük OpenAI-compatible `/models` ve
+`/chat/completions` yolunu seçer. Ana API hatalarında paylaşılan cooldown uygulanır
+ve istek Gemini yedeklerine geçer.
 """
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Protocol, Sequence
+from urllib.parse import urlsplit
 
 import httpx
 
 from secrets_redaction import redact_sensitive_text
+
+logger = logging.getLogger(__name__)
 
 from .commentary import API_MAX_WORDS, API_MIN_WORDS, parse_ai_response
 
@@ -42,6 +33,18 @@ DEFAULT_READ_TIMEOUT_S = 45.0
 DEFAULT_WRITE_TIMEOUT_S = 15.0
 DEFAULT_POOL_TIMEOUT_S = 10.0
 DEFAULT_WRAPPER_COOLDOWN_S = 600.0
+DEFAULT_API_WRAPPER_BASE_URL = "https://apiwrapper.onrender.com"
+DEFAULT_API_WRAPPER_MODEL = "fleet"
+API_WRAPPER_VIRTUAL_MODELS: tuple[str, ...] = (
+    "fleet",
+    "web",
+    "fast",
+    "deep",
+    "code",
+    "vision",
+)
+API_WRAPPER_MAX_INPUT_CHARS = 7_500
+API_WRAPPER_MAX_OUTPUT_TOKENS = 2_048
 
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
@@ -107,13 +110,37 @@ def _clean_env_value(value: Any) -> str:
 
 def _normalize_wrapper_ask_url(base_url: str) -> str:
     raw = _clean_env_value(base_url).rstrip("/")
-    if not raw or not raw.startswith(("http://", "https://")):
-        raise ValueError("ApiWrapper BASE_URL geçerli bir http(s) adresi olmalı")
-    if raw.endswith("/v1/ask"):
-        return raw
-    if raw.endswith("/v1"):
-        return f"{raw}/ask"
-    return f"{raw}/v1/ask"
+    try:
+        parts = urlsplit(raw)
+        if (
+            parts.scheme.lower() not in {"http", "https"}
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+            or (parts.port is not None and not 1 <= parts.port <= 65_535)
+        ):
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError("ApiWrapper BASE_URL geçerli http(s) adresi olmalı; sır URL'ye koymayın") from exc
+
+    path = parts.path.rstrip("/")
+    for suffix in ("/v1/ask", "/v1/chat/completions", "/v1/models", "/v1"):
+        if path.endswith(suffix):
+            path = path[:-len(suffix)] + "/v1/ask"
+            break
+    else:
+        path = f"{path}/v1/ask" if path else "/v1/ask"
+    return parts._replace(path=path, query="", fragment="").geturl()
+
+
+def _validate_api_wrapper_model(model: Any) -> str:
+    candidate = _clean_env_value(model).lower() or DEFAULT_API_WRAPPER_MODEL
+    if candidate not in API_WRAPPER_VIRTUAL_MODELS:
+        allowed = ", ".join(API_WRAPPER_VIRTUAL_MODELS)
+        raise ValueError(f"ApiWrapper model geçersiz; desteklenen sanal modeller: {allowed}")
+    return candidate
 
 
 def _build_timeout(
@@ -141,27 +168,52 @@ class ApiWrapperClient:
         base_url: str,
         api_key: str,
         *,
-        model: str | None = None,
+        model: str | None = DEFAULT_API_WRAPPER_MODEL,
         name: str = "api_wrapper",
         connect_timeout: float = DEFAULT_CONNECT_TIMEOUT_S,
         read_timeout: float = DEFAULT_READ_TIMEOUT_S,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
+        model_state: Any = None,
     ) -> None:
+        from .chat_state import AIChatState, AIModelOption
+
         self.ask_url = _normalize_wrapper_ask_url(base_url)
         key = _clean_env_value(api_key)
         if not key:
             raise ValueError("ApiWrapper API_KEY boş olamaz")
         self._api_key = key
-        clean_model = _clean_env_value(model)
-        self.model = clean_model or None
+        self.model = _validate_api_wrapper_model(model)
         self.name = str(name or "api_wrapper")
+        self.model_state = model_state or AIChatState()
+        self._model_options = tuple(
+            AIModelOption(id=model_id, label=model_id.title())
+            for model_id in API_WRAPPER_VIRTUAL_MODELS
+        )
+        self.model_state.set_models(self._model_options)
+        if self.model_state.selected_model() not in API_WRAPPER_VIRTUAL_MODELS:
+            self.model_state.select_model(self.model, require_catalog=True)
         self.connect_timeout = float(connect_timeout)
         self.read_timeout = float(read_timeout)
         self._transport = transport
         self._clock = clock
         self._client_lock = threading.Lock()
         self._shared_client: httpx.Client | None = None
+
+    def fetch_models(
+        self,
+        *,
+        force_refresh: bool = False,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[Any, ...]:
+        """Döndürülen model kataloğu ağsızdır; yalnız public sanal alias'ları sunar."""
+        del force_refresh, max_wall_seconds
+        return self.model_state.set_models(self._model_options)
+
+    def reset_model_state(self) -> None:
+        self.model_state.reset()
+        self.model_state.set_models(self._model_options)
+        self.model_state.select_model(self.model, require_catalog=True)
 
     def _acquire_client(self, req_timeout: httpx.Timeout) -> tuple[httpx.Client, bool]:
         if self._transport is not None:
@@ -194,16 +246,12 @@ class ApiWrapperClient:
         if max_wall_seconds is not None and float(max_wall_seconds) <= 0:
             raise ValueError("max_wall_seconds pozitif olmalı")
 
-        chosen_model = (
-            str(model).strip()
-            if model and str(model).strip()
-            else self.model
-        )
-        payload: dict[str, str] = {"prompt": prompt}
-        if system and str(system).strip():
-            payload["system"] = str(system)
-        if chosen_model:
-            payload["model"] = chosen_model
+        chosen_model = _validate_api_wrapper_model(model or self.model)
+        prompt_text, system_text = _fit_api_wrapper_input(prompt, system)
+        payload: dict[str, str] = {"prompt": prompt_text}
+        if system_text:
+            payload["system"] = system_text
+        payload["model"] = chosen_model
 
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -310,31 +358,586 @@ class ApiWrapperClient:
             if should_close:
                 client.close()
 
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        model: str | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        max_tokens: int = API_WRAPPER_MAX_OUTPUT_TOKENS,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[str | None, AIAttemptRecord]:
+        # /v1/ask kendi 2.048 output-token varsayılanını uygular; burada max_tokens
+        # parametresi yalnız ortak router arayüzüyle uyum için tutulur.
+        del max_tokens
+        bounded_messages = fit_chat_messages(
+            messages,
+            max_chars=API_WRAPPER_MAX_INPUT_CHARS - 256,
+            max_tokens=MAX_CHAT_PROMPT_TOKENS,
+        )
+        system, prompt = _chat_messages_as_prompt(bounded_messages)
+        text, record = self.ask(
+            prompt,
+            system=system,
+            model=model or self.model_state.selected_model() or self.model,
+            max_wall_seconds=max_wall_seconds,
+        )
+        if record.ok and text and on_delta is not None:
+            try:
+                on_delta(text)
+            except Exception as exc:  # noqa: BLE001 - görüntüleme hatası sağlayıcı yanıtını düşürmez
+                logger.warning("AI akış görüntüleme callback'i başarısız (%s)", type(exc).__name__)
+        return text, record
+
+
+MAX_CHAT_PROMPT_CHARS = 240_000
+MAX_CHAT_PROMPT_TOKENS = 131_000
+MAX_CHAT_COMPLETION_TOKENS = 8_192
+DEFAULT_CHAT_COMPLETION_TOKENS = 2_048
+
+
+class ModelCatalogError(RuntimeError):
+    """`/models` başarısızlığı; sır veya ham yanıt metni taşımaz."""
+
+    def __init__(self, outcome: str, http_status: int | None = None) -> None:
+        super().__init__(outcome)
+        self.outcome = str(outcome)
+        self.http_status = http_status
+
+
+def _normalize_chat_api_base_url(base_url: str) -> str:
+    raw = _clean_env_value(base_url).rstrip("/")
+    if not raw:
+        raise ValueError("AI API BASE_URL boş olamaz")
+    try:
+        parts = urlsplit(raw)
+        if (parts.scheme.lower() not in {"http", "https"} or not parts.hostname
+                or parts.username is not None or parts.password is not None
+                or parts.query or parts.fragment
+                or (parts.port is not None and not 1 <= parts.port <= 65535)):
+            raise ValueError
+    except ValueError as exc:
+        raise ValueError("AI API BASE_URL geçerli bir http(s) adresi olmalı; URL içine anahtar koymayın") from exc
+
+    path = parts.path.rstrip("/")
+    for suffix in ("/v1/chat/completions", "/v1/models", "/v1/ask"):
+        if path.endswith(suffix):
+            path = path[:-len(suffix)] + "/v1"
+            break
+    else:
+        if not path.endswith("/v1"):
+            path = f"{path}/v1" if path else "/v1"
+    return parts._replace(path=path, query="", fragment="").geturl().rstrip("/")
+
+
+def _chat_content_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        pieces: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                pieces.append(part)
+            elif isinstance(part, Mapping):
+                text = part.get("text")
+                if isinstance(text, str):
+                    pieces.append(text)
+        return "".join(pieces)
+    return ""
+
+
+def _shorten_chat_text(text: str, keep_chars: int) -> str:
+    if keep_chars >= len(text):
+        return text
+    if keep_chars <= 0:
+        return ""
+    marker = "\n[… eski/uzun bölüm kısaltıldı …]\n"
+    if keep_chars <= len(marker):
+        return text[-keep_chars:]
+    remaining = keep_chars - len(marker)
+    head = remaining // 2
+    tail = remaining - head
+    return text[:head] + marker + (text[-tail:] if tail else "")
+
+
+def _fit_api_wrapper_input(prompt: str, system: str | None) -> tuple[str, str | None]:
+    """/v1/ask için system+prompt toplamını wrapper'ın 7.500 karakter sınırında tut."""
+    system_text = str(system or "")
+    prompt_text = str(prompt)
+    if len(system_text) + len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
+        # System yönergesini mümkün olduğunca koru; taşma varsa mevcut kullanıcı
+        # isteğine en azından yer bırak ve önce fazla uzun içeriği kısalt.
+        min_prompt_chars = min(len(prompt_text), 512)
+        system_budget = min(
+            len(system_text),
+            API_WRAPPER_MAX_INPUT_CHARS - min_prompt_chars,
+        )
+        system_text = _shorten_chat_text(system_text, system_budget)
+        prompt_budget = max(1, API_WRAPPER_MAX_INPUT_CHARS - len(system_text))
+        prompt_text = _shorten_chat_text(prompt_text, prompt_budget)
+    return prompt_text, system_text or None
+
+
+def fit_chat_messages(
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    max_chars: int = MAX_CHAT_PROMPT_CHARS,
+    max_tokens: int = MAX_CHAT_PROMPT_TOKENS,
+) -> list[dict[str, str]]:
+    """Mesajları sadeleştirir ve en eski bağlamı/uzun içeriği kısaltarak bütçeye sığdırır."""
+    from .budget import estimate_tokens
+
+    allowed_roles = {"system", "user", "assistant"}
+    normalized: list[dict[str, str]] = []
+    for message in messages:
+        if not isinstance(message, Mapping):
+            continue
+        role = str(message.get("role") or "").strip().lower()
+        if role not in allowed_roles:
+            continue
+        content = _chat_content_text(message.get("content"))
+        if content:
+            normalized.append({"role": role, "content": content})
+    if not normalized:
+        raise ValueError("En az bir sohbet mesajı gerekli")
+
+    char_cap = max(1, int(max_chars))
+    token_cap = max(1, int(max_tokens))
+
+    def _char_size(items: Sequence[Mapping[str, str]]) -> int:
+        return sum(len(item["role"]) + len(item["content"]) + 4 for item in items)
+
+    def _fits(items: Sequence[Mapping[str, str]]) -> bool:
+        total = _char_size(items)
+        joined = "\n".join(item["content"] for item in items)
+        return total <= char_cap and estimate_tokens(joined) <= token_cap
+
+    while not _fits(normalized):
+        # Drop oldest non-system context first, preserving the current turn.
+        removable = next(
+            (i for i in range(1, len(normalized) - 1)
+             if normalized[i]["role"] != "system"),
+            None,
+        )
+        if removable is not None:
+            normalized.pop(removable)
+            continue
+
+        # If the current turn/system prompt alone is too large, shorten the
+        # largest body while preserving its beginning and end.
+        target_index = max(range(len(normalized)), key=lambda i: len(normalized[i]["content"]))
+        target = normalized[target_index]
+        total = _char_size(normalized)
+        joined = "\n".join(item["content"] for item in normalized)
+        over_chars = max(0, total - char_cap)
+        estimated = estimate_tokens(joined)
+        over_tokens_chars = (
+            max(0, len(joined) - token_cap * 3)
+            if estimated > token_cap
+            else 0
+        )
+        reduction = max(over_chars, over_tokens_chars, 1)
+        new_length = max(0, len(target["content"]) - reduction)
+        if new_length == len(target["content"]):
+            break
+        target["content"] = _shorten_chat_text(target["content"], new_length)
+        if not target["content"] and len(normalized) > 1:
+            normalized.pop(target_index)
+
+    # The hard character cap is authoritative and much tighter than the safe
+    # token ceiling; retain a final guard in case unusual roles were supplied.
+    while _char_size(normalized) > char_cap and len(normalized) > 1:
+        normalized.pop(1 if len(normalized) > 2 else 0)
+    return normalized
+
+
+def _chat_messages_as_prompt(messages: Sequence[Mapping[str, Any]]) -> tuple[str | None, str]:
+    """Gemini yedeğine taşımak için sohbeti system + rol etiketli metne indirger."""
+    systems: list[str] = []
+    transcript: list[str] = []
+    for message in messages:
+        role = str(message.get("role") or "user")
+        content = _chat_content_text(message.get("content"))
+        if not content:
+            continue
+        if role == "system":
+            systems.append(content)
+        else:
+            label = "Kullanıcı" if role == "user" else "Asistan"
+            transcript.append(f"{label}:\n{content}")
+    return ("\n\n".join(systems) or None, "\n\n".join(transcript))
+
+
+def _openai_delta_text(event: Mapping[str, Any]) -> str:
+    choices = event.get("choices")
+    if not isinstance(choices, list):
+        return ""
+    pieces: list[str] = []
+    for choice in choices:
+        if not isinstance(choice, Mapping):
+            continue
+        delta = choice.get("delta")
+        if isinstance(delta, Mapping):
+            pieces.append(_chat_content_text(delta.get("content")))
+        # Some compatible services return a final non-streaming choice despite
+        # stream=true; accept the standard message.content shape as a fallback.
+        message = choice.get("message")
+        if isinstance(message, Mapping):
+            pieces.append(_chat_content_text(message.get("content")))
+    return "".join(pieces)
+
+
+class ChatCompletionsClient:
+    """OpenAI-uyumlu `/models` + `/chat/completions` istemcisi.
+
+    Kimlik bilgisi yalnız Bearer başlığında taşınır. Model kataloğu API'den
+    dinamik alınır; istemci model/provider listesi içermez.
+    """
+
+    name = "api_wrapper"
+    cooldown_on_failure = True
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        *,
+        name: str = "api_wrapper",
+        connect_timeout: float = DEFAULT_CONNECT_TIMEOUT_S,
+        read_timeout: float = DEFAULT_READ_TIMEOUT_S,
+        models_cache_seconds: float = 300.0,
+        transport: httpx.BaseTransport | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        model_state: Any = None,
+    ) -> None:
+        from .chat_state import AIChatState
+
+        key = _clean_env_value(api_key)
+        if not key:
+            raise ValueError("AI API anahtarı boş olamaz")
+        self.base_url = _normalize_chat_api_base_url(base_url)
+        self.models_url = f"{self.base_url}/models"
+        self.chat_url = f"{self.base_url}/chat/completions"
+        self._api_key = key
+        self.name = str(name or "api_wrapper")
+        self.connect_timeout = float(connect_timeout)
+        self.read_timeout = float(read_timeout)
+        self.models_cache_seconds = max(0.0, float(models_cache_seconds))
+        self._transport = transport
+        self._clock = clock
+        self.model_state = model_state or AIChatState()
+        # Alarm/technical-analysis calls keep an API default independent from
+        # the Telegram conversation's user-selected chat model.
+        self._default_model: str | None = None
+        self._models_lock = threading.RLock()
+        self._models_cache: tuple[Any, ...] = ()
+        self._models_cached_at = 0.0
+        self._client_lock = threading.Lock()
+        self._shared_client: httpx.Client | None = None
+
+    @property
+    def model(self) -> str | None:
+        """The primary analysis default (not the `/sohbet` conversation selection)."""
+        return self._default_model
+
+    def _acquire_client(self, timeout: httpx.Timeout) -> tuple[httpx.Client, bool]:
+        if self._transport is not None:
+            return httpx.Client(timeout=timeout, follow_redirects=False, transport=self._transport), True
+        with self._client_lock:
+            if self._shared_client is None or self._shared_client.is_closed:
+                self._shared_client = httpx.Client(
+                    timeout=_build_timeout(
+                        connect_timeout=self.connect_timeout,
+                        read_timeout=self.read_timeout,
+                    ),
+                    follow_redirects=False,
+                )
+            return self._shared_client, False
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._shared_client is not None and not self._shared_client.is_closed:
+                self._shared_client.close()
+            self._shared_client = None
+
+    def _timeout_for(self, max_wall_seconds: float | None, elapsed: float = 0.0) -> httpx.Timeout:
+        remaining = None if max_wall_seconds is None else max(0.001, float(max_wall_seconds) - elapsed)
+        return _build_timeout(
+            connect_timeout=min(self.connect_timeout, remaining) if remaining is not None else self.connect_timeout,
+            read_timeout=min(self.read_timeout, remaining) if remaining is not None else self.read_timeout,
+            write_timeout=min(DEFAULT_WRITE_TIMEOUT_S, remaining) if remaining is not None else DEFAULT_WRITE_TIMEOUT_S,
+            pool_timeout=min(DEFAULT_POOL_TIMEOUT_S, remaining) if remaining is not None else DEFAULT_POOL_TIMEOUT_S,
+        )
+
+    def fetch_models(
+        self,
+        *,
+        force_refresh: bool = False,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[Any, ...]:
+        """`GET /models`; kısa süre önbellekler, hata halinde varsa son kataloğu korur."""
+        from .chat_state import AIModelOption
+
+        with self._models_lock:
+            now = self._clock()
+            if (not force_refresh and self._models_cache
+                    and now - self._models_cached_at < self.models_cache_seconds):
+                return self._models_cache
+
+            started = now
+            timeout = self._timeout_for(max_wall_seconds)
+            headers = {
+                "Authorization": f"Bearer {self._api_key}",
+                "Accept": "application/json",
+            }
+            client, should_close = self._acquire_client(timeout)
+            failure: ModelCatalogError | None = None
+            try:
+                response = client.get(self.models_url, headers=headers, timeout=timeout)
+                status = int(response.status_code)
+                if status != 200:
+                    failure = ModelCatalogError("models_http_error", status)
+                else:
+                    try:
+                        body = response.json()
+                    except ValueError:
+                        failure = ModelCatalogError("models_invalid_json", status)
+                    else:
+                        rows = body.get("data") if isinstance(body, Mapping) else None
+                        if not isinstance(rows, list):
+                            failure = ModelCatalogError("models_invalid_payload", status)
+                        else:
+                            options = tuple(
+                                option for row in rows
+                                if isinstance(row, Mapping)
+                                if (option := AIModelOption.from_api(row)) is not None
+                            )
+                            if not options:
+                                failure = ModelCatalogError("models_empty", status)
+                            else:
+                                self._models_cache = options
+                                self._models_cached_at = self._clock()
+                                available_ids = {option.id for option in options}
+                                if self._default_model not in available_ids:
+                                    self._default_model = options[0].id
+                                self.model_state.set_models(options)
+                                return options
+            except httpx.ReadTimeout:
+                failure = ModelCatalogError("models_read_timeout")
+            except httpx.ConnectTimeout:
+                failure = ModelCatalogError("models_connect_timeout")
+            except httpx.HTTPError:
+                failure = ModelCatalogError("models_connection_error")
+            finally:
+                if should_close:
+                    client.close()
+
+            if self._models_cache:
+                logger.warning(
+                    "AI /models yenilenemedi (%s); son geçerli katalog kullanılacak",
+                    failure.outcome if failure else "models_error",
+                )
+                return self._models_cache
+            raise failure or ModelCatalogError("models_error")
+
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        model: str | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        max_tokens: int = DEFAULT_CHAT_COMPLETION_TOKENS,
+        max_wall_seconds: float | None = None,
+        _use_default_model: bool = False,
+    ) -> tuple[str | None, AIAttemptRecord]:
+        if max_wall_seconds is not None and (not math.isfinite(max_wall_seconds) or max_wall_seconds <= 0):
+            raise ValueError("max_wall_seconds pozitif sonlu olmalı")
+        started = self._clock()
+        http_status: int | None = None
+        wait_events = 0
+        partial: list[str] = []
+
+        def _record(outcome: str, detail: str | None = None, *, ok: bool = False):
+            safe_detail = redact_sensitive_text(detail, self._api_key) if detail else None
+            rec = AIAttemptRecord(
+                provider=self.name,
+                model=chosen_model,
+                ok=ok,
+                outcome=outcome,
+                http_status=http_status,
+                wait_events=wait_events,
+                elapsed_s=round(max(0.0, self._clock() - started), 3),
+                detail=safe_detail,
+            )
+            return ("".join(partial) or None), rec
+
+        try:
+            preferred_model = (
+                self._default_model
+                if _use_default_model
+                else (self.model_state.selected_model() or self._default_model)
+            )
+            chosen_model = str(model or preferred_model or "").strip()
+            if not chosen_model:
+                try:
+                    models = self.fetch_models(max_wall_seconds=max_wall_seconds)
+                except ModelCatalogError as exc:
+                    chosen_model = None
+                    return _record(exc.outcome, f"HTTP {exc.http_status}" if exc.http_status else exc.outcome)
+                preferred_model = (
+                    self._default_model
+                    if _use_default_model
+                    else (self.model_state.selected_model() or self._default_model
+                          or (models[0].id if models else ""))
+                )
+                chosen_model = str(preferred_model or "").strip()
+            if not chosen_model:
+                return _record("models_empty", "/models kataloğunda kullanılabilir model yok")
+            from .chat_state import AIChatState
+            try:
+                chosen_model = AIChatState.validate_model_id(chosen_model)
+            except ValueError:
+                return _record("invalid_model", "model kimliği geçersiz")
+
+            normalized = fit_chat_messages(messages)
+            requested_tokens = (
+                DEFAULT_CHAT_COMPLETION_TOKENS
+                if isinstance(max_tokens, bool)
+                else int(max_tokens)
+            )
+            token_limit = max(1, min(MAX_CHAT_COMPLETION_TOKENS, requested_tokens))
+            payload = {
+                "model": chosen_model,
+                "messages": normalized,
+                "stream": True,
+                # Yalnız standart max_tokens alanı gönderilir; uyumsuz API'lere
+                # max_completion_tokens gibi ek alanlar gönderilmez.
+                "max_tokens": token_limit,
+            }
+            headers = {
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream, application/json",
+            }
+            elapsed = self._clock() - started
+            if max_wall_seconds is not None and elapsed >= max_wall_seconds:
+                return _record("wall_timeout", "AI istek bütçesi doldu")
+            req_timeout = self._timeout_for(max_wall_seconds, elapsed)
+            client, should_close = self._acquire_client(req_timeout)
+            try:
+                with client.stream(
+                    "POST", self.chat_url, headers=headers, json=payload, timeout=req_timeout,
+                ) as response:
+                    http_status = int(response.status_code)
+                    if http_status != 200:
+                        return _record("http_error", f"HTTP {http_status}")
+
+                    content_type = str(response.headers.get("content-type") or "").lower()
+                    if "application/json" in content_type and "text/event-stream" not in content_type:
+                        try:
+                            body = response.json()
+                        except ValueError:
+                            return _record("invalid_payload", "JSON çözülemedi")
+                        if isinstance(body, Mapping):
+                            text = _openai_delta_text(body)
+                            if text:
+                                partial.append(text)
+                                if on_delta is not None:
+                                    try:
+                                        on_delta(text)
+                                    except Exception as exc:  # noqa: BLE001 - Telegram edit hatası AI yanıtını kesmez
+                                        logger.warning("AI akış görüntüleme callback'i başarısız (%s)", type(exc).__name__)
+                                return _record("done", ok=True)
+                        return _record("empty_or_invalid", "yanıtta choices.content yok")
+
+                    for raw_line in response.iter_lines():
+                        if max_wall_seconds is not None and self._clock() - started >= max_wall_seconds:
+                            return _record("wall_timeout", "AI akış süresi doldu")
+                        if not raw_line or not raw_line.strip() or raw_line.startswith(":"):
+                            continue
+                        if not raw_line.startswith("data:"):
+                            continue
+                        data = raw_line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        if not data:
+                            continue
+                        try:
+                            event = json.loads(data)
+                        except json.JSONDecodeError:
+                            return _record("invalid_payload", "SSE JSON çözülemedi")
+                        if not isinstance(event, Mapping):
+                            return _record("invalid_payload", "SSE verisi nesne değil")
+                        delta = _openai_delta_text(event)
+                        if not delta:
+                            continue
+                        partial.append(delta)
+                        if on_delta is not None:
+                            try:
+                                on_delta(delta)
+                            except Exception as exc:  # noqa: BLE001 - Telegram edit hatası AI yanıtını kesmez
+                                logger.warning("AI akış görüntüleme callback'i başarısız (%s)", type(exc).__name__)
+                        wait_events += 1
+
+                    if not partial:
+                        return _record("stream_closed", "akış içerik üretmeden kapandı")
+                    return _record("done", ok=True)
+            finally:
+                if should_close:
+                    client.close()
+        except httpx.ReadTimeout:
+            return _record("read_timeout", f"{int(self.read_timeout)}s okuma zaman aşımı")
+        except httpx.ConnectTimeout:
+            return _record("connect_timeout", f"{int(self.connect_timeout)}s bağlanma zaman aşımı")
+        except httpx.HTTPError as exc:
+            return _record("connection_error", type(exc).__name__)
+
+    def ask(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        model: str | None = None,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[str | None, AIAttemptRecord]:
+        messages: list[dict[str, str]] = []
+        if system and str(system).strip():
+            messages.append({"role": "system", "content": str(system)})
+        messages.append({"role": "user", "content": str(prompt)})
+        return self.chat(
+            messages,
+            model=model,
+            max_tokens=1_024,
+            max_wall_seconds=max_wall_seconds,
+            _use_default_model=model is None,
+        )
+
 
 def _extract_gemini_text(body: Mapping[str, Any]) -> str | None:
+    """İlk aday boş/filtreliyse sonraki Gemini adaylarından da görünür metni ara."""
     candidates = body.get("candidates")
-    if not isinstance(candidates, list) or not candidates:
+    if not isinstance(candidates, list):
         return None
-    first = candidates[0]
-    if not isinstance(first, Mapping):
-        return None
-    content = first.get("content")
-    if not isinstance(content, Mapping):
-        return None
-    parts = content.get("parts")
-    if not isinstance(parts, list) or not parts:
-        return None
-    chunks: list[str] = []
-    for part in parts:
-        if not isinstance(part, Mapping):
+    for candidate in candidates:
+        if not isinstance(candidate, Mapping):
             continue
-        if part.get("thought") is True:
+        content = candidate.get("content")
+        if not isinstance(content, Mapping):
             continue
-        piece = part.get("text")
-        if isinstance(piece, str) and piece:
-            chunks.append(piece)
-    combined = "".join(chunks).strip()
-    return combined or None
+        parts = content.get("parts")
+        if not isinstance(parts, list):
+            continue
+        chunks: list[str] = []
+        for part in parts:
+            if not isinstance(part, Mapping) or part.get("thought") is True:
+                continue
+            piece = part.get("text")
+            if isinstance(piece, str) and piece:
+                chunks.append(piece)
+        combined = "".join(chunks).strip()
+        if combined:
+            return combined
+    return None
 
 
 class GeminiFreeClient:
@@ -495,13 +1098,35 @@ class GeminiFreeClient:
             if should_close:
                 client.close()
 
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        model: str | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        max_tokens: int = DEFAULT_CHAT_COMPLETION_TOKENS,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[str | None, AIAttemptRecord]:
+        # `/models` kimliği yalnız API ana modeline aittir. Gemini yedeği kendi
+        # yapılandırılmış Gemini modelini kullanır; fleet/alias Gemini URL'sine
+        # taşınmaz.
+        del model, max_tokens
+        system, prompt = _chat_messages_as_prompt(fit_chat_messages(messages))
+        text, record = self.ask(prompt, system=system, max_wall_seconds=max_wall_seconds)
+        if record.ok and text and on_delta is not None:
+            try:
+                on_delta(text)
+            except Exception as exc:  # noqa: BLE001 - görüntüleme hatası sağlayıcı yanıtını düşürmez
+                logger.warning("AI akış görüntüleme callback'i başarısız (%s)", type(exc).__name__)
+        return text, record
+
 
 class AIClientRouter:
-    """Sıralı AI istemci yönlendiricisi: ApiWrapper (soğuma korumalı) -> Gemini #1 -> Gemini #2 -> normal alarm.
+    """ApiWrapper `/v1/ask` -> Gemini #1 -> Gemini #2 yönlendirme zinciri.
 
-    ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için `wrapper_cooldown_seconds`
-    süresince soğumaya alınır ve istekler doğrudan yedek Gemini sağlayıcılarına gider.
-    Soğuma süresi dolduğunda zincir yeniden ApiWrapper'ı dener; başarılı olursa soğuma kalkar.
+    ApiWrapper hata verdiğinde `wrapper_cooldown_seconds` süresince soğumaya
+    alınır; yorum/sohbet istekleri bu sırada yedek Gemini istemcilerine geçer.
+    Soğuma dolunca bir sonraki istekte ana API yeniden denenir.
     """
 
     def __init__(
@@ -528,8 +1153,18 @@ class AIClientRouter:
         gemini_transport: httpx.BaseTransport | None = None,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.monotonic,
+        wrapper_protocol: str | None = None,
+        wrapper_model: str | None = None,
     ) -> "AIClientRouter":
         source = env if env is not None else os.environ
+        configured_protocol = (
+            wrapper_protocol
+            if wrapper_protocol is not None
+            else source.get("AI_WRAPPER_PROTOCOL", "ask")
+        )
+        protocol = _clean_env_value(configured_protocol).lower() or "ask"
+        if protocol not in {"chat", "ask"}:
+            raise ValueError("AI_WRAPPER_PROTOCOL yalnızca 'ask' veya 'chat' olabilir")
 
         def _get(key: str, default: str = "") -> str:
             return _clean_env_value(source.get(key, default))
@@ -539,20 +1174,37 @@ class AIClientRouter:
         eff_wrapper_transport = wrapper_transport if wrapper_transport is not None else transport
         eff_gemini_transport = gemini_transport if gemini_transport is not None else transport
 
-        # 1) Birincil: ApiWrapper (/v1/ask) — model otomatik (gövdede gönderilmez)
-        wrapper_url = _get("AI_WRAPPER_BASE_URL")
+        # 1) Birincil ApiWrapper: varsayılan sözleşme /v1/ask SSE; chat modu açık geçiş içindir.
+        wrapper_url = _get("AI_WRAPPER_BASE_URL") or DEFAULT_API_WRAPPER_BASE_URL
         wrapper_key = _get("AI_WRAPPER_API_KEY")
         if wrapper_url and wrapper_key:
-            providers.append(
-                ApiWrapperClient(
-                    wrapper_url,
-                    wrapper_key,
-                    model=None,
-                    name="api_wrapper",
-                    transport=eff_wrapper_transport,
-                    clock=clock,
+            if protocol == "ask":
+                model_value = (
+                    wrapper_model
+                    if wrapper_model is not None
+                    else _get("AI_WRAPPER_MODEL", DEFAULT_API_WRAPPER_MODEL)
                 )
-            )
+                model = _validate_api_wrapper_model(model_value)
+                providers.append(
+                    ApiWrapperClient(
+                        wrapper_url,
+                        wrapper_key,
+                        model=model,
+                        name="api_wrapper",
+                        transport=eff_wrapper_transport,
+                        clock=clock,
+                    )
+                )
+            else:
+                providers.append(
+                    ChatCompletionsClient(
+                        wrapper_url,
+                        wrapper_key,
+                        name="api_wrapper",
+                        transport=eff_wrapper_transport,
+                        clock=clock,
+                    )
+                )
 
         cooldown_raw = _get("AI_WRAPPER_COOLDOWN_SN")
         cooldown_s = DEFAULT_WRAPPER_COOLDOWN_S
@@ -688,11 +1340,24 @@ class AIClientRouter:
                     break
                 budget = remaining if budget is None else min(budget, remaining)
 
-            text, rec = provider.ask(
-                prompt,
-                system=system,
-                max_wall_seconds=budget,
-            )
+            try:
+                text, rec = provider.ask(
+                    prompt,
+                    system=system,
+                    max_wall_seconds=budget,
+                )
+            except Exception as exc:  # noqa: BLE001 - unexpected client failure must not block Gemini
+                text = None
+                rec = AIAttemptRecord(
+                    provider=provider.name,
+                    model=getattr(provider, "model", None),
+                    ok=False,
+                    outcome="client_error",
+                    http_status=None,
+                    wait_events=0,
+                    elapsed_s=round(max(0.0, self._clock() - now), 3),
+                    detail=type(exc).__name__,
+                )
             attempts.append(rec)
 
             if rec.ok and text and (max_total_seconds is None or self._clock() - started < max_total_seconds):
@@ -713,6 +1378,119 @@ class AIClientRouter:
         return AIAskResult(
             ok=False,
             text=None,
+            provider=None,
+            model=None,
+            fallback_to_normal_alarm=True,
+            total_elapsed_s=round(max(0.0, self._clock() - started), 3),
+            attempts=tuple(attempts),
+        )
+
+    def chat(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        model: str | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        max_tokens: int = DEFAULT_CHAT_COMPLETION_TOKENS,
+        max_wall_seconds_per_provider: float | None = None,
+        max_total_seconds: float | None = None,
+    ) -> AIAskResult:
+        """Sohbet turunu sırayla çalıştır; ana API akışında kesinti olursa Gemini yedekle."""
+        normalized = fit_chat_messages(messages)
+        if max_total_seconds is not None and (
+            not math.isfinite(max_total_seconds) or max_total_seconds <= 0
+        ):
+            raise ValueError("max_total_seconds sonlu ve pozitif olmalı")
+        if max_wall_seconds_per_provider is not None and (
+            not math.isfinite(max_wall_seconds_per_provider) or max_wall_seconds_per_provider <= 0
+        ):
+            raise ValueError("max_wall_seconds_per_provider sonlu ve pozitif olmalı")
+
+        started = self._clock()
+        attempts: list[AIAttemptRecord] = []
+        partial_text: str | None = None
+        system, prompt = _chat_messages_as_prompt(normalized)
+
+        for provider in self.providers:
+            now = self._clock()
+            if max_total_seconds is not None and now - started >= max_total_seconds:
+                break
+            remaining_cooldown = self._cooldown_remaining(provider.name, now)
+            if remaining_cooldown > 0:
+                attempts.append(AIAttemptRecord(
+                    provider=provider.name,
+                    model=getattr(provider, "model", None),
+                    ok=False,
+                    outcome="cooldown_skip",
+                    http_status=None,
+                    wait_events=0,
+                    elapsed_s=0.0,
+                    detail=f"soğumada ({int(round(remaining_cooldown))}s kaldı)",
+                ))
+                continue
+
+            budget = max_wall_seconds_per_provider
+            if max_total_seconds is not None:
+                remaining = max_total_seconds - (now - started)
+                budget = remaining if budget is None else min(budget, remaining)
+            try:
+                chat_fn = getattr(provider, "chat", None)
+                if callable(chat_fn):
+                    text, record = chat_fn(
+                        normalized,
+                        model=model,
+                        on_delta=on_delta,
+                        max_tokens=max_tokens,
+                        max_wall_seconds=budget,
+                    )
+                else:
+                    text, record = provider.ask(
+                        prompt,
+                        system=system,
+                        max_wall_seconds=budget,
+                    )
+                    if record.ok and text and on_delta is not None:
+                        try:
+                            on_delta(text)
+                        except Exception as exc:  # noqa: BLE001 - UI edit hatası AI yanıtını düşürmez
+                            logger.warning("AI akış görüntüleme callback'i başarısız (%s)", type(exc).__name__)
+            except Exception as exc:  # noqa: BLE001 - tek sağlayıcı hatası sıradaki yedeği engellemez
+                record = AIAttemptRecord(
+                    provider=provider.name,
+                    model=getattr(provider, "model", None),
+                    ok=False,
+                    outcome="client_error",
+                    http_status=None,
+                    wait_events=0,
+                    elapsed_s=round(max(0.0, self._clock() - now), 3),
+                    detail=type(exc).__name__,
+                )
+                text = None
+            attempts.append(record)
+
+            within_budget = max_total_seconds is None or self._clock() - started < max_total_seconds
+            if record.ok and text and within_budget:
+                self._clear_cooldown(provider)
+                return AIAskResult(
+                    ok=True,
+                    text=text,
+                    provider=provider.name,
+                    model=record.model,
+                    fallback_to_normal_alarm=False,
+                    total_elapsed_s=round(max(0.0, self._clock() - started), 3),
+                    attempts=tuple(attempts),
+                )
+
+            if not record.ok:
+                self._trip_cooldown(provider)
+            # Akış başladıktan sonra başka sağlayıcıya geçmek aynı Telegram
+            # mesajına iki farklı yanıtı birleştirirdi; kesilmiş parçayı koru.
+            if text:
+                partial_text = text
+                break
+        return AIAskResult(
+            ok=False,
+            text=partial_text,
             provider=None,
             model=None,
             fallback_to_normal_alarm=True,
@@ -789,11 +1567,24 @@ class AIClientRouter:
                     break
                 budget = remaining if budget is None else min(budget, remaining)
 
-            text, rec = provider.ask(
-                usr_prompt,
-                system=sys_prompt,
-                max_wall_seconds=budget,
-            )
+            try:
+                text, rec = provider.ask(
+                    usr_prompt,
+                    system=sys_prompt,
+                    max_wall_seconds=budget,
+                )
+            except Exception as exc:  # noqa: BLE001 - unexpected provider failure must not block fallback
+                text = None
+                rec = AIAttemptRecord(
+                    provider=provider.name,
+                    model=getattr(provider, "model", None),
+                    ok=False,
+                    outcome="client_error",
+                    http_status=None,
+                    wait_events=0,
+                    elapsed_s=round(max(0.0, self._clock() - now), 3),
+                    detail=type(exc).__name__,
+                )
 
             if max_total_seconds is not None and (self._clock() - started) >= max_total_seconds:
                 attempts.append(rec)

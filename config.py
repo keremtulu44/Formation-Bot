@@ -121,6 +121,18 @@ def _env_bayrak(ad: str, varsayilan: str = "1") -> bool:
                          "hayır", "kapali", "kapalı", "kapali")
 
 
+def _env_saat(ad: str, varsayilan: time) -> time:
+    """Env'den HH:MM oku; bozuk değer yerine güvenli varsayılanı koru."""
+    ham = str(os.getenv(ad, "") or "").strip()
+    if not ham:
+        return varsayilan
+    try:
+        saat, dakika = (int(parca) for parca in ham.split(":", 1))
+        return time(hour=saat, minute=dakika)
+    except (TypeError, ValueError):
+        return varsayilan
+
+
 def supabase_delivery_writes_enabled() -> bool:
     """Opt-in: yalnız teslim kuyruğunun uzak yedeğine izin ver.
 
@@ -129,6 +141,11 @@ def supabase_delivery_writes_enabled() -> bool:
     cache/state/mühür/coklu-ornek yazımları kapalı kalır.
     """
     return _env_bayrak("SUPABASE_DELIVERY_WRITES", "0")
+
+
+def market_commentary_supabase_writes_enabled() -> bool:
+    """Piyasa yorum arşivini Supabase'e yazmak için ayrı opt-in (varsayılan kapalı)."""
+    return _env_bayrak("SUPABASE_MARKET_COMMENTARY_WRITES", "0")
 
 
 # --- TV/DATAFEED REAKTİF YEDEK (2026-11-18) --------------------------------
@@ -497,6 +514,9 @@ def telegram_webhook_runtime_secret(environ=None):
 TELEGRAM_CHANNEL_ID = os.getenv("TELEGRAM_CHANNEL_ID", "").strip()
 SUMMARY_HOURS = "18:45"  # İstanbul saati, virgülle ayrılmış (V1: yalnız 18:45 kapanış özeti)
 DEFERRED_ALERT_DIGEST_TIME = os.getenv("DEFERRED_ALERT_DIGEST_TIME", "18:45").strip()
+# Ayrı AI ürünüdür: public özet ve mevcut 18:45/20:00 mesajları değişmeden kalır.
+MARKET_COMMENTARY_ENABLED = _env_bayrak("MARKET_COMMENTARY_ENABLED", "1")
+MARKET_COMMENTARY_TIME = _env_saat("MARKET_COMMENTARY_TIME", time(20, 20))
 # 18:45 erteleme özetinde gösterilecek EN FAZLA aday. Kalan adaylar kaybolmaz:
 # başlıkta "12/21 gösteriliyor" ve altta "… 9 aday daha (tam liste: /formasyonlar)"
 # satırı ile sayılır. Env ile büyütülebilir (Telegram 4096 karakter sınırı):
@@ -989,12 +1009,19 @@ def _env_str_temiz(name: str, default: str = "") -> str:
     return s.strip()
 
 
-# --- AI API İstemci Katmanı & Canlı Alarm Entegrasyonu ---
-# Sıralı zincir: ApiWrapper (/v1/ask, model otomatik) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart.
-# ApiWrapper hata verdiğinde yorulmaması / sıkıştırılmaması için soğuma (cooldown) uygulanır.
-AI_WRAPPER_BASE_URL = _env_str_temiz("AI_WRAPPER_BASE_URL")
+# --- ApiWrapper istemci katmanı & canlı alarm entegrasyonu ---
+# Varsayılan zincir: POST /v1/ask (SSE) -> Gemini #1 -> Gemini #2 -> düz kart.
+# API anahtarı yalnız Authorization: Bearer başlığında kullanılır.
+AI_WRAPPER_BASE_URL = (
+    _env_str_temiz("AI_WRAPPER_BASE_URL") or "https://apiwrapper.onrender.com"
+)
 AI_WRAPPER_API_KEY = _env_str_temiz("AI_WRAPPER_API_KEY")
+AI_WRAPPER_PROTOCOL = _env_str_temiz("AI_WRAPPER_PROTOCOL") or "ask"
+AI_WRAPPER_MODEL = _env_str_temiz("AI_WRAPPER_MODEL") or "fleet"
 AI_WRAPPER_COOLDOWN_SN = _env_int("AI_WRAPPER_COOLDOWN_SN", 600, minimum=0)
+# ApiWrapper /v1/ask kendi web/araştırma alias'larına sahip olabilir; günlük
+# piyasa raporlarının kaynak/freshness doğrulamalı araması yalnız Exa ile yapılır.
+EXA_API_KEY = _env_str_temiz("EXA_API_KEY")
 GEMINI_API_KEY_1 = (
     _env_str_temiz("GEMINI_API_KEY_1")
     or _env_str_temiz("GEMINI_API_KEY")

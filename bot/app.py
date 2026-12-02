@@ -558,6 +558,11 @@ def main_loop():
         last_post_close_analysis_date = None
     last_maintenance_date = None
     last_preload_date = None
+    # Yorum/haber ve AI çağrıları tarama döngüsünü bloke etmesin; en fazla
+    # 30 dakikada bir arşiv/teslim kontrolü başlatılır, tek worker korunur.
+    last_market_commentary_check_day = None
+    last_market_commentary_check_mono = 0.0
+    market_commentary_worker_lock = threading.Lock()
     last_nightly_refresh_date = _pkg._gece_mum_yenileme_son_gun_oku()
     gece_ilerleme = _NightlyRefreshProgress()
     son_gece_yenileme_deneme_ts = None  # monotonic, deneme bittikten sonra tutulur
@@ -946,6 +951,69 @@ def main_loop():
                     continue
             except Exception as e:
                 _pkg.logger.error("Gün sonu analizi zamanlayıcısı hata verdi: %s", e, exc_info=True)
+
+            # --- ÖZEL DM: AI GÜNLÜK / HAFTALIK PİYASA YORUMU --------------------
+            # Bu bağımsız ürün yalnız sahip DM'ine gider. Exa/AI istekleri
+            # tarama ve Telegram komut döngüsünü bekletmemesi için worker'dadır.
+            try:
+                commentary_now = _pkg.datetime.now(ISTANBUL_TZ)
+                commentary_due = (
+                    config.MARKET_COMMENTARY_ENABLED
+                    and commentary_now.weekday() < 5
+                    and commentary_now.time() >= config.MARKET_COMMENTARY_TIME
+                    and not _pkg._shutdown_requested
+                )
+                retry_due = (
+                    last_market_commentary_check_day != commentary_now.date()
+                    or time.monotonic() - last_market_commentary_check_mono >= 1_800
+                )
+                if commentary_due and retry_due and market_commentary_worker_lock.acquire(blocking=False):
+                    last_market_commentary_check_day = commentary_now.date()
+                    last_market_commentary_check_mono = time.monotonic()
+
+                    def _run_market_commentary_cycle(
+                        as_of=commentary_now,
+                        manager=deque_manager,
+                        request_pacer=pacer,
+                        private_notifier=notifier,
+                        remote_store=supabase_store,
+                    ):
+                        try:
+                            from market_commentary.runtime import run_scheduled_commentary_cycle
+
+                            run_scheduled_commentary_cycle(
+                                as_of=as_of,
+                                deque_manager=manager,
+                                pacer=request_pacer,
+                                notifier=private_notifier,
+                                remote_reader=remote_store,
+                                exa_api_key=config.EXA_API_KEY,
+                            )
+                        except Exception as commentary_error:  # noqa: BLE001 - worker failures never stop the bot
+                            _pkg.logger.warning(
+                                "AI piyasa yorumu worker'ı devam edemedi (%s)",
+                                type(commentary_error).__name__,
+                                exc_info=True,
+                            )
+                        finally:
+                            market_commentary_worker_lock.release()
+
+                    try:
+                        threading.Thread(
+                            target=_run_market_commentary_cycle,
+                            name="market-commentary-scheduler",
+                            daemon=True,
+                        ).start()
+                    except Exception:
+                        market_commentary_worker_lock.release()
+                        raise
+                now = _pkg.datetime.now(ISTANBUL_TZ)
+            except Exception as commentary_error:  # noqa: BLE001 - piyasa yorumu ana botu durdurmamalı
+                _pkg.logger.warning(
+                    "AI piyasa yorumu zamanlayıcısı devam edemedi (%s)",
+                    type(commentary_error).__name__,
+                    exc_info=True,
+                )
 
             # --- GECE MUM TEMİZLİĞİ VE YENİLEME (02:00 TSİ, Supabase-kayıtsız) ---
             try:

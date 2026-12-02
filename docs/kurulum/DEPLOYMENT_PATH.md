@@ -1,0 +1,176 @@
+# Üretim dağıtım yolu — kaynak, CI, Render, doğrulama
+
+> **Durum:** Yürürlükte — depo dosyaları ve kod akışı 2026-12-01'de denetlendi.
+> Bu belge repodaki yapılandırmanın ne yaptığını açıklar; Render Dashboard'daki
+> mevcut servis ayarlarını veya canlı başarıyı uzaktan kanıtlamaz. Bu çalışma
+> kapsamında canlı deploy ve canlı Exa/ApiWrapper/Telegram isteği yapılmadı.
+
+## Kısa yol
+
+```text
+aktif dal → GitHub PR / CI → main → Render Auto-Deploy (After CI Checks Pass)
+                                               ↓
+Python 3.12 → ortak kurulum betiği → python main.py → /health ve /ready
+                                               ↓
+                               veri/analiz → Telegram teslimi
+```
+
+Normal üretim yolu **Render Dashboard'ın `main` branch'ine bağlı servisi ve
+`After CI Checks Pass` ayarıdır**. `.github/workflows/deploy.yml` normal yol
+olmaz; main üzerinde elle tetiklenen, CI'yi atlayabilen kurtarma hook'udur.
+
+## 1. Kaynak ve CI kapısı
+
+- Geliştirme/inceleme dalı GitHub PR ile `main`'e alınır. Repo ve yerel test
+  başarıları tek başına Render deploy'u başlatmaz.
+- [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), `main` ve
+  `arena/**` push'larında, pull request'lerde ve manuel çalıştırmada devreye girer.
+  `ubuntu-24.04` üzerinde Python sürümünü [`.python-version`](../../.python-version)
+  dosyasından okur (**3.12**).
+- Render ile ortak dependency adımı:
+  `bash scripts/install_deploy_dependencies.sh` — `pip`/`setuptools` sabitlerini,
+  `requirements-deploy.txt` paketlerini kurar ve `pip check` çalıştırır.
+  `requirements.txt` geçmiş araştırma/replay manifestidir, deploy kaynağı değildir.
+- CI, `ruff check .`, `python -m pytest -q`, zamanlama regresyonu, bağımsız
+  formasyon regresyon scriptleri, çevrimdışı kurulum/grafik doktoru ve gerçek
+  entrypoint üzerinden `/health`, `/ready`, `/test` smoke kontrolünü yürütür.
+  Smoke test `BOT_HEALTH_SMOKE_ONLY=1` ile ana döngüyü ve dış servis çağrılarını
+  kapatır; ürünün Yahoo, Exa, AI veya Telegram ile canlı çalıştığını kanıtlamaz.
+- CI yeşili, yalnız o commit'in tanımlı yerel/test kapılarını geçtiğini gösterir.
+  Render deploy'un başladığı veya tamamlandığı ayrı bir gözlemdir.
+
+## 2. Render servisi ve build/start sözleşmesi
+
+Kaynak dosya [`render.yaml`](../../render.yaml) bir **Blueprint önerisidir**.
+Mevcut Dashboard servisine otomatik uygulanmaz. Dashboard'da aynı bot için yeni
+Blueprint servisi oluşturarak ikinci örnek/çift Telegram teslimi yaratmayın.
+Mevcut servisin ayarlarını ayrıca doğrulayın:
+
+| Render ayarı | Beklenen |
+|---|---|
+| Root Directory | repo kökü |
+| Branch | `main` |
+| Auto-Deploy | **After CI Checks Pass** (`checksPass`) |
+| Python | repodaki `.python-version` → 3.12 |
+| Build Command | `bash scripts/install_deploy_dependencies.sh` |
+| Start Command | `python main.py` |
+| Health Check Path | `/health` |
+| Shutdown grace | Blueprint'te 120 sn; Dashboard'da ayrıca doğrulanmalı |
+
+`main.py` giriş alias'ını ve sinyal handler'larını kurar, Render `PORT` varsa
+HTTP sağlık/webhook sunucusunu **ana tarama döngüsünden önce** başlatır, ardından
+`bot.app` içindeki `main_loop`'a geçer. Böylece ilk Yahoo/cache yüklemesi sürerken
+Render liveness yanıtı gelebilir.
+
+- `GET /health`: liveness/sürüm ve canlılık alanları; health handler normalde
+  200 döndürür. `commit`/`branch` Render'ın gördüğü sürümü teşhis eder.
+- `GET /ready`: ilk başlangıç tamamlanana kadar veya kapanışta 503; hazır olunca
+  200. CI smoke-only modunda 503 **beklenen** sonuçtur.
+- `/health` 200 olması taramanın başarılı olduğunu, Exa/AI anahtarının geçerli
+  olduğunu ya da Telegram mesajının teslim edildiğini tek başına kanıtlamaz.
+  `deploy_check.py --url https://<servis>.onrender.com` ve Telegram durum/teslim
+  gözlemleri ayrı yapılır.
+
+## 3. Environment ve secret sınırı
+
+### Temel çalışma
+
+- `TELEGRAM_BOT_TOKEN` secret'tır. En az bir teslim hedefi gerekir:
+  `TELEGRAM_CHAT_ID` (DM) veya `TELEGRAM_GROUP_ID` / `TELEGRAM_CHANNEL_ID`
+  (public). Webhook için Render `PORT`/`RENDER_EXTERNAL_URL`'i sağlar;
+  sabit `TELEGRAM_WEBHOOK_SECRET` opsiyoneldir.
+- `AI_WRAPPER_API_KEY` yalnız sunucu environment'ında tutulur ve ApiWrapper'a
+  `Authorization: Bearer` başlığında gider. Production base URL sabittir:
+  `https://apiwrapper.onrender.com`; wrapper URL'si, anahtarı veya provider
+  hesapları Telegram/URL/log/client'a taşınmaz. Gemini yedekleri isteğe bağlıdır.
+- Günlük/haftalık piyasa yorumu için `MARKET_COMMENTARY_ENABLED` varsayılanı `1`,
+  saat `20:20` TSİ'dir. Günlük haberli rapor için **Exa tek arama sağlayıcısıdır**;
+  `EXA_API_KEY` Render'da secret olmalı. İstek `https://api.exa.ai/search`
+  adresine gider, anahtar yalnız `x-api-key` başlığındadır. Anahtar yoksa yeni
+  günlük haberli rapor atlanır; AI'nin web alias'ı Exa arama adaptörünün yerine
+  geçmez. Başka bir web-search anahtarı/sağlayıcısı yapılandırılmamıştır.
+  Eski Dashboard servisinde `TAVILY_API_KEY` kalmışsa kod bunu okumaz: kaldırıp
+  yerine secret olarak `EXA_API_KEY` girin; eski isim uyumluluk alias'ı değildir.
+- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` eski uzak veriyi okumak için
+  opsiyoneldir; servis anahtarı secret'tır. Yeni yazma varsayılan kapalıdır.
+  `SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
+  `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
+  anahtarlarını ayrı ayrı opt-in yazar.
+
+Environment örneği ve kodla karşılaştırma: [`.env.example`](../../.env.example),
+[`config.py`](../../config.py), [`deploy_check.py`](../../deploy_check.py) ve
+[AI/API rehberi](AI_API_ENV_REHBERI.md). Anahtarları Git'e, sohbet mesajına,
+komut satırı URL'sine veya loga kopyalamayın.
+
+## 4. İsteğe bağlı manuel hook ve keep-alive
+
+- [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) yalnız
+  `workflow_dispatch` ile çalışır, `main` dışındaki ref'i reddeder ve
+  `RENDER_DEPLOY_HOOK` Actions secret'ını ister. Hook'un HTTP 200/201/202 yanıtı
+  **deploy talebinin kabulü** demektir, deploy başarısı değil; Render Deploys ve
+  `/health` içindeki commit'i ayrıca kontrol edin. Hook CI'yi atlayabilir; yalnız
+  bilinçli kurtarma/operasyon adımı olarak kullanın.
+- [`.github/workflows/keepalive.yml`](../../.github/workflows/keepalive.yml)
+  `/health`'e en iyi çaba ping'i hedefler. GitHub cron garantili değildir; Render
+  Free uyku/cold-start, cron boşluğu veya 60 günlük workflow durması mümkündür.
+  Yeşil ama pencere dışında atlanmış bir job servis sağlığı ya da kesintisiz uptime
+  kanıtı değildir.
+
+## 5. Yerel preflight ve deploy sonrası doğrulama
+
+### Yerel/CI ile aynı kapılar
+
+```bash
+bash scripts/install_deploy_dependencies.sh
+ruff check .
+python -m pytest -q
+python test_tarama_zamani.py
+python deploy_check.py --skip-network
+python scripts/diagnostics/ai_e2e_deploy_audit.py
+```
+
+AI denetim scripti yerel/mocked sözleşmeyi doğrular; canlı ApiWrapper/Exa
+kimlik doğrulaması değildir. Bu betikler yerel çalışma ağacını sınar; Render'a
+deploy etmez.
+
+### Canlı deploy gözlemi
+
+1. GitHub Actions'ta ilgili CI commit'inin yeşil olduğunu doğrulayın.
+2. Render Dashboard → **Events/Deploys**: aynı `main` commit'i için build ve
+   deploy'un başarılı olduğunu doğrulayın.
+3. `GET https://<servis>.onrender.com/health` içindeki `commit`/`branch` alanını
+   beklenen deploy commit'iyle eşleştirin; startup tamamlandıktan sonra `/ready`
+   için HTTP 200 bekleyin.
+4. `python deploy_check.py --url https://<servis>.onrender.com` ile dışarıdan
+   health/commit ve yapılandırılmış servis kontrollerini çalıştırın. Uyarıları ve
+   kontrol edilen alanların kapsamını okuyun; bu komut da gerçek Telegram teslimini
+   tek başına ispatlamaz.
+5. Render loglarında startup hatası/worker hatası olmadığına bakın. Sonra özel
+   Telegram DM'de `/durum` ve uygun durumda `/piyasa` ile ürün yolunu ayrıca
+   kontrol edin. Exa, ApiWrapper ve Telegram gerçek istekleri ancak bu açık canlı
+   kontrol sırasında gerçekleşir.
+
+## 6. Kalıcılık ve rollback sınırı
+
+Render'daki varsayılan `DATA_DIR` (`/tmp/formation-bot-data`) geçicidir; yeniden
+başlatma/redeploy sonrasında yerel raporlar, KAP arşivi, teslim/outbox durumu veya
+cache kaybolabilir. Blueprint tek başına kalıcı disk bağlamaz. İhtiyaç varsa
+kalıcı disk ve doğru `DATA_DIR`'i ayrıca tasarlayın ya da yalnız belgelenen dar
+Supabase write opt-in'lerini açın; genel state yazımı açılmış sayılmaz.
+
+Sorun halinde önce Render **Deploys/Events** ve `/health` commit alanını kontrol
+edin. Gerekirse Dashboard'dan önceki bilinen iyi commit/deploy'a geri dönüp aynı
+`/health`, `/ready` ve ürün kontrollerini tekrarlayın. Manuel hook'u çalıştırmak
+rollback değildir; bağlı branch'in son commit'ini yeniden deploy edebilir.
+
+## Kaynak dosyalar
+
+- Render: [`render.yaml`](../../render.yaml), [`.python-version`](../../.python-version),
+  [`requirements-deploy.txt`](../../requirements-deploy.txt),
+  [`scripts/install_deploy_dependencies.sh`](../../scripts/install_deploy_dependencies.sh),
+  [`main.py`](../../main.py), [`health_server.py`](../../health_server.py)
+- GitHub: [`ci.yml`](../../.github/workflows/ci.yml),
+  [`deploy.yml`](../../.github/workflows/deploy.yml),
+  [`keepalive.yml`](../../.github/workflows/keepalive.yml)
+- Ops/runbook ayrıntıları: [RENDER_DEPLOY.md](RENDER_DEPLOY.md),
+  [AI/API ortam rehberi](AI_API_ENV_REHBERI.md)

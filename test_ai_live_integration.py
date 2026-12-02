@@ -370,8 +370,8 @@ def test_health_and_render_yaml_and_deploy_check_env_parity(monkeypatch, capsys)
         elif stripped and not stripped.startswith("#") and not raw.startswith("      "):
             current_key = None
 
+    assert env_map["AI_WRAPPER_BASE_URL"]["value"] == "https://apiwrapper.onrender.com"
     for secret_key in (
-        "AI_WRAPPER_BASE_URL",
         "AI_WRAPPER_API_KEY",
         "GEMINI_API_KEY_1",
         "GEMINI_API_KEY_2",
@@ -380,6 +380,8 @@ def test_health_and_render_yaml_and_deploy_check_env_parity(monkeypatch, capsys)
         assert env_map[secret_key].get("sync") == "false"
         assert "value" not in env_map[secret_key]
     assert "AI_SHADOW_LOG" not in env_map
+    assert env_map["AI_WRAPPER_PROTOCOL"]["value"] == "ask"
+    assert env_map["AI_WRAPPER_MODEL"]["value"] == "fleet"
     assert env_map["AI_WRAPPER_COOLDOWN_SN"]["value"] == "600"
     assert env_map["GEMINI_MODEL"]["value"] == "gemini-2.5-flash"
     for on_key in (
@@ -469,11 +471,13 @@ def test_audit_regressions_kap_universe_quotes_and_prose_wrapping(monkeypatch, t
     router = AIClientRouter.from_env({
         "AI_WRAPPER_BASE_URL": '"https://wrap.example.test/"',
         "AI_WRAPPER_API_KEY": "'quoted-secret'",
+        "AI_WRAPPER_PROTOCOL": "chat",
         "GEMINI_BASE_URL": '"http://127.0.0.1:9999/v1beta/"',
         "GEMINI_API_KEY_1": '"quoted-gem-1"',
     })
     assert [p.name for p in router.providers] == ["api_wrapper", "gemini_free_1"]
-    assert router.providers[0].ask_url == "https://wrap.example.test/v1/ask"
+    assert router.providers[0].models_url == "https://wrap.example.test/v1/models"
+    assert router.providers[0].chat_url == "https://wrap.example.test/v1/chat/completions"
     assert router.providers[1].endpoint_url.startswith("http://127.0.0.1:9999/v1beta/models/")
 
     ai_prose = (

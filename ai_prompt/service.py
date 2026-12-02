@@ -1,10 +1,10 @@
-"""Canlı alarm ve DM `/ai` komutu için uçtan uca AI yorum orkestrasyon katmanı.
+"""Canlı alarm, DM `/ai` ve Telegram `/sohbet` için AI orkestrasyon katmanı.
 
 Sorumluluklar:
-  - Sıralı ve soğuma (cooldown) korumalı sağlayıcı zincirini çalıştırır:
-      ApiWrapper (/v1/ask) -> Gemini #1 -> Gemini #2 -> düz kart yedeği.
-  - ApiWrapper hata verdiğinde yorulmaması için paylaşımlı canlı router üzerinde
-    soğuma (varsayılan 600 sn) aktif kalır ve istekler doğrudan yedek Gemini API'lerine gider.
+  - Varsayılan zincir ApiWrapper `/v1/ask` -> Gemini #1 -> Gemini #2 -> alarm
+    yorumunda normal kart yedeğidir; `fleet` varsayılan sanal modeldir.
+  - Ana API hata verdiğinde paylaşımlı canlı router üzerinde soğuma
+    (varsayılan 600 sn) aktif kalır ve istekler doğrudan Gemini'ye geçer.
   - Canlı çağrılarda geçici Matplotlib PNG çizimi yapılmaz (`render_charts=False`).
   - Hem canlı alarmlarda hem manuel `/ai` komutunda aynı iki başlıklı, sıfır-edebiyat
     standardını (`🧭 Genel Tablo` / `📍 Kritik Denge ve Seviyeler`, ≤120 kelime) uygular.
@@ -30,7 +30,19 @@ from secrets_redaction import redact_sensitive_text
 from .api_messages import build_api_prompt
 from .budget import utf16_len
 from .builder import build_from_frames, build_from_local_cache
-from .client import AIClientRouter, DEFAULT_GEMINI_MODEL, DEFAULT_WRAPPER_COOLDOWN_S, _clean_env_value
+from .client import (
+    AIAskResult,
+    AIAttemptRecord,
+    AIClientRouter,
+    ApiWrapperClient,
+    ChatCompletionsClient,
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_WRAPPER_COOLDOWN_S,
+    GeminiFreeClient,
+    ModelCatalogError,
+    _clean_env_value,
+)
+from .chat_state import AIModelOption
 from .commentary import format_telegram_ai_body
 from .compact import _time
 
@@ -72,6 +84,11 @@ _PROVIDER_LABEL = {
     "gemini_free_2": "Gemini #2",
 }
 _TELEGRAM_SAFE_MAX = 4000
+_AI_CHAT_SYSTEM = (
+    "Sen Formation-Bot içindeki Telegram sohbet yardımcısısın. Kullanıcı hangi dilde yazıyorsa "
+    "o dilde açık ve yararlı yanıt ver. Güncel piyasa verisine eriştiğini iddia etme; "
+    "yatırım kararlarında kesin al/sat talimatı verme ve gizli anahtarları asla tekrar etme."
+)
 
 
 def _env_router_signature(env: Mapping[str, str]) -> tuple[str, ...]:
@@ -79,6 +96,8 @@ def _env_router_signature(env: Mapping[str, str]) -> tuple[str, ...]:
         _clean_env_value(env.get("AI_WRAPPER_BASE_URL")),
         _clean_env_value(env.get("AI_WRAPPER_API_KEY")),
         _clean_env_value(env.get("AI_WRAPPER_COOLDOWN_SN")),
+        _clean_env_value(env.get("AI_WRAPPER_PROTOCOL")),
+        _clean_env_value(env.get("AI_WRAPPER_MODEL")),
         _clean_env_value(env.get("GEMINI_API_KEY_1") or env.get("GEMINI_API_KEY")),
         _clean_env_value(env.get("GEMINI_API_KEY_2")),
         _clean_env_value(env.get("GEMINI_MODEL")),
@@ -87,7 +106,7 @@ def _env_router_signature(env: Mapping[str, str]) -> tuple[str, ...]:
 
 
 def get_shared_live_router() -> AIClientRouter:
-    """Canlı alarmlar ve `/ai` arasında bağlantı havuzunu ve ApiWrapper soğumasını paylaşır."""
+    """Canlı alarmlar, `/ai` ve `/sohbet` arasında istemci havuzu/cooldown paylaşır."""
     global _LIVE_ROUTER_CACHE
     sig = _env_router_signature(os.environ)
     with _LIVE_ROUTER_LOCK:
@@ -150,6 +169,147 @@ def is_ai_configured(env: Mapping[str, str] | None = None) -> bool:
         return False
 
 
+def _chat_api_client(
+    router: AIClientRouter | None = None,
+) -> ChatCompletionsClient | ApiWrapperClient | None:
+    active_router = router if router is not None else get_shared_live_router()
+    return next(
+        (provider for provider in active_router.providers
+         if isinstance(provider, (ApiWrapperClient, ChatCompletionsClient))),
+        None,
+    )
+
+
+def get_ai_chat_models(
+    *,
+    force_refresh: bool = False,
+    router: AIClientRouter | None = None,
+) -> tuple[AIModelOption, ...]:
+    """Chat API kataloğunu veya ApiWrapper public sanal-model listesini döndürür."""
+    client = _chat_api_client(router)
+    if client is None:
+        raise ModelCatalogError("chat_api_not_configured")
+    return client.fetch_models(force_refresh=force_refresh, max_wall_seconds=15.0)
+
+
+def selected_ai_chat_model(router: AIClientRouter | None = None) -> str | None:
+    client = _chat_api_client(router)
+    return client.model_state.selected_model() if client is not None else None
+
+
+def ai_chat_model_revision(router: AIClientRouter | None = None) -> int:
+    client = _chat_api_client(router)
+    return client.model_state.models_revision() if client is not None else 0
+
+
+def select_ai_chat_model_index(
+    index: int,
+    revision: int,
+    *,
+    router: AIClientRouter | None = None,
+) -> str:
+    client = _chat_api_client(router)
+    if client is None:
+        raise ModelCatalogError("chat_api_not_configured")
+    option = client.model_state.model_at(index, revision)
+    return client.model_state.select_model(option.id, require_catalog=True)
+
+
+def select_ai_chat_model(
+    model_id: str,
+    *,
+    require_catalog: bool = False,
+    router: AIClientRouter | None = None,
+) -> str:
+    client = _chat_api_client(router)
+    if client is None:
+        raise ModelCatalogError("chat_api_not_configured")
+    return client.model_state.select_model(
+        model_id,
+        require_catalog=require_catalog or isinstance(client, ApiWrapperClient),
+    )
+
+
+def start_ai_chat(chat_id: str, *, router: AIClientRouter | None = None) -> tuple[AIModelOption, ...]:
+    client = _chat_api_client(router)
+    if client is None:
+        raise ModelCatalogError("chat_api_not_configured")
+    models = client.fetch_models(force_refresh=True, max_wall_seconds=15.0)
+    client.model_state.start(chat_id)
+    return models
+
+
+def stop_ai_chat(chat_id: str, *, router: AIClientRouter | None = None) -> None:
+    client = _chat_api_client(router)
+    if client is not None:
+        client.model_state.stop(chat_id)
+
+
+def ai_chat_is_active(chat_id: str, *, router: AIClientRouter | None = None) -> bool:
+    client = _chat_api_client(router)
+    return bool(client and client.model_state.is_active(chat_id))
+
+
+def clear_ai_chat_history(chat_id: str, *, router: AIClientRouter | None = None) -> None:
+    client = _chat_api_client(router)
+    if client is not None:
+        client.model_state.clear_history(chat_id)
+
+
+def run_ai_chat_turn(
+    chat_id: str,
+    user_text: str,
+    *,
+    on_delta=None,
+    router: AIClientRouter | None = None,
+) -> AIAskResult:
+    """Telegram sohbeti için seçili modelle akış açar; ana uç hatasında Gemini'yi dener."""
+    active_router = router if router is not None else get_shared_live_router()
+    client = _chat_api_client(active_router)
+    if client is None:
+        record = AIAttemptRecord(
+            provider="api_wrapper", model=None, ok=False, outcome="chat_api_not_configured",
+            http_status=None, wait_events=0, elapsed_s=0.0, detail=None,
+        )
+        return AIAskResult(False, None, None, None, True, 0.0, (record,))
+
+    state = client.model_state
+    model = state.selected_model()
+    if not model:
+        try:
+            models = client.fetch_models(max_wall_seconds=15.0)
+        except ModelCatalogError as exc:
+            record = AIAttemptRecord(
+                provider="api_wrapper", model=None, ok=False, outcome=exc.outcome,
+                http_status=exc.http_status, wait_events=0, elapsed_s=0.0, detail=None,
+            )
+            return AIAskResult(False, None, None, None, True, 0.0, (record,))
+        model = state.selected_model() or (models[0].id if models else None)
+    if not model:
+        record = AIAttemptRecord(
+            provider="api_wrapper", model=None, ok=False, outcome="models_empty",
+            http_status=None, wait_events=0, elapsed_s=0.0, detail=None,
+        )
+        return AIAskResult(False, None, None, None, True, 0.0, (record,))
+
+    conversation = state.conversation(chat_id)
+    # Aynı DM'de iki eşzamanlı webhook turu geçmişi karıştırmasın. Kilit yalnızca
+    # bu kullanıcıya aittir; hiçbir tarama/alarm kuyruğunu tutmaz.
+    with conversation.lock:
+        messages = state.messages_for_turn(chat_id, user_text, system=_AI_CHAT_SYSTEM)
+        result = active_router.chat(
+            messages,
+            model=model,
+            on_delta=on_delta,
+            max_tokens=2_048,
+            max_wall_seconds_per_provider=75.0,
+            max_total_seconds=120.0,
+        )
+        if result.ok and result.text:
+            state.commit_turn(chat_id, user_text, result.text)
+        return result
+
+
 def ai_health_summary(env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """`/health` için sıfır ağ / sıfır sır AI istemci durumu özeti."""
     cooldown_map: dict[str, float] = {}
@@ -161,7 +321,7 @@ def ai_health_summary(env: Mapping[str, str] | None = None) -> dict[str, Any]:
         cooldown_map = router.cooldown_status()
         cooldown_cfg = router.wrapper_cooldown_seconds
         for prov in router.providers:
-            if getattr(prov, "model", None):
+            if isinstance(prov, GeminiFreeClient):
                 gemini_model = str(prov.model)
                 break
     except Exception:  # noqa: BLE001
@@ -649,8 +809,8 @@ def run_manual_ai_analysis(
     if not active_router.providers:
         return (
             "⚠️ Hiçbir AI sağlayıcısı yapılandırılmamış.\n"
-            "Render Environment (veya .env) içine AI_WRAPPER_BASE_URL + AI_WRAPPER_API_KEY "
-            "ve/veya GEMINI_API_KEY_1 / GEMINI_API_KEY_2 ekleyin."
+            "Render Environment (veya .env) içine AI_WRAPPER_API_KEY "
+            "ve/veya GEMINI_API_KEY_1 / GEMINI_API_KEY_2 ekleyin. ApiWrapper URL'si sabittir."
         )
 
     simdi = now or datetime.now(config.ISTANBUL_TZ)
