@@ -255,12 +255,22 @@ def test_full_formation_scan_preserves_alert_and_adds_dm_public_charts(
     frames, results = _support_results(daily, hourly, now)
     expected_bar = len(frames["4h"]) - 1
     last_price = float(frames["4h"]["close"].iloc[-1])
+    # Lifecycle alarm validation projects the same boundary from the anchor
+    # points at `expected_bar`; keep those points consistent with `upper_now`
+    # and the closed candle, otherwise this fake KIRILIM_TEYITLI would describe
+    # a close below its actual break level and correctly be suppressed.
+    upper_now = last_price - 0.5
+    lower_now = last_price - 5
+    hb1, hb2, hp1 = 4, 20, 110.0
+    lb1, lb2, lp1 = 4, 20, 100.0
+    hp2 = hp1 + (upper_now - hp1) * (hb2 - hb1) / (expected_bar - hb1)
+    lp2 = lp1 + (lower_now - lp1) * (lb2 - lb1) / (expected_bar - lb1)
     active = SimpleNamespace(
-        raw_quality=92.0, pattern_type="Simetrik Üçgen", upper_now=last_price - 0.5,
-        lower_now=last_price - 5, frozen_upper_boundary_at_break=(last_price + 1 if invalidation else last_price - 0.5),
-        frozen_lower_boundary_at_break=last_price - 5, stable_id="resistance-chart-audit",
+        raw_quality=92.0, pattern_type="Simetrik Üçgen", upper_now=upper_now,
+        lower_now=lower_now, frozen_upper_boundary_at_break=(last_price + 1 if invalidation else upper_now),
+        frozen_lower_boundary_at_break=lower_now, stable_id="resistance-chart-audit",
         start_bar=4, end_bar=30, apex_bar=45,
-        hb1=4, hp1=110., hb2=20, hp2=108., lb1=4, lp1=100., lb2=20, lp2=101.,
+        hb1=hb1, hp1=hp1, hb2=hb2, hp2=hp2, lb1=lb1, lp1=lp1, lb2=lb2, lp2=lp2,
         has_pole=True, pole_dir=1, pole_duration=3,
         break_strength=91.0, contraction=0.6, upper_touches=3, lower_touches=2,
     )

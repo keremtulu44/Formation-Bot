@@ -4,6 +4,10 @@ Bu dosya, botu **Render Free** üzerinde çalıştırmak için gereken her şeyi
 yerde toplar: build hatasının kök nedeni, Supabase anahtar biçimi, Telegram
 token'ın telefondan alınması ve servisi ayakta tutma (keep-alive) yöntemi.
 
+> **Gerçek dağıtım zincirinin kısa, dosyalarla eşlenmiş haritası:**
+> [DEPLOYMENT_PATH.md](DEPLOYMENT_PATH.md) — repo → CI → Render, health/ready,
+> secret sınırları ve canlı doğrulama. Bu rehber aşağıda kurulum/runbook ayrıntılarını taşır.
+
 ---
 
 # ⚡ TEK SAYFA KONTROL LİSTESİ
@@ -12,16 +16,18 @@ token'ın telefondan alınması ve servisi ayakta tutma (keep-alive) yöntemi.
 `TELEGRAM_CHAT_ID` (DM + komutlar) veya `TELEGRAM_GROUP_ID` /
 `TELEGRAM_CHANNEL_ID` (public-only yayın). İkisi birlikte de çalışır. Supabase
 URL/anahtar çifti **opsiyoneldir** ve varsayılan olarak yalnızca eski
-cache/durumu okur: hiçbir yeni yedek yazılmaz. `SUPABASE_DELIVERY_WRITES=1`
-bilinçli açılırsa **yalnızca** `state:notification_delivery` uzak yedeklenir.
+cache/durumu okur. İki ayrı dar yazıcı varsayılan kapalıdır:
+`SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
+`SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
+anahtarlarını yedekler; diğer genel state yazımları kapalı kalır.
 `TELEGRAM_TEST_KEY` opsiyoneldir. Render Web Service'te webhook varsayılan açık;
 `TELEGRAM_WEBHOOK_SECRET` yalnızca sabit bir secret istiyorsanız gerekir.
 
 > **Takıldığın yeri tek komutla bul:** `python deploy_check.py --url
 > https://<servis-adin>.onrender.com` → Render/Telegram durumunu ve (varsa)
 > Supabase okuma bağlantısını kontrol eder. Supabase eksikliği analiz çalışmasına
-> engel değildir; Supabase tanımlı olsa bile yalnızca opt-in teslim kuyruğu
-> yedeği dışında yeni durum uzaktan yazılmaz. Ayrıntı: **§D3**.
+> engel değildir; uzaktan yazma için delivery ve piyasa yorumu arşivleri ayrı
+> opt-in anahtarlarına sahiptir. Ayrıntı: **§D3** ve AI ortam rehberi.
 
 ## A) Render → Environment (Telegram gerekli; Supabase opsiyonel)
 
@@ -39,7 +45,10 @@ bağlıdır; ekliyorsanız anahtar Secret olmalı. `BOT_PROFILE` plain/isteğe b
 | 3 | `TELEGRAM_BOT_TOKEN` | `__` ← **@BotFather** → `/newbot` → "Use this token" satırındaki kod | **evet** |
 | 4 | `TELEGRAM_CHAT_ID` | `__` ← **@userinfobot** → Start → verdiği `Id:` sayısı. **Public-only kurulumda boş bırakılabilir** | **evet** |
 | 4a | `TELEGRAM_GROUP_ID` | `@kanal_adi` veya `-100…` public hedefi; DM yokken yayın için **zorunlu**, DM varken opsiyonel | hayır |
-| 2a | `SUPABASE_DELIVERY_WRITES` | Varsayılan `0`; `1` = **yalnız** bekleyen DM teslim kuyruğunu Supabase'e yedekle. Diğer uzak yazılar açılmaz | hayır |
+| 2a | `SUPABASE_DELIVERY_WRITES` | Varsayılan `0`; `1` = **yalnız** bekleyen DM teslim kuyruğunu Supabase'e yedekle | hayır |
+| 2b | `SUPABASE_MARKET_COMMENTARY_WRITES` | Varsayılan `0`; `1` = **yalnız** `state:market_commentary:*` günlük/haftalık rapor arşivini yedekle | hayır |
+| 2c | `EXA_API_KEY` | Exa Search güncel web haber/KAP araması; günlük haberli rapor için gereklidir | **evet** |
+| 2d | `MARKET_COMMENTARY_ENABLED` · `MARKET_COMMENTARY_TIME` | Varsayılan `1` · `20:20` TSİ; DM-özel günlük/haftalık ürünün anahtarı ve saati | hayır |
 | 5 | `BOT_PROFILE` | `Dengeli` | hayır |
 | 6 | `TELEGRAM_TEST_KEY` | `__` ← istediğin rastgele bir yazı (örn. `k7m2x9`) | **evet** |
 | 7 | `TELEGRAM_WEBHOOK_SECRET` | Boş bırakılabilir; güncel kod Render'da token'dan HMAC ile sabit bir değer türetir. Bağımsız döndürülebilen secret istersen rastgele değer tanımla (bkz. **§4.6**). | **evet** |
@@ -55,8 +64,10 @@ bağlıdır; ekliyorsanız anahtar Secret olmalı. `BOT_PROFILE` plain/isteğe b
 > **ekleme gerekmez**, Render Web Service'lerde otomatik tanımlıdır.
 
 Boş bırakırsan bot çalışır ama: #1/#2 boşsa eski uzak kayıtlar okunamaz;
-#2a=0 ise yeni kayıtlar Supabase'e **hiç yazılmaz**, #2a=1 ise yalnız
-`state:notification_delivery` yazılır. #3/#4 boşsa DM komut/mesaj yolu kapalıdır;
+#2a ve #2b varsayılan `0` olduğundan yeni kayıtlar uzaktan yazılmaz. İkisi de
+ayrı ayrı açılırsa yalnız kendi belirtilen `state:*` alanlarına yazar. Günlük AI
+piyasa yorumu için #2c (Exa `EXA_API_KEY`) ayrıca gereklidir; boşsa yeni
+haberli günlük rapor üretilmez. #3/#4 boşsa DM komut/mesaj yolu kapalıdır;
 #4a tanımlıysa **public-only** yayın yine çalışır. #3 + (#4 veya #4a) birlikte
 yoksa hiçbir Telegram teslimi olmaz. #7 boşsa güncel
 Render Web Service kodu otomatik olarak bot token'ından HMAC ile webhook secret'ı
@@ -292,12 +303,12 @@ uzun sürebilir ve bu değişiklik dağıtım davranışını etkiler.
 
 > **Kalıcılık:** Render Free üzerindeki varsayılan `DATA_DIR` geçicidir;
 > deploy/restart'ta yeni OHLCV, karne, kuyruk ve Telegram limit durumu
-> kaybolabilir. Varsayılanda Supabase **yalnız okur**; `SUPABASE_DELIVERY_WRITES=1`
-> açılırsa yalnız bekleyen DM teslim kuyruğu (`state:notification_delivery`)
-> uzak yedeklenir, public ana kuyruk/özel kuyruklar ve diğer state yine yerel
-> kalır. Uzak çoklu örnek tespiti her iki modda da kapalıdır. Tüm yeni durumun
-> korunması için uygun kalıcı disk ve `DATA_DIR` gerekir. Tek bot örneği
-> kullandığınızı ayrıca doğrulayın.
+> kaybolabilir. Varsayılanda Supabase **yalnız okur**. `SUPABASE_DELIVERY_WRITES=1`
+> yalnız `state:notification_delivery`, `SUPABASE_MARKET_COMMENTARY_WRITES=1` ise
+> yalnız `state:market_commentary:*` arşivini uzak yedekler; public ana kuyruk,
+> özel kuyruklar ve diğer state yine yerel kalır. Uzak çoklu örnek tespiti her
+> iki modda da kapalıdır. Tüm yeni durumun korunması için uygun kalıcı disk ve
+> `DATA_DIR` gerekir. Tek bot örneği kullandığınızı ayrıca doğrulayın.
 
 ---
 
@@ -966,9 +977,11 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `SEED_DATA_DIR` | `./bot_data` — DATA_DIR'de dosya yoksa **yalnız okuma** için kullanılan seed veri | Hayır |
 | `LOG_DIR` | `/var/log/bist-bot`; yazılamıyorsa otomatik `./logs` | Hayır |
 | `SUPABASE_STORE_PREFIX` | `formation-bot:` — `bot_store` tablosundaki anahtar ön eki (aynı tabloyu paylaşan ikinci örnekle çakışmayı önler; `off` = eski öneksiz davranış) | Hayır |
-| `AI_WRAPPER_BASE_URL` | Birincil AI sağlayıcısı temel adresi (`POST /v1/ask`, model otomatik; örn. `https://...`) | Evet |
-| `AI_WRAPPER_API_KEY` | Birincil ApiWrapper `Bearer` anahtarı | Evet |
-| `AI_WRAPPER_COOLDOWN_SN` | `600` — ApiWrapper hata verdiğinde yorulmaması için soğuma süresi (sn); bu sürede doğrudan Gemini yedeklerine geçilir | Hayır |
+| `AI_WRAPPER_BASE_URL` | Varsayılan `https://apiwrapper.onrender.com` (kod + Render); yalnız local/staging override için | Hayır |
+| `AI_WRAPPER_API_KEY` | ApiWrapper `Bearer` anahtarı (yalnız sunucuda; Telegram/loglara yazılmaz) | Evet |
+| `AI_WRAPPER_PROTOCOL` | `ask` (varsayılan; `POST /v1/ask` SSE). Yalnız geçiş için `chat` seçilirse eski OpenAI-compatible uçlar kullanılır | Hayır |
+| `AI_WRAPPER_MODEL` | `fleet` varsayılan sanal model; desteklenen seçimler: `fleet`, `web`, `fast`, `deep`, `code`, `vision` | Hayır |
+| `AI_WRAPPER_COOLDOWN_SN` | `600` — ApiWrapper hata verdiğinde soğuma süresi (sn); bu sürede doğrudan Gemini yedeklerine geçilir | Hayır |
 | `GEMINI_API_KEY_1` | 1. ücretsiz Gemini yedek anahtarı (`x-goog-api-key` başlığıyla gönderilir) | Evet |
 | `GEMINI_API_KEY_2` | 2. ücretsiz Gemini yedek anahtarı | Evet |
 | `GEMINI_MODEL` | `gemini-2.5-flash` — Gemini yedek sağlayıcı model adı | Hayır |
@@ -978,6 +991,8 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `KAP_BAGLAM_AKTIF` | `1` (varsayılan açık) — arka plan KAP SQLite WAL toplayıcısı (`DATA_DIR/kap_arsiv.sqlite`) | Hayır |
 | `KAP_TARAMA_ARALIK_SN` / `KAP_MAX_YAS_GUN` / `KAP_WARMUP_ACILISTA` | `180` / `7` / `1` — KAP tarama aralığı (sn), azami haber yaşı (gün) ve açılış 7-gün ısınması | Hayır |
 | `RENDER_EXTERNAL_URL` | Render **otomatik** verir (`https://<servis>.onrender.com`); elle eklemeyin | Hayır |
+
+Telegram'da `/sohbet` ApiWrapper'ın sanal model listesini (`fleet`, `web`, `fast`, `deep`, `code`, `vision`) ağsız yükler; model düğmesine dokunun veya `/sohbet model <id>` yazın. Seçim süreç durumunda tutulur ve yalnız sohbet isteğinin `model` alanına geçer; alarm ve `/ai` analizleri `AI_WRAPPER_MODEL` değerini kullanır. `/v1/ask` girdisi system+prompt için en fazla 7.500 karaktere kısaltılır; istemci çıkış-token alanı göndermez ve wrapper'ın 2.048 token varsayılanını kullanır. Wrapper'ın dış kotası varsayılan günde 15 çağrı (UTC sıfırlama) olup %80 kullanımda operatör uyarısı verir. Sohbet açıkken düz DM mesajları aynı Telegram mesajı düzenlenerek akıtılır; `/sohbet kapat` modu kapatır. Gemini #1/#2 fallback'i `/ai` ve alarm yorumları için korunur; alarm AI zinciri bütünüyle başarısızsa normal kart gönderilir.
 
 Bildirim akışı: teyitli kırılım, başarılı retest ve daha önce duyurulmuş
 teyidin geçersizleşmesi uygun kapılardan geçerse anında gönderilir. Tamamlanma,

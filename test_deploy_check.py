@@ -96,6 +96,19 @@ def test_kontrol_env_normal_mod_uyari(monkeypatch):
     # Normal modda WARN olmalı, FAIL değil (çünkü canlı değil)
     assert dc._sayac[dc.WARN] >= 4
     assert dc._sayac[dc.FAIL] == 0
+    assert degerler["EXA_API_KEY"] == ""
+
+
+def test_exa_key_warning_tracks_commentary_switch(monkeypatch, capsys):
+    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.delenv("MARKET_COMMENTARY_ENABLED", raising=False)
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    dc.kontrol_env({}, canli_mod=False)
+    assert "EXA_API_KEY eksik" in capsys.readouterr().out
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    dc.kontrol_env({"MARKET_COMMENTARY_ENABLED": "0"}, canli_mod=False)
+    assert "EXA_API_KEY eksik" not in capsys.readouterr().out
 
 
 def test_401_mesajinda_anahtar_turu_ipucu():

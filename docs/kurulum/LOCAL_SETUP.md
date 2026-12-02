@@ -116,38 +116,38 @@ mkdir logs
 
 ```
 Formation-Bot/
-├── config.py              # BIST listesi, profil, sabitler
-├── data/                  # Veri paketi: fetch.py, replay.py, seed_cache.py
-├── reporting/             # Raporlama katmanı (panel/digest metinleri; batch-8)
-├── state/                 # Kalıcılık katmanı (son tarama + digest tamponu; batch-8)
-├── transport/             # Taşıma katmanı (Telegram webhook/komut; batch-8)
-├── patterns/              # Ana pattern motoru (paket)
-│   ├── pivots.py          # Pivot bulma
-│   ├── detect.py          # Üçgen/kama + bayrak tespiti
-│   ├── pole.py            # Kırılım gücü (f_breakout_strength)
-│   ├── lifecycle.py       # PatternLifecycleManager
-│   └── constants.py       # State sabitleri
-├── main.py                # Ana döngü (BIST saat + tarama)
-├── notifier.py            # Telegram (cooldown 4 saat)
-├── test_triangle.py       # Üçgen test (mock)
-├── test_breakout.py       # Kırılım test
-├── test_flag.py           # Bayrak test
-├── requirements-deploy.txt # Güncel canlı/CI bağımlılıkları
-├── requirements.txt       # Tarihsel replay için hash'li eski pinler
-├── setup.sh               # Linux kurulum (Oracle Cloud)
-├── bist-bot.service       # systemd service
-├── .env.example           # Env örneği
-├── docs/tasarim/FORMASYON_MANTIGI.md   # Türkçe mantık dökümanı
-├── bot_data/              # Örnek/seed veri (seed okuma) - gitignore'da
-│   └── THYAO.json         # Human-readable; PICKLE_CACHE=1 ise .pkl de yazılır
-└── logs/
-    └── bot.log
+├── main.py                  # İnce giriş: health server/sinyal ve bot.app.main_loop
+├── config.py                # BIST evreni, profiller, ortam ve runtime politikaları
+├── bot/                     # Ana döngü, tarama, komutlar, alarm servisleri ve heartbeat
+├── data/                    # Veri çekme, kalite/kapanış, seed cache ve backfill
+├── patterns/                # Formasyon adayları ve lifecycle/state makinesi
+├── domain_engines/          # Market Structure, hacim, FVG, OB ve Stabil
+├── notifier/                # Telegram teslim API/kuyrukları ve kart biçimleri (paket)
+├── ai_prompt/               # ApiWrapper /v1/ask, Gemini fallback ve sohbet durumu
+├── market_commentary/       # Exa haber araması + günlük/haftalık DM raporu/arşivi
+├── kap/                     # Alarm öncesi KAP bağlamı ve yerel SQLite arşivi
+├── telegram_commands.py     # Gelen update, yetki kontrolü ve komut dağıtımı
+├── telegram_menu.py         # Yan menü düğmeleri/callback çözümü
+├── health_server.py         # Render /health, /ready, /test, /webhook
+├── reporting/ state/ transport/ analytics/ research/
+├── test_*.py                # Regresyonlar kök dizinde; tests/ altına taşınmadı
+├── requirements-deploy.txt  # Render/CI canlı bağımlılık pinleri
+├── requirements.txt         # Tarihsel replay için hash'li eski pinler
+├── .python-version          # Render/CI Python 3.12
+├── render.yaml              # İsteğe bağlı Blueprint; Dashboard'a otomatik uygulanmaz
+├── .github/workflows/       # CI, manuel deploy hook ve best-effort keep-alive
+├── setup.sh                 # Linux kurulum (Oracle Cloud)
+├── bist-bot.service         # systemd service
+├── .env.example             # Env örneği (gerçek secret yok)
+├── docs/                    # Kurulum, mimari, tasarım ve araştırma belgeleri
+├── bot_data/                # Seed verisi; mevcut JSON'lar Git'te izlenir
+└── logs/                    # Yerel log yolu; deploy dosyaları değil
+```
 
 > **Batch 7 / C4:** Canlı veri artık repo dışında tutulur. `DATA_DIR` boşsa sırasıyla
 > `RENDER` ortamı → `/tmp/formation-bot-data` → `/var/lib/formation-bot/data` →
 > `~/.formation-bot/data` → `./bot_data` denenir; yazma **her zaman** `DATA_DIR`'e gider,
 > `SEED_DATA_DIR` (varsayılan `./bot_data`) yalnız okuma yedeğidir.
-```
 
 ## 🔌 API Kullanımı - Ne Kullanıyoruz?
 

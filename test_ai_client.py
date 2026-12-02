@@ -10,6 +10,7 @@ import deploy_check
 from ai_prompt import (
     AIClientRouter,
     ApiWrapperClient,
+    DEFAULT_API_WRAPPER_BASE_URL,
     DEFAULT_CONNECT_TIMEOUT_S,
     DEFAULT_GEMINI_MODEL,
     DEFAULT_READ_TIMEOUT_S,
@@ -32,6 +33,61 @@ SAMPLE_COMMENTARY = (
 )
 
 
+class _UnexpectedProvider:
+    name = "api_wrapper"
+    model = "test-model"
+    cooldown_on_failure = True
+
+    def ask(self, *_args, **_kwargs):
+        raise RuntimeError("secret response must not be exposed")
+
+
+def test_router_ask_unexpected_provider_exception_still_uses_gemini_fallback():
+    router = AIClientRouter([
+        _UnexpectedProvider(),
+        GeminiFreeClient(
+            "gemini-key",
+            transport=httpx.MockTransport(lambda _request: httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "yedek yanıt"}]}}]},
+            )),
+        ),
+    ])
+
+    result = router.ask("Soru")
+
+    assert result.ok and result.provider == "gemini_free_1"
+    assert result.text == "yedek yanıt"
+    assert [attempt.outcome for attempt in result.attempts] == ["client_error", "done"]
+    assert result.attempts[0].detail == "RuntimeError"
+    assert "secret response" not in str(result.attempts)
+    assert router.cooldown_status() == {"api_wrapper": DEFAULT_WRAPPER_COOLDOWN_S}
+
+
+def test_router_ask_bundle_unexpected_provider_exception_still_uses_gemini_fallback():
+    packet = build_from_local_cache(
+        "BIMAS", as_of="2026-09-25 18:05+03:00", main_tf="4h", render_charts=False
+    )
+    bundle = build_api_prompt(packet)
+    router = AIClientRouter([
+        _UnexpectedProvider(),
+        GeminiFreeClient(
+            "gemini-key",
+            transport=httpx.MockTransport(lambda _request: httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": SAMPLE_COMMENTARY}]}}]},
+            )),
+        ),
+    ])
+
+    result = router.ask_bundle(bundle)
+
+    assert result["ok"] is True
+    assert result["result"].provider == "gemini_free_1"
+    assert [attempt.outcome for attempt in result["result"].attempts] == ["client_error", "done"]
+    assert "secret response" not in str(result["result"].attempts)
+
+
 def test_api_wrapper_request_contract_wait_comments_unknown_fields_and_ascii_turkish():
     seen: list[httpx.Request] = []
 
@@ -42,8 +98,11 @@ def test_api_wrapper_request_contract_wait_comments_unknown_fields_and_ascii_tur
         assert request.headers["authorization"] == "Bearer super-secret-key"
         assert request.headers["content-type"] == "application/json"
         body = json.loads(request.content.decode("utf-8"))
-        assert body == {"prompt": "hisse verisi", "system": "sabit talimat"}
-        assert "model" not in body
+        assert body == {
+            "prompt": "hisse verisi",
+            "model": "fleet",
+            "system": "sabit talimat",
+        }
 
         done_json = json.dumps(
             {
@@ -87,7 +146,7 @@ def test_api_wrapper_request_contract_wait_comments_unknown_fields_and_ascii_tur
     assert text == "Işık çağrısı başarılı: güncel görünüm."
 
 
-def test_api_wrapper_normalizes_url_and_passes_optional_model():
+def test_api_wrapper_normalizes_url_and_uses_explicit_public_virtual_model():
     captured_bodies: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -98,13 +157,28 @@ def test_api_wrapper_normalizes_url_and_passes_optional_model():
     client = ApiWrapperClient(
         "https://wrap.example.test/v1/ask",
         "key-1",
-        model="custom-model-x",
+        model="code",
         transport=httpx.MockTransport(handler),
     )
     text, rec = client.ask("soru")
     assert rec.ok is True and text == "tamam"
-    assert captured_bodies[0] == {"prompt": "soru", "model": "custom-model-x"}
+    assert captured_bodies[0] == {"prompt": "soru", "model": "code"}
     assert "system" not in captured_bodies[0]
+
+
+def test_router_uses_fixed_apiwrapper_host_when_only_secret_is_configured():
+    def must_not_call(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"router construction unexpectedly made a request: {request.url}")
+
+    router = AIClientRouter.from_env(
+        {"AI_WRAPPER_API_KEY": "environment-secret"},
+        wrapper_transport=httpx.MockTransport(must_not_call),
+    )
+    assert len(router.providers) == 1
+    provider = router.providers[0]
+    assert isinstance(provider, ApiWrapperClient)
+    assert provider.ask_url == f"{DEFAULT_API_WRAPPER_BASE_URL}/v1/ask"
+    assert provider.model == "fleet"
 
 
 @pytest.mark.parametrize(
@@ -388,12 +462,20 @@ def test_router_from_env_and_ask_bundle_end_to_end():
     }
 
     def wrapper_ok(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST"
+        assert str(request.url) == "https://wrap.example.test/v1/ask"
+        assert request.headers["authorization"] == "Bearer w-secret"
         body = json.loads(request.content.decode("utf-8"))
-        assert "model" not in body
+        assert body["model"] == "fleet"
         assert "<veri_paketi" in body["prompt"]
         assert "<mtf_ozet>" in body["prompt"]
+        assert body["system"]
         assert "🧭 Genel Tablo" in body["system"]
-        return httpx.Response(200, text=f'data: {json.dumps({"status": "done", "text": SAMPLE_COMMENTARY})}\n')
+        sse = (
+            'data: {"status":"wait"}\n\n'
+            f'data: {json.dumps({"status": "done", "text": SAMPLE_COMMENTARY}, ensure_ascii=False)}\n'
+        )
+        return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
 
     router = AIClientRouter.from_env(
         env,
@@ -402,7 +484,7 @@ def test_router_from_env_and_ask_bundle_end_to_end():
     )
     assert router.provider_names() == ("api_wrapper", "gemini_free_1", "gemini_free_2")
     assert router.wrapper_cooldown_seconds == 900.0
-    assert router.providers[0].model is None
+    assert router.providers[0].model == "fleet"
     assert router.providers[1].model == DEFAULT_GEMINI_MODEL == "gemini-2.5-flash"
     assert router.providers[2].model == DEFAULT_GEMINI_MODEL == "gemini-2.5-flash"
 
@@ -436,4 +518,4 @@ def test_secret_redaction_and_deploy_check_partial_wrapper_warning(monkeypatch, 
     monkeypatch.setattr(deploy_check, "env_degeri", lambda name, _dosya: env.get(name, ""))
     deploy_check.kontrol_env({}, canli_mod=False)
     out = capsys.readouterr().out
-    assert "AI_WRAPPER_BASE_URL ve AI_WRAPPER_API_KEY birlikte tanımlanmalı" in out
+    assert "AI_WRAPPER_BASE_URL override tanımlı ama AI_WRAPPER_API_KEY eksik" in out

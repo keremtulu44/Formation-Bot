@@ -242,8 +242,8 @@ def test_uzunluk_utf16_sayilir():
 def test_komut_menuleri_dm_ve_public_kapsamlarini_ayirir():
     dm_adlar = [k for k, _ in metinler.DM_KOMUT_MENUSU]
     pub_adlar = [k for k, _ in metinler.PUBLIC_ADMIN_KOMUT_MENUSU]
-    assert "ai" in dm_adlar and "test" in dm_adlar
-    assert "ai" not in pub_adlar and "test" not in pub_adlar
+    assert {"ai", "piyasa", "sohbet", "test"} <= set(dm_adlar)
+    assert not {"ai", "piyasa", "sohbet", "test"} & set(pub_adlar)
 
     api = _api()
     sonuc = K.komut_menuleri_uygula(api, dm_chat_id="12345678", yazdir=False)

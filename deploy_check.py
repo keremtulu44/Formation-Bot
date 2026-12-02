@@ -47,6 +47,7 @@ from secrets_redaction import redact_sensitive_text
 from grafik_ayar import GRAFIK_ACIK_DEGERLER, GRAFIK_KAPALI_DEGERLER, otomatik_grafik_acik
 
 REPO_ROOT = Path(__file__).resolve().parent
+DEFAULT_API_WRAPPER_BASE_URL = "https://apiwrapper.onrender.com"
 
 OK = "OK  "
 WARN = "UYARI"
@@ -357,9 +358,15 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
-        ("AI_WRAPPER_BASE_URL", False, "ApiWrapper temel adresi (yalnız /v1/ask, model otomatik)"),
-        ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı"),
+        ("AI_WRAPPER_BASE_URL", False, "Varsayılan fixed ApiWrapper URL'si kod/Render'da; yalnız local/staging override"),
+        ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı (yalnız sunucu ortamında)"),
+        ("AI_WRAPPER_PROTOCOL", False, "ask varsayılanı (/v1/ask SSE); chat yalnız eski uyumluluk için"),
+        ("AI_WRAPPER_MODEL", False, "Varsayılan fleet; yalnız public sanal model alias'ları"),
         ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
+        ("MARKET_COMMENTARY_ENABLED", False, "Günlük/haftalık DM piyasa yorumu (varsayılan 1)"),
+        ("MARKET_COMMENTARY_TIME", False, "Piyasa yorumu saati (varsayılan 20:20 TSİ)"),
+        ("EXA_API_KEY", False, "Exa Search anahtarı (yalnız piyasa haberi; server-side x-api-key)"),
+        ("SUPABASE_MARKET_COMMENTARY_WRITES", False, "Varsayılan 0; 1 yalnız state:market_commentary:* rapor yedeği"),
         ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
         ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
         ("GEMINI_MODEL", False, "İsteğe bağlı Gemini model adı (varsayılan: gemini-2.5-flash)"),
@@ -423,16 +430,25 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
             s = s[1:-1].strip()
         return s.strip()
 
-    wrapper_url = _temiz(degerler.get("AI_WRAPPER_BASE_URL") or "")
+    wrapper_url_override = _temiz(degerler.get("AI_WRAPPER_BASE_URL") or "")
+    wrapper_url = wrapper_url_override or DEFAULT_API_WRAPPER_BASE_URL
     wrapper_key = _temiz(degerler.get("AI_WRAPPER_API_KEY") or "")
     gem1 = _temiz(degerler.get("GEMINI_API_KEY_1") or degerler.get("GEMINI_API_KEY") or "")
     gem2 = _temiz(degerler.get("GEMINI_API_KEY_2") or "")
-    if bool(wrapper_url) != bool(wrapper_key):
-        satir(WARN, "AI_WRAPPER_BASE_URL ve AI_WRAPPER_API_KEY birlikte tanımlanmalı",
-              "Biri eksikse ApiWrapper zincire eklenmez.")
-    elif wrapper_url and not wrapper_url.startswith(("http://", "https://")):
+    if wrapper_url_override and wrapper_url_override != DEFAULT_API_WRAPPER_BASE_URL and not wrapper_key:
+        satir(WARN, "AI_WRAPPER_BASE_URL override tanımlı ama AI_WRAPPER_API_KEY eksik",
+              "URL public fixed default'tan farklı; ApiWrapper kullanımı için anahtar gerekir.")
+    if wrapper_url and not wrapper_url.startswith(("http://", "https://")):
         satir(WARN, "AI_WRAPPER_BASE_URL geçerli bir http(s) adresi değil",
-              "Örnek: https://api.ornek.com (sonuna /v1/ask otomatik eklenir).")
+              f"Production varsayılanı: {DEFAULT_API_WRAPPER_BASE_URL}.")
+    wrapper_protocol = _temiz(degerler.get("AI_WRAPPER_PROTOCOL") or "ask").lower() or "ask"
+    if wrapper_protocol not in {"ask", "chat"}:
+        satir(WARN, "AI_WRAPPER_PROTOCOL tanınmıyor",
+              "Varsayılan/değer olarak ask veya geçiş modu chat kullanın.")
+    wrapper_model = _temiz(degerler.get("AI_WRAPPER_MODEL") or "fleet").lower() or "fleet"
+    if wrapper_model not in {"fleet", "web", "fast", "deep", "code", "vision"}:
+        satir(WARN, "AI_WRAPPER_MODEL desteklenen sanal model değil",
+              "Desteklenenler: fleet, web, fast, deep, code, vision; alttaki sağlayıcı hesaplarını kullanmayın.")
     ai_aktif_ham = (degerler.get("AI_YORUM_AKTIF") or "1").strip().lower()
     ai_aktif = ai_aktif_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
     tanimli_saglayicilar = []
@@ -447,7 +463,12 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
               "Sorun çıkarsa normal teknik kart kesintisiz gönderilir.")
     elif ai_aktif:
         satir(WARN, "AI_YORUM_AKTIF açık ancak hiçbir AI sağlayıcı anahtarı tanımlı değil",
-              "AI_WRAPPER_BASE_URL+AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar düz kart gider.")
+              "AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar düz kart gider; ApiWrapper URL'si sabittir.")
+    commentary_enabled = (degerler.get("MARKET_COMMENTARY_ENABLED") or "1").strip().lower()
+    commentary_active = commentary_enabled not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
+    if commentary_active and not degerler.get("EXA_API_KEY"):
+        satir(WARN, "Günlük web haberli piyasa yorumu için EXA_API_KEY eksik",
+              "Günlük Exa araması ve yeni haberli rapor atlanır; haftalık sentez yalnız kayıtlı günlük raporlardan üretilebilir.")
     kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "").strip().lower()
     if kap_ham in {"1", "true", "yes", "on", "acik", "açık", "evet"}:
         try:
@@ -1260,7 +1281,7 @@ def kontrol_render(url: str, test_key: str) -> None:
                     satir(OK, f"Canlı AI yorum zinciri hazır ({zincir})", ek_ai)
                 elif ai_ist.get("aktif"):
                     satir(WARN, "Canlıda AI_YORUM_AKTIF açık ama sağlayıcı anahtarı yok",
-                          "Render → Environment içine AI_WRAPPER_BASE_URL+AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 ekleyin; şimdilik düz kart gider.")
+                          "Render → Environment içine AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 ekleyin; ApiWrapper URL'si sabittir.")
                 else:
                     satir(OK, "Canlıda AI yorum kapalı (AI_YORUM_AKTIF=0)", "Klasik düz alarm kartları gönderilir.")
             kap_ist = govde.get("kap_baglam") if isinstance(govde.get("kap_baglam"), dict) else None

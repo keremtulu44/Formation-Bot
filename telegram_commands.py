@@ -50,7 +50,9 @@ Diğer tasarım kararları:
 from __future__ import annotations
 
 import logging
+import os
 from collections import OrderedDict
+from dataclasses import dataclass
 import threading
 import time
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -72,15 +74,23 @@ GORULEN_GUNCELLEME_SINIRI = 10_000
 # yalnızca okuma amaçlı komutlar gecikmeli de olsa yanıtlanır — böylece kullanıcı
 # "hiç cevap gelmedi" yerine "bot uyuyordu" bilgisini alır.
 BAYAT_GUVENLI_KOMUTLAR = frozenset({
-    "yardim", "help", "start", "durum", "stabil", "render", "uyku",
+    "yardim", "help", "start", "durum", "stabil", "render", "uyku", "menu",
 })
+
+# Bu özellikler sohbet komut listesi elle/yanlışlıkla genişlese bile DM dışına
+# çıkamaz. bot/commands.py bu adları PUBLIC_COMMAND_EXTRA'dan ayrıca ayıklar;
+# dinleyici son savunma hattı olarak her iki giriş yolunda da uygular.
+DM_ONLY_KOMUTLARI = frozenset({"ai", "yorum", "piyasa", "test", "sohbet"})
 
 # Telegram'a "hangi güncelleme türlerini gönder" deriz. `channel_post` BİLİNÇLİ
 # olarak listede: kanal hedefi komut kabul etmez ama kanaldan gelen gönderileri
 # GÖRMEZSEK "public'te komutlar çalışmıyor" sessiz bir bilmeceye dönüşür.
 # Görünce sayaç artar ve logda hedefin KANAL olduğu söylenir (teşhis).
+# `callback_query` yan menü (telegram_menu.py) butonları içindir; butonlar
+# yazılmış komutla AYNI yetki kapısından geçer (`_callback_isle`).
 IZLENEN_GUNCELLEMELER = (
     "message", "edited_message", "channel_post", "edited_channel_post",
+    "callback_query",
 )
 # Telegram API'ye JSON olarak verilecek biçim (getUpdates parametresi metin ister).
 IZLENEN_GUNCELLEMELER_JSON = "[" + ", ".join(f'"{t}"' for t in IZLENEN_GUNCELLEMELER) + "]"
@@ -179,6 +189,10 @@ def mesaj_sohbeti(update: Dict[str, Any]) -> Dict[str, Any]:
     `channel_post` de okunur: kanal yayınları komut olarak ÇALIŞTIRILMAZ
     (gönderen kullanıcı yok) ama sayaç/log tarafında görünmesi teşhis için
     değerlidir. Yetki kapısı bunları `from` alanı olmadığı için reddeder.
+
+    `callback_query` için de menü mesajı döndürülür (sohbet kimliği ve
+    `message_id` oradan alınır); buton verisi `callback_query.data` içindedir
+    ve `_callback_isle` tarafından okunur.
     """
     if not isinstance(update, dict):
         return {}
@@ -186,6 +200,11 @@ def mesaj_sohbeti(update: Dict[str, Any]) -> Dict[str, Any]:
         aday = update.get(anahtar)
         if isinstance(aday, dict) and aday:
             return aday
+    callback = update.get("callback_query")
+    if isinstance(callback, dict):
+        mesaj = callback.get("message")
+        if isinstance(mesaj, dict) and mesaj:
+            return mesaj
     return {}
 
 
@@ -208,6 +227,27 @@ class ArkaPlanYaniti(str):
                 return
             self._baslat()
             self._basladi = True
+
+
+@dataclass(frozen=True, slots=True)
+class TelegramReply:
+    """Komut metni ve isteğe bağlı Telegram inline klavyesi."""
+
+    text: str
+    reply_markup: Optional[dict] = None
+
+
+@dataclass(frozen=True, slots=True)
+class TelegramStreamReply:
+    """Bir Telegram mesajını oluşturup aynı mesajı arka planda düzenleyen yanıt."""
+
+    prefix: str
+    stream: Callable[[Callable[[str], None]], str]
+    placeholder: str = "⏳ Yanıt hazırlanıyor…"
+
+    @property
+    def initial_text(self) -> str:
+        return f"{self.prefix}\n{self.placeholder}".strip()
 
 
 # --- Komut bağlamı: komutun geldiği PUBLIC sohbet ---------------------------
@@ -287,10 +327,11 @@ class TelegramCommandListener:
         self._session = session
         self._offset: Optional[int] = None
         self._gorulen: Dict[int, float] = OrderedDict()
-        # update_id -> (metin, hedef_sohbet, reply_to): teslim edilemeyen cevap
-        # aynı hedefe yeniden denenir (eskiden yalnız metin tutuluyordu ve grup
-        # cevabı DM'e kaçabiliyordu).
-        self._pending_reply: Dict[int, Tuple[str, Optional[str], Optional[int]]] = {}
+        # update_id -> (metin/yanıt nesnesi, hedef_sohbet, reply_to): teslim
+        # edilemeyen normal veya akış cevabı aynı hedefe yeniden denenir.
+        self._pending_reply: Dict[int, Tuple[Any, Optional[str], Optional[int]]] = {}
+        self._stream_threads: list[threading.Thread] = []
+        self._stream_threads_lock = threading.Lock()
         # Authorization API failures are retryable, not permanent non-admin denials.
         self._retryable_updates: OrderedDict[int, float] = OrderedDict()
         self._son_komut_zamani: Dict[Tuple[str, str], float] = {}
@@ -690,7 +731,7 @@ class TelegramCommandListener:
                     _metin, _hedef, _reply = bekleyen
                 else:                      # geriye dönük: eski biçim yalnız metin
                     _metin, _hedef, _reply = bekleyen, None, None
-                return self._cevapla(_metin, update_id, _hedef, _reply)
+                return self._deliver_reply(_metin, update_id, _hedef, _reply)
 
             if self.response_exists is not None:
                 try:
@@ -713,6 +754,11 @@ class TelegramCommandListener:
                 logger.debug("Telegram update %s zaten işlenmişti, atlandı", update_id)
                 return None
             self._gorulen[update_id] = time.time()
+
+        # Yan menü butonu: mesaj komutuyla AYNI yetki/hız kapısından geçer
+        # (`_callback_isle`). Dedup/pending kontrolleri yukarıda ortak çalıştı.
+        if isinstance(update, dict) and isinstance(update.get("callback_query"), dict):
+            return self._callback_isle(update, update_id)
 
         mesaj = mesaj_sohbeti(update)
         sohbet = mesaj.get("chat") or {}
@@ -793,6 +839,24 @@ class TelegramCommandListener:
                 logger.debug("Grup sohbetinde komut olmayan mesaj yok sayıldı (chat_id=%s)",
                              self._maskele(sohbet_id) or "?")
                 return None
+            # `/sohbet` açıldıysa yalnız yetkili DM'deki düz metinleri AI'a ver.
+            # Bayat webhook/backlog mesajları asla modele gönderilmez.
+            sohbet_handler = self.handlers.get("sohbet")
+            sohbet_metin_isleyici = getattr(sohbet_handler, "text_handler", None)
+            yas = self._mesaj_yasi_sn(mesaj)
+            if (not public_yolu and callable(sohbet_metin_isleyici)
+                    and (yas is None or yas <= self.bayat_sinir_sn)):
+                try:
+                    sohbet_yaniti = sohbet_metin_isleyici(metin)
+                except Exception as exc:  # noqa: BLE001 - dinleyici çalışmaya devam etmeli
+                    logger.warning("Telegram sohbet isteği hazırlanamadı: %s",
+                                   redact_sensitive_text(exc, self.token, self.allowed_chat_id))
+                    sohbet_yaniti = "Sohbet yanıtı hazırlanamadı; /sohbet ile yeniden deneyin."
+                if sohbet_yaniti:
+                    self._sayac["islenen"] += 1
+                    self._son_komut_adi = "sohbet_mesaj"
+                    self._son_komut_ts = time.time()
+                    return self._deliver_reply(sohbet_yaniti, update_id, yanit_hedef, reply_to)
             # Eğitim modu: yalnız yetkili private DM ve taze yeni mesaj. Eski
             # yanıtlarda soru kodu kontrolü eğitim modülünde zorunludur.
             egitim = getattr(self.handlers.get("test"), "text_handler", None)
@@ -809,8 +873,8 @@ class TelegramCommandListener:
             return self._cevapla(self.help_text or "Komut listesi için /yardim yazın.",
                                  update_id, yanit_hedef, reply_to)
 
-        # Bu özellik PUBLIC_COMMAND_EXTRA ile bile gruba açılamaz.
-        if komut == "test" and (public_yolu or sohbet_tipi not in ("", "private")):
+        # Bu özellikler PUBLIC_COMMAND_EXTRA ile bile gruba açılamaz.
+        if komut in DM_ONLY_KOMUTLARI and (public_yolu or sohbet_tipi not in ("", "private")):
             return None
 
         # PUBLIC YETKİ KAPISI: komuttan ÖNCE yönetici doğrulanır. Yönetici
@@ -917,9 +981,207 @@ class TelegramCommandListener:
         self._sayac["islenen"] += 1
         self._son_komut_adi = komut
         self._son_komut_ts = time.time()
-        return self._cevapla(cevap if isinstance(cevap, ArkaPlanYaniti)
-                             else gecikme_notu + cevap, update_id,
-                             yanit_hedef, reply_to)
+        # `/menu` cevabına sohbet tipine uygun metin ve yan menü klavyesi eklenir
+        # (public'te AI/test/tara/grafik hiç görünmez).
+        if komut == "menu":
+            from telegram_menu import menu_klavyesi, menu_metni
+            cevap = menu_metni(public=public_yolu)
+            return self._cevapla(cevap, update_id, yanit_hedef, reply_to,
+                                 reply_markup=menu_klavyesi(public=public_yolu))
+        if isinstance(cevap, (ArkaPlanYaniti, TelegramReply, TelegramStreamReply)):
+            return self._deliver_reply(cevap, update_id, yanit_hedef, reply_to)
+        return self._deliver_reply(gecikme_notu + str(cevap), update_id,
+                                   yanit_hedef, reply_to)
+
+    def _callback_yanitla(self, callback_id: str) -> None:
+        """Buton yükleme göstergesini kapatır (best-effort; hata yutulur)."""
+        if not callback_id:
+            return
+        try:
+            self._session_obj().post(
+                f"{API_BASE}/bot{self.token}/answerCallbackQuery",
+                json={"callback_query_id": str(callback_id)},
+                timeout=10,
+            )
+        except Exception as exc:  # noqa: BLE001 - gösterge kapanmazsa komut yine çalışır
+            logger.debug("Callback göstergesi kapatılamadı: %s",
+                         redact_sensitive_text(exc, self.token))
+
+    def _ai_chat_callback(self, update: Dict[str, Any], update_id, data: str) -> Optional[str]:
+        """Dinamik model düğmelerini yalnız sahibin özel DM'inde işler."""
+        if len(data.encode("utf-8")) > 64:
+            return None
+        callback = update.get("callback_query") or {}
+        message = callback.get("message") or {}
+        if not isinstance(message, dict):
+            return None
+        chat = message.get("chat") or {}
+        sender = callback.get("from") or {}
+        if not isinstance(chat, dict) or not isinstance(sender, dict):
+            return None
+        chat_id = str(chat.get("id") or "")
+        user_id = str(sender.get("id") or "")
+        if (chat.get("type") != "private" or chat_id != self.allowed_chat_id
+                or user_id != self.allowed_chat_id or sender.get("is_bot")):
+            self._sayac["yetkisiz"] += 1
+            return None
+
+        try:
+            message_id = int(message.get("message_id"))
+        except (TypeError, ValueError):
+            return None
+        handler = self.handlers.get("sohbet")
+        callback_handler = getattr(handler, "callback", None)
+        if not callable(callback_handler):
+            return None
+        try:
+            reply = callback_handler(data)
+        except Exception as exc:  # noqa: BLE001 - model-listesi hatası token/URL içermez
+            logger.warning("AI model callback'i başarısız (%s)", type(exc).__name__)
+            reply = TelegramReply("Model seçimi tamamlanamadı; /sohbet ile yeniden deneyin.")
+        if not isinstance(reply, TelegramReply):
+            return None
+
+        self._sayac["islenen"] += 1
+        self._son_komut_adi = "sohbet_model"
+        self._son_komut_ts = time.time()
+        edited = self._edit_existing_message(
+            chat_id,
+            message_id,
+            reply.text,
+            reply_markup=reply.reply_markup,
+        )
+        if edited:
+            return reply.text
+        return self._cevapla(
+            reply.text, update_id, chat_id,
+            reply_markup=reply.reply_markup,
+        )
+
+    def _callback_isle(self, update: Dict[str, Any], update_id=None) -> Optional[str]:
+        """Yan menü butonunu yazılmış komutla AYNI kapıdan geçirir.
+
+        Butonlar yetki vermez: DM/public ayrımı, yönetici doğrulaması,
+        public komut listesi ve hız sınırı mesaj komutlarıyla birebir aynıdır.
+        Başarılı sonuç, menü mesajının altına "↩️ Ana menü" butonuyla yeni
+        mesaj olarak gider (`/menu` seçilirse tam klavye yeniden gelir).
+        """
+        from telegram_menu import callback_coz, geri_donus_klavyesi, menu_klavyesi
+
+        callback = update.get("callback_query") or {}
+        callback_id = str(callback.get("id") or "")
+        # Her callback yanıtını hemen kapat: bozuk/veri eksik güncellemede
+        # bile Telegram'ın yükleme göstergesi açık kalmasın.
+        self._callback_yanitla(callback_id)
+        callback_data = callback.get("data")
+        if isinstance(callback_data, str) and callback_data.startswith("ai:"):
+            return self._ai_chat_callback(update, update_id, callback_data)
+        komut = callback_coz(callback_data)
+        if not komut:
+            return None
+        mesaj = callback.get("message") or {}
+        if not isinstance(mesaj, dict):
+            return None
+        sohbet = mesaj.get("chat") or {}
+        if not isinstance(sohbet, dict):
+            return None
+        sohbet_id = str(sohbet.get("id") or "")
+        sohbet_tipi = str(sohbet.get("type") or "").lower()
+        gonderen = callback.get("from") or {}
+        if not isinstance(gonderen, dict) or gonderen.get("is_bot"):
+            return None
+        kullanici_id = str(gonderen.get("id") or "")
+
+        yanit_hedef: Optional[str] = None
+        public_yolu = False
+        dm_yolu = bool(sohbet_id.isdecimal() and int(sohbet_id) > 0 and self.allowed_chat_id and
+                       sohbet_id == self.allowed_chat_id and sohbet_tipi in ("", "private"))
+        if dm_yolu and kullanici_id != self.allowed_chat_id:
+            # Telegram private chat ID ile kullanici ID aynıdır; farklıysa
+            # forward/bozuk payload üzerinden DM yetkisi vermeyiz.
+            return None
+        if not dm_yolu:
+            if not (self._public_chat_set & _sohbet_anahtarlari(mesaj)):
+                self._sayac["yetkisiz"] += 1
+                return None
+            if sohbet_tipi not in ("group", "supergroup") or not sohbet_id:
+                return None
+            if not self.public_enabled:
+                return None
+            if not kullanici_id:
+                return None
+            self._sayac["public"] += 1
+            self._son_public_sohbet = sohbet_id
+            yonetici = self._yonetici_mi(sohbet_id, kullanici_id)
+            if yonetici is None:
+                if isinstance(update_id, int):
+                    # İlk denemede dedup kaydını kaldır; yoklama/webhook aynı
+                    # update'i yeniden gönderdiğinde geçici Telegram API hatası
+                    # yeniden doğrulanabilsin (mesaj komutuyla aynı ACK kuralı).
+                    self._gorulen.pop(update_id, None)
+                    self._retryable_updates[update_id] = time.monotonic()
+                    while len(self._retryable_updates) > GORULEN_GUNCELLEME_SINIRI:
+                        self._retryable_updates.popitem(last=False)
+                self._sayac["admin_kontrol_hatasi"] += 1
+                return None
+            if not yonetici:
+                self._sayac["yetkisiz_kullanici"] += 1
+                return None
+            if komut not in self.public_commands:
+                self._sayac["public_kapali_komut"] += 1
+                logger.info("Public menü /%s: bu komut public sohbette kapalı", komut)
+                return None
+            public_yolu = True
+            yanit_hedef = sohbet_id or None
+
+        # Bu özellikler PUBLIC_COMMAND_EXTRA ile bile gruba açılamaz.
+        if komut in DM_ONLY_KOMUTLARI and (public_yolu or sohbet_tipi not in ("", "private")):
+            return None
+
+        isleyici = self.handlers.get(komut)
+        if isleyici is None:
+            return None
+
+        simdi = time.monotonic()
+        hiz_anahtari = (sohbet_id, komut if komut in self.handlers else "__unknown__")
+        if len(self._son_komut_zamani) > 500:
+            self._son_komut_zamani = {k: v for k, v in self._son_komut_zamani.items()
+                                      if simdi - v < 60.0}
+        son = self._son_komut_zamani.get(hiz_anahtari, 0.0)
+        if simdi - son < MIN_KOMUT_ARALIK_SN:
+            logger.info("Telegram menü butonu çok sık geldi (/%s) — yok sayıldı", komut)
+            return None
+        self._son_komut_zamani[hiz_anahtari] = simdi
+
+        self._son_komut_kaynagi = "public" if public_yolu else "dm"
+        self._son_sohbet_tipi = sohbet_tipi or None
+        logger.info("Telegram menü butonu: /%s", komut)
+        onceki_sohbet = _komut_sohbeti_ayarla(sohbet_id if public_yolu else "")
+        try:
+            cevap = isleyici("")
+        except Exception as exc:  # noqa: BLE001 - kullanıcıya sade, maskelenmiş hata
+            safe_error = redact_sensitive_text(exc, self.token, self.allowed_chat_id)
+            logger.error("Menü /%s işleyicisi hata verdi: %s", komut, safe_error)
+            self._sayac["hata"] += 1
+            cevap = f"\u274c /{komut} çalıştırılamadı: {safe_error[:200]}"
+        finally:
+            _komut_sohbeti_ayarla(onceki_sohbet)
+        if komut == "menu":
+            from telegram_menu import menu_metni
+            cevap = menu_metni(public=public_yolu)
+        if not cevap:
+            return None
+        self._sayac["islenen"] += 1
+        self._son_komut_adi = komut
+        self._son_komut_ts = time.time()
+        if isinstance(cevap, TelegramStreamReply):
+            return self._deliver_reply(cevap, update_id, yanit_hedef, None)
+        if isinstance(cevap, TelegramReply):
+            klavye = cevap.reply_markup or geri_donus_klavyesi()
+            return self._cevapla(cevap.text, update_id, yanit_hedef, None,
+                                 reply_markup=klavye)
+        klavye = menu_klavyesi(public=public_yolu) if komut == "menu" else geri_donus_klavyesi()
+        return self._cevapla(str(cevap), update_id, yanit_hedef, None, reply_markup=klavye)
 
     @staticmethod
     def _mesaj_yasi_sn(mesaj: Dict[str, Any]) -> Optional[float]:
@@ -932,14 +1194,229 @@ class TelegramCommandListener:
             return None
         return max(0.0, time.time() - float(tarih))
 
+    @staticmethod
+    def _utf16_kirp(text: str, limit: int = MAX_MESSAGE_LEN) -> str:
+        """Telegram UTF-16 sınırına göre kes; UTF-8 karakteri ortadan bölme."""
+        value = str(text or "")
+        if len(value.encode("utf-16-le")) // 2 <= limit:
+            return value
+        marker = "\n… (Telegram mesaj sınırı nedeniyle kısaltıldı)"
+        marker_units = len(marker.encode("utf-16-le")) // 2
+        target = max(0, limit - marker_units)
+        parts: list[str] = []
+        units = 0
+        for char in value:
+            width = len(char.encode("utf-16-le")) // 2
+            if units + width > target:
+                break
+            parts.append(char)
+            units += width
+        return "".join(parts).rstrip() + marker
+
+    def _known_ai_secrets(self) -> tuple[str, ...]:
+        values: list[str] = []
+        for key in (
+            "AI_WRAPPER_API_KEY", "GEMINI_API_KEY_1", "GEMINI_API_KEY",
+            "GEMINI_API_KEY_2", "SUPABASE_SERVICE_ROLE_KEY",
+        ):
+            value = str(os.environ.get(key) or "").strip()
+            while len(value) >= 2 and value[0] == value[-1] and value[0] in "\\\"'":
+                value = value[1:-1].strip()
+            if value:
+                values.append(value)
+        return tuple(values)
+
+    def _safe_stream_text(self, text: str) -> str:
+        redacted = redact_sensitive_text(
+            str(text or ""), self.token, *self._known_ai_secrets()
+        )
+        return self._utf16_kirp(metni_sigdir(redacted, guvenlik=1.0))
+
+    def _edit_existing_message(
+        self,
+        chat_id: str,
+        message_id: int,
+        text: str,
+        *,
+        reply_markup: Optional[dict] = None,
+    ) -> bool:
+        payload = {
+            "chat_id": str(chat_id),
+            "message_id": int(message_id),
+            "text": self._safe_stream_text(text),
+            "disable_web_page_preview": True,
+        }
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        try:
+            response = self._session_obj().post(
+                f"{API_BASE}/bot{self.token}/editMessageText",
+                json=payload,
+                timeout=20,
+            )
+            if getattr(response, "status_code", 0) != 200:
+                return False
+            try:
+                body = response.json() or {}
+            except Exception:
+                body = {}
+            if isinstance(body, dict) and body.get("ok") is False:
+                description = str(body.get("description") or "").lower()
+                return "message is not modified" in description
+            return True
+        except Exception as exc:  # noqa: BLE001 - redakte edilmemiş exception URL/token içerebilir
+            logger.debug("Telegram mesaj düzenleme başarısız (%s)", type(exc).__name__)
+            return False
+
+    def _deliver_reply(self, reply: Any, update_id=None, target: Optional[str] = None,
+                       reply_to: Optional[int] = None) -> Optional[str]:
+        if isinstance(reply, TelegramStreamReply):
+            return self._deliver_stream_reply(reply, update_id, target, reply_to)
+        if isinstance(reply, TelegramReply):
+            return self._cevapla(
+                reply.text, update_id, target, reply_to, reply_markup=reply.reply_markup
+            )
+        return self._cevapla(reply, update_id, target, reply_to)
+
+    def _deliver_stream_reply(self, reply: TelegramStreamReply, update_id=None,
+                              target: Optional[str] = None,
+                              reply_to: Optional[int] = None) -> Optional[str]:
+        chat_id = str(target or self.allowed_chat_id or "").strip()
+        if not chat_id:
+            return None
+        # Outbox yalnız metin saklar ve message_id döndürmez; böyle bir kurulumda
+        # sahte bir akış göstermeden açıkça normal mesaj kuyruğuna düş.
+        if self.response_sender is not None and isinstance(update_id, int):
+            return self._cevapla(
+                reply.initial_text + "\nCanlı düzenleme bu yanıt kuyruğunda desteklenmiyor.",
+                update_id, target, reply_to,
+            )
+
+        initial = self._safe_stream_text(reply.initial_text)
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": initial,
+            "disable_web_page_preview": True,
+        }
+        if reply_to:
+            payload["reply_to_message_id"] = int(reply_to)
+            payload["allow_sending_without_reply"] = True
+        try:
+            response = self._session_obj().post(
+                f"{API_BASE}/bot{self.token}/sendMessage",
+                json=payload,
+                timeout=20,
+            )
+            if getattr(response, "status_code", 0) != 200:
+                if isinstance(update_id, int):
+                    self._pending_reply[update_id] = (reply, chat_id, reply_to)
+                logger.warning("Telegram sohbet başlangıç mesajı gönderilemedi: HTTP %s",
+                               getattr(response, "status_code", "?"))
+                return None
+            try:
+                body = response.json() or {}
+            except Exception:
+                body = {}
+            result = body.get("result") if isinstance(body, dict) else None
+            message_id = result.get("message_id") if isinstance(result, dict) else None
+            if isinstance(body, dict) and body.get("ok") is False:
+                if isinstance(update_id, int):
+                    self._pending_reply[update_id] = (reply, chat_id, reply_to)
+                return None
+            try:
+                message_id = int(message_id)
+            except (TypeError, ValueError):
+                # Mesaj Telegram'a ulaşmış olabilir ama düzenleme kimliği yok;
+                # duplicate yanıt oluşturmadan bu mesajı başlangıç notunda bırak.
+                logger.warning("Telegram sohbet mesajı gönderildi ancak message_id alınamadı")
+                if isinstance(update_id, int):
+                    self._pending_reply.pop(update_id, None)
+                return initial
+        except Exception as exc:  # noqa: BLE001 - hata metni bot token'ı içerebilir
+            if isinstance(update_id, int):
+                self._pending_reply[update_id] = (reply, chat_id, reply_to)
+            logger.warning("Telegram sohbet başlangıcı başarısız (%s)", type(exc).__name__)
+            return None
+
+        if isinstance(update_id, int):
+            self._pending_reply.pop(update_id, None)
+        with self._stream_threads_lock:
+            self._stream_threads = [thread for thread in self._stream_threads if thread.is_alive()]
+            worker = threading.Thread(
+                target=self._run_stream_reply,
+                args=(reply, chat_id, message_id),
+                name="telegram-ai-chat-stream",
+                daemon=True,
+            )
+            self._stream_threads.append(worker)
+        try:
+            worker.start()
+        except Exception as exc:  # noqa: BLE001 - başlangıç mesajı kalsın, bot komutları sürsün
+            logger.warning("Telegram AI akışı başlatılamadı (%s)", type(exc).__name__)
+            self._edit_existing_message(
+                chat_id, message_id,
+                reply.prefix + "\n\n❌ Sohbet akışı başlatılamadı; yeniden deneyin.",
+            )
+        return initial
+
+    def _run_stream_reply(self, reply: TelegramStreamReply, chat_id: str,
+                          message_id: int) -> None:
+        chunks: list[str] = []
+        last_edit_at = time.monotonic()
+        last_edit_size = 0
+
+        def on_delta(delta: str) -> None:
+            nonlocal last_edit_at, last_edit_size
+            if not isinstance(delta, str) or not delta:
+                return
+            chunks.append(delta)
+            visible = "".join(chunks)
+            now = time.monotonic()
+            # At most about one Telegram edit per second during a fast stream.
+            if now - last_edit_at >= 0.8 and len(visible) - last_edit_size >= 80:
+                self._edit_existing_message(
+                    chat_id, message_id, f"{reply.prefix}\n\n{visible}"
+                )
+                last_edit_at = now
+                last_edit_size = len(visible)
+
+        try:
+            final_body = reply.stream(on_delta)
+            if not isinstance(final_body, str) or not final_body:
+                final_body = "".join(chunks)
+            final_text = (
+                f"{reply.prefix}\n\n{final_body}"
+                if final_body
+                else f"{reply.prefix}\n\n❌ Yanıt alınamadı; yeniden deneyin."
+            )
+        except Exception as exc:  # noqa: BLE001 - exception içeriği kullanıcı/secret metni taşıyabilir
+            logger.warning("Telegram AI akışı tamamlanamadı (%s)", type(exc).__name__)
+            final_text = f"{reply.prefix}\n\n❌ Yanıt tamamlanamadı; yeniden deneyin."
+        self._edit_existing_message(chat_id, message_id, final_text)
+
+    def wait_for_streams(self, timeout: float = 5.0) -> None:
+        """Testler/temiz kapanış için halen süren Telegram akışlarını bekler."""
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        with self._stream_threads_lock:
+            threads = list(self._stream_threads)
+        for thread in threads:
+            thread.join(max(0.0, deadline - time.monotonic()))
+
     def _cevapla(self, text: str, update_id=None, hedef: Optional[str] = None,
-                 reply_to: Optional[int] = None) -> Optional[str]:
+                 reply_to: Optional[int] = None, reply_markup: Optional[dict] = None) -> Optional[str]:
         """Cevabı GELDİĞİ sohbete yollar (DM → DM, public grup → o grup).
 
         `hedef` verilmezse eski davranış aynen korunur: `allowed_chat_id` (DM).
         Public yolda `reply_to` isteği alıntılar; böylece grupta hangi komuta
         cevap geldiği görülür. `allow_sending_without_reply` şart: alıntılanan
         mesaj silinmişse Telegram isteği 400 ile reddederdi.
+
+        `reply_markup` verilirse (yan menü) ve outbox (`response_sender`)
+        bağlı DEĞİLSE cevap doğrudan `sendMessage` ile klavyeyle gider.
+        Outbox bağlıysa metin outbox'a düşer, klavye taşınamaz (outbox
+        sözleşmesi metin taşır; canlı varsayılanda outbox bağlı değildir,
+        klavye çalışır). Teslim başarısız olursa metin bekleyen kayda düşer
+        (yeniden deneme klavyesiz gider — menü etkileşimli olduğu için kabul).
         """
         # Kırpma ÖNCESİ redakte et: Telegram boyur sınırında bölünen bir sır
         # bire-bir eşleştirmeden kaçabilirdi.
@@ -986,6 +1463,8 @@ class TelegramCommandListener:
 
         govde_json = {"chat_id": hedef_sohbet, "text": govde,
                       "disable_web_page_preview": True}
+        if reply_markup is not None:
+            govde_json["reply_markup"] = reply_markup
         if reply_to and not dm_yolu:
             govde_json["reply_to_message_id"] = int(reply_to)
             govde_json["allow_sending_without_reply"] = True

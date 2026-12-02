@@ -1,6 +1,6 @@
 # Formation-Bot mimari merkezi
 
-**Ana adres: `docs/mimari/README.md`** · Durum: Yürürlükte · Kaynak incelemesi: 20 Kasım 2026. Bu sayfa **kodun nasıl bağlandığını** anlatır. Belge yerleşimi için [depo düzenine](../YAPI.md), hangi kuralın yürürlükte olduğu için [belge dizinine](../README.md) bakın.
+**Ana adres: `docs/mimari/README.md`** · Durum: Yürürlükte · Alarm kaynak incelemesi: 20 Kasım 2026; piyasa yorumu/Exa yolu 1 Aralık 2026'da eklendi. Bu sayfa **kodun nasıl bağlandığını** anlatır. Belge yerleşimi için [depo düzenine](../YAPI.md), deploy için [dağıtım haritasına](../kurulum/DEPLOYMENT_PATH.md), hangi kuralın yürürlükte olduğu için [belge dizinine](../README.md) bakın.
 
 ## İhtiyaca göre giriş
 
@@ -20,6 +20,7 @@
 | Motor ve durum | [`domain_engines/runner.py`](../../domain_engines/runner.py), [`patterns/lifecycle.py`](../../patterns/lifecycle.py) | İlki domain sonuçlarını, ikincisi formasyon durumunu üretir. İkisi de tek başına gönderim değildir. |
 | Karar ve kart | [`bot/scan.py`](../../bot/scan.py), [`bot/stabil_service.py`](../../bot/stabil_service.py), [`bot/domain_alarm_service.py`](../../bot/domain_alarm_service.py), [`notification_context.py`](../../notification_context.py) | Üç ayrı aday yolu bulunur. Kartta görünen bağlamın kendi başına alarm olması gerekmez. |
 | Kuyruk, teslim ve görsel | [`notifier/api.py`](../../notifier/api.py), [`notification_delivery.py`](../../notification_delivery.py), [`grafik/`](../../grafik/) | Ana formasyon teslimi ve özel alarm kuyrukları farklıdır. Metin ile görselin sonucunu ve DM ile public hedefini ayrı kontrol edin. |
+| Akşam piyasa yorumu | [`bot/app.py`](../../bot/app.py), [`market_commentary/runtime.py`](../../market_commentary/runtime.py), [`market_commentary/news.py`](../../market_commentary/news.py), [`market_commentary/service.py`](../../market_commentary/service.py) | Zamanlanmış worker ve DM `/piyasa` akışı; Exa Search kaynak/tarih penceresi, AI synthesis, yerel arşiv ve isteğe bağlı dar Supabase kopyası. Bu ürün alarm taramasından ayrı çalışır. |
 | Araştırma ve doğrulama | [`research/`](../../research/), [`docs/arastirma/`](../arastirma/), [`test_domain_alarm_service.py`](../../test_domain_alarm_service.py) | Replay bir davranışı ölçer, test bir sözleşmeyi kontrol eder; ikisi de dağıtımdaki botun mesaj gönderdiğini kanıtlamaz. |
 
 ## Alarm akışı

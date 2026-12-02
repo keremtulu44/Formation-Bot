@@ -40,16 +40,22 @@ Al/sat sinyali vermez. Yatırım tavsiyesi değildir."""
 
 # --- Telegram Slash (`/`) Komut Menüleri (setMyCommands kapsamları) ----------
 # Kural: komut 1-32 karakter [a-z0-9_], açıklama 3-256 karakter.
-# Özel sahip DM menüsü `/ai` ve `/test` dahil tüm araçları içerir;
+# Özel sahip DM menüsü `/ai`, `/sohbet` ve `/test` dahil tüm araçları içerir;
 # public grup yöneticisi menüsü yalnızca gruba açık okuma komutlarını taşır.
+# Default kapsamı tüm sohbetlerde görünür; burada yalnız güvenli giriş
+# noktaları bulunur. Public grup yöneticilerinin ayrıntılı okuma listesi
+# `PUBLIC_ADMIN_KOMUT_MENUSU`, sahip araçları ise `DM_KOMUT_MENUSU` içindir.
 VARSAYILAN_KOMUT_MENUSU = (
-    ("yardim", "Komut listesi ve kullanım"),
+    ("menu", "Ana komutlar butonlu yan menü"),
     ("durum", "Bot, piyasa ve servis durumu"),
+    ("yardim", "Komut listesi ve kullanım"),
 )
 
 PUBLIC_ADMIN_KOMUT_MENUSU = (
+    ("menu", "Ana komutlar butonlu yan menü"),
     ("panel", "4 zaman dilimi evren özeti"),
     ("formasyonlar", "Aktif formasyon adayları listesi"),
+    ("canli", "Kısa formasyon listesi"),
     ("stabil", "Yapısal destek durumu"),
     ("ozet", "Günlük tarama özeti"),
     ("sikisanlar", "Sıkışan formasyonlar"),
@@ -57,21 +63,27 @@ PUBLIC_ADMIN_KOMUT_MENUSU = (
     ("retest", "Retest bekleyen veya başarılı olanlar"),
     ("durum", "Bot, veri, AI ve KAP durumu"),
     ("karne", "Geçmiş sinyal doğruluk karnesi"),
+    ("olcum", "Karttaki arşiv ölçümlerinin kaynağı"),
     ("teshis", "Grup, webhook ve servis teşhisi"),
     ("yardim", "Komut listesi"),
 )
 
 DM_KOMUT_MENUSU = (
+    ("menu", "Ana komutlar butonlu yan menü"),
     ("ai", "Canlı çoklu-TF AI ve KAP teknik özeti (DM)"),
+    ("piyasa", "XAUUSD, XAGUSD ve XU100 günlük/haftalık AI yorumu (DM)"),
+    ("sohbet", "Model seçerek AI ile sohbet et (DM)"),
     ("grafik", "Hisse grafiği üret (1s/2s/4s/1g)"),
     ("panel", "4 zaman dilimi evren özeti"),
     ("formasyonlar", "Detaylı formasyon listesi"),
+    ("canli", "Kısa formasyon listesi"),
     ("stabil", "Yapısal destek durumu"),
     ("tara", "Hisseyi veya evreni yeniden analiz et"),
     ("ozet", "Günlük tarama özeti"),
     ("durum", "Bot, veri, AI ve KAP durumu"),
     ("akis", "Mum çekme ve alarm eleme sicili"),
     ("karne", "Geçmiş sinyal doğruluk karnesi"),
+    ("olcum", "Karttaki arşiv ölçümlerinin kaynağı"),
     ("teshis", "Grup, webhook ve servis teşhisi"),
     ("test", "Arşivle kör grafik alıştırması (DM)"),
     ("yardim", "Tüm komutlar ve kısayollar"),

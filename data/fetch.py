@@ -521,10 +521,17 @@ def fetch_yfinance_chart_data(
     )
 
 
-def fetch_yfinance_1d(stock: str, period: str = GUNLUK_FETCH_PERIOD) -> Optional[pd.DataFrame]:
+def fetch_yfinance_1d(
+    stock: str,
+    period: str = GUNLUK_FETCH_PERIOD,
+    *,
+    request_context: Optional[Callable] = None,
+) -> Optional[pd.DataFrame]:
     """Günlük derin OHLCV geçmişini sağlayıcıdan çeker (Yahoo → TV yedek)."""
     try:
-        frame, _retryable, _reason = _veri_zinciri(stock, period, "1d")
+        frame, _retryable, _reason = _veri_zinciri(
+            stock, period, "1d", request_context=request_context
+        )
         return frame
     except Exception as exc:
         _pkg.logger.debug("%s 1D fetch hatası: %s", stock, exc)
@@ -623,6 +630,7 @@ def fetch_yfinance_1h(
     with_status: bool = False,
     *,
     as_of: Optional[datetime] = None,
+    request_context: Optional[Callable] = None,
 ):
     """yfinance'den 1h OHLCV çeker; varsayılan olarak DataFrame veya None döner.
 
@@ -640,7 +648,8 @@ def fetch_yfinance_1h(
     from data.quality import hourly_fetch_validator
     validator = hourly_fetch_validator(stock, as_of) if as_of is not None else None
     df, retryable, reason = _veri_zinciri(
-        stock, period, "1h", frame_validator=validator)
+        stock, period, "1h", frame_validator=validator,
+        request_context=request_context)
     return (df, retryable, reason) if with_status else df
 
 

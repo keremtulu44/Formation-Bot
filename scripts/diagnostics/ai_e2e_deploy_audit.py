@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Baştan sona gerçek TCP soketli deploy + yapay alarm + API zinciri + KAP + Supabase + Telegram denetimi.
 
-Bu teşhis aracı gerçek yerel HTTP sunucuları (ApiWrapper SSE, Gemini #1/#2,
-Supabase PostgREST, Telegram Bot API) açar, gerçek SQLite WAL KAP arşivi kurar,
+Bu teşhis aracı gerçek yerel HTTP sunucuları (ApiWrapper `/v1/ask`, Gemini #1/#2,
+Supabase PostgREST, Telegram Bot API) açar,
+gerçek SQLite WAL KAP arşivi kurar,
 `main.py` `/health` + `SIGTERM` açılış/kapanışını doğrular ve gerçek
 `scan_all_stocks(...)` akışında yapay alarmlar tetikleyerek tüm boru hattını
 tek tek test eder.
@@ -64,6 +65,7 @@ class AuditState:
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.wrapper_mode = "ok_sse"
+        self.wrapper_model_calls: list[dict[str, Any]] = []
         self.wrapper_calls: list[dict[str, Any]] = []
         self.wrapper_illegal_paths: list[str] = []
         self.gem1_mode = "ok"
@@ -80,73 +82,64 @@ def _start_mock_servers(state: AuditState):
         def log_message(self, fmt, *args):
             del fmt, args
 
+        def _write_json(self, status: int, payload: dict[str, Any]):
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            # /v1/ask uses a local public-alias list; the client must not probe /models.
+            with state.lock:
+                state.wrapper_illegal_paths.append(self.path)
+            self._write_json(404, {"error": "unexpected GET"})
+
         def do_POST(self):
             if self.path != "/v1/ask":
                 with state.lock:
                     state.wrapper_illegal_paths.append(self.path)
-                self.send_response(401)
-                self.end_headers()
-                self.wfile.write(b"unauthorized path")
+                self._write_json(404, {"error": "unknown endpoint"})
                 return
             length = int(self.headers.get("Content-Length") or 0)
-            raw = self.rfile.read(length).decode("utf-8")
-            body = json.loads(raw)
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
             auth = self.headers.get("Authorization", "")
             with state.lock:
                 mode = state.wrapper_mode
                 state.wrapper_calls.append({"path": self.path, "auth": auth, "body": body, "mode": mode})
             if auth != f"Bearer {WRAPPER_SECRET}":
-                self.send_response(401)
-                self.end_headers()
+                self._write_json(401, {"error": "unauthorized"})
                 return
-            if mode == "http_502":
-                self.send_response(502)
-                self.end_headers()
-                self.wfile.write(b"bad gateway")
+            if mode in {"http_502", "problem"}:
+                self._write_json(502, {"error": "simulated upstream failure"})
                 return
+
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.end_headers()
-            if mode == "problem":
-                self.wfile.write(b'data: {"status": "wait", "elapsed": 5}\n\n')
-                self.wfile.flush()
-                time.sleep(0.03)
-                self.wfile.write(b'data: {"status": "problem"}\n\n')
-                self.wfile.flush()
-                return
             if mode == "eof_drop":
                 self.wfile.write(b": keepalive\n\n")
-                self.wfile.write(b'data: {"status": "wait", "elapsed": 10}\n\n')
                 self.wfile.flush()
-                return  # closes TCP without done/problem
-            if mode == "invalid_text":
-                self.wfile.write(b'data: {"status": "done", "text": "bozuk basliksiz yanit"}\n\n')
+                return  # closes TCP before a done event
+
+            text = "bozuk basliksiz yanit" if mode == "invalid_text" else VALID_AI_TEXT
+            events = ({"status": "wait", "elapsed": 1}, {"status": "done", "text": text})
+            for index, event in enumerate(events):
+                event_line = (
+                    "data: " + json.dumps(event, ensure_ascii=True) + "\n\n"
+                ).encode("utf-8")
+                # Split one SSE line across TCP writes to test incremental reassembly.
+                if index == 0:
+                    mid = len(event_line) // 2
+                    self.wfile.write(event_line[:mid])
+                    self.wfile.flush()
+                    time.sleep(0.02)
+                    self.wfile.write(event_line[mid:])
+                else:
+                    self.wfile.write(event_line)
                 self.wfile.flush()
-                return
-            # ok_sse: real streamed chunks + ASCII-escaped Turkish chars + split packet!
-            self.wfile.write(b": keepalive ping\n\n")
-            self.wfile.flush()
-            time.sleep(0.04)
-            self.wfile.write(b'data: {"status": "wait", "elapsed": 30, "id": "job-1"}\n\n')
-            self.wfile.flush()
-            time.sleep(0.04)
-            self.wfile.write(b'data: {"status": "wait", "elapsed": 45, "future_key": 1}\n\n')
-            self.wfile.flush()
-            done_line = (
-                "data: "
-                + json.dumps(
-                    {"status": "done", "text": VALID_AI_TEXT, "elapsed": 51.4, "id": "job-1"},
-                    ensure_ascii=True,
-                )
-                + "\n\n"
-            ).encode("utf-8")
-            # Split across 2 TCP writes intentionally to test incremental line reassembly!
-            mid = len(done_line) // 2
-            self.wfile.write(done_line[:mid])
-            self.wfile.flush()
-            time.sleep(0.02)
-            self.wfile.write(done_line[mid:])
-            self.wfile.flush()
+                time.sleep(0.02)
 
     class GeminiHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -455,6 +448,8 @@ def main() -> int:
             os.environ["TELEGRAM_GRAFIK"] = "yok"
             os.environ["AI_WRAPPER_BASE_URL"] = f'"{wrap_url}/"'  # tırnak + sonda slash!
             os.environ["AI_WRAPPER_API_KEY"] = f"'{WRAPPER_SECRET}'"  # tek tırnak!
+            os.environ["AI_WRAPPER_PROTOCOL"] = "ask"
+            os.environ["AI_WRAPPER_MODEL"] = "fleet"
             os.environ["GEMINI_BASE_URL"] = gem_url
             os.environ["GEMINI_API_KEY_1"] = GEM1_SECRET
             os.environ["GEMINI_API_KEY_2"] = GEM2_SECRET
@@ -508,7 +503,7 @@ def main() -> int:
             _seed_kap_wal_archive(kap_db, "BIMAS")
             print(f"[OK] Aşama 2: KAP evreni yalnız BIST hisseleri ({len(kap_u)} hisse) + WAL arşivi hazır")
 
-            # --- Aşama 3: Gerçek scan_all_stocks -> ApiWrapper SSE + KAP nedenselliği + DM/Public ---
+            # --- Aşama 3: Gerçek scan_all_stocks -> AI API SSE + KAP nedenselliği + DM/Public ---
             from ai_prompt.service import get_shared_live_router, reset_shared_live_router
             reset_shared_live_router()
 
@@ -521,14 +516,20 @@ def main() -> int:
             state.wrapper_mode = "ok_sse"
             _run_synthetic_scan_alarm("BIMAS", bimas_1h, notifier, now_dt, "run1")
 
+            assert state.wrapper_model_calls == []  # /v1/ask public alias list ağdan istenmez.
             assert len(state.wrapper_calls) == 1
+            assert state.wrapper_calls[0]["path"] == "/v1/ask"
             assert state.wrapper_illegal_paths == []
-            sent_prompt = state.wrapper_calls[0]["body"]["prompt"]
-            sent_system = state.wrapper_calls[0]["body"]["system"]
+            payload = state.wrapper_calls[0]["body"]
+            assert set(payload) == {"prompt", "system", "model"}
+            assert payload["model"] == "fleet"
+            assert len(payload["prompt"]) + len(payload["system"]) <= 7_500
+            sent_prompt = payload["prompt"]
+            sent_system = payload["system"]
             assert PAST_KAP_QUOTE in sent_prompt, "Geçmiş KAP bildirimi canlı prompta girmemiş!"
             assert FUTURE_KAP_QUOTE not in sent_prompt, "GELECEK KAP bildirimi prompta sızmış!"
             assert "🧭 Genel Tablo" in sent_system
-            assert len(state.gemini_calls) == 0  # ApiWrapper başarılı, yedek çağrılmadı!
+            assert len(state.gemini_calls) == 0  # Birincil AI API başarılı, yedek çağrılmadı!
 
             # Telegram DM + Public kontrolü
             assert len(state.telegram_messages) == 2, f"Beklenen 2 Telegram mesajı (DM+Public), gelen: {len(state.telegram_messages)}"
@@ -539,9 +540,9 @@ def main() -> int:
             assert "🧭 Genel Tablo" in dm_msg and "📍 Kritik Denge ve Seviyeler" in dm_msg
             assert "\n   " not in pub_msg, "Public AI paragrafı yapay 3-boşluk girintiye bölünmüş!"
             assert state.supabase_rows == [], "Gölge tablo kaldırıldı; Supabase'e yazılmamalı!"
-            print("[OK] Aşama 3: scan_all_stocks -> ApiWrapper SSE + nedensel KAP + DM=Public AI")
+            print("[OK] Aşama 3: scan_all_stocks -> AI API SSE + nedensel KAP + DM=Public AI")
 
-            # --- Aşama 4: ApiWrapper problem -> soğumaya alınır -> Gemini #1 429 -> Gemini #2 OK ---
+            # --- Aşama 4: Birincil AI API 502 -> soğuma -> Gemini #1 429 -> Gemini #2 OK ---
             state.telegram_messages.clear()
             state.wrapper_mode = "problem"
             state.gem1_mode = "429"
@@ -558,23 +559,23 @@ def main() -> int:
                 txt = m["body"]["text"]
                 assert txt.startswith("🤖 THYAO · 4 saat")
                 assert "INTERNAL_THOUGHT" not in txt
-            print("[OK] Aşama 4: ApiWrapper problem (0 retry + soğuma aktif) -> Gemini #1 429 -> Gemini #2 -> DM+Public AI")
+            print("[OK] Aşama 4: AI API 502 (0 retry + soğuma aktif) -> Gemini #1 429 -> Gemini #2 -> DM+Public AI")
 
-            # --- Aşama 5: Soğumadayken ApiWrapper SIKIŞTIRILMAZ; Gemini #1+#2 de düşerse -> DÜZ KART ---
+            # --- Aşama 5: Ana AI API cooldown'unda çağrılmaz; Gemini #1+#2 de düşerse -> DÜZ KART ---
             state.telegram_messages.clear()
             state.gem1_mode = "429"
             state.gem2_mode = "503"
             asels_1h = _load_frame_1h("ASELS")
             _run_synthetic_scan_alarm("ASELS", asels_1h, notifier, now_dt, "run3")
 
-            assert len(state.wrapper_calls) == 2  # ApiWrapper soğumada olduğu için HİÇ çağrılmadı!
+            assert len(state.wrapper_calls) == 2  # AI API soğumada olduğu için HİÇ çağrılmadı!
             assert len(state.gemini_calls) == 4   # doğrudan Gemini #1 + #2 denendi
             assert len(state.telegram_messages) == 2
             for m in state.telegram_messages:
                 txt = m["body"]["text"]
                 assert "ASELS" in txt
                 assert not txt.startswith("🤖 "), "Sağlayıcılar düştüğünde düz kart gitmeliydi!"
-            print("[OK] Aşama 5: Soğumada ApiWrapper sıkıştırılmadı -> yedekler de düşünce kesintisiz DÜZ KART")
+            print("[OK] Aşama 5: Soğumadaki AI API atlandı -> yedekler de düşünce kesintisiz DÜZ KART")
 
             # --- Aşama 6: Soğuma sıfırlandıktan sonra Stabil 4s AI değişimi + geçersiz AI yanıtında yedek ---
             get_shared_live_router().reset_cooldowns()

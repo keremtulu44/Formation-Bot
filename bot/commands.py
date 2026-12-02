@@ -62,7 +62,12 @@ from karne import (KarneDefteri, atr_hesapla, hafta_damgasi, karne_gunu_mu, karn
 from supabase_store import SupabaseStore
 from health_server import start_render_health_server
 from live_state import LiveState
-from telegram_commands import TelegramCommandListener, ArkaPlanYaniti
+from telegram_commands import (
+    TelegramCommandListener,
+    ArkaPlanYaniti,
+    TelegramReply,
+    TelegramStreamReply,
+)
 
 # Batch 8 / C2: raporlama katmanı `reporting/format.py`'ye ayrıldı. Burada eski
 # iç adlar (`_sayi`, `_panel_*`) alias olarak korunuyor: main döngüsü ve testler
@@ -346,6 +351,7 @@ def _saglik_ozeti() -> dict:
 # sohbeti (TELEGRAM_CHAT_ID, tüm komutlar) + public grup YÖNETİCİLERİ (okuma
 # komutları). Kapı telegram_commands.py içinde; yanıtlar geldiği sohbete gider.
 KOMUT_YARDIM = """🤖 Formation-Bot komutları
+🧭 /menu — ana komutlar butonlu yan menüde (dokun, çalışsın)
 
 📋 SON ANALİZİ GÖRÜNTÜLE
 /formasyonlar · /formasyon · /liste — detaylı liste
@@ -362,7 +368,9 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /panel · /p · /genel · /tablo — tüm evreni analiz eder; 4 zaman dilimi ve ilk 12 aday. Örnek: /panel THYAO 1h
 /tara [HISSE] — hisseyi veya tüm evreni yeniden analiz eder. Seans dışında da çalışır.
 /grafik · /g HISSE [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil] — cache tazeliğini denetler; eksik/bayat seriyi ortak Yahoo pacer'ıyla sınırlı yenilemeyi dener. Örnek: /grafik THYAO 4s sade. TF belirtilmezse 4 kare denenir.
-/ai · /yorum HISSE [1s|2s|4s|1g] — yalnız özel DM'de canlı AI çoklu-TF teknik yorum + KAP bağlamı (ApiWrapper → Gemini #1 → Gemini #2). Örnek: /ai BIMAS 4s
+/ai · /yorum HISSE [1s|2s|4s|1g] — yalnız özel DM'de canlı AI çoklu-TF teknik yorum + KAP bağlamı (AI API → Gemini #1 → Gemini #2). Örnek: /ai BIMAS 4s
+/piyasa [yenile|son|hafta] — yalnız özel DM'de XAUUSD, XAGUSD ve XU100 için kaynaklı günlük/haftalık AI piyasa yorumu. /piyasa yenile hafta haftalık sentezi yeniden kurar.
+/sohbet [mesaj] — özel DM'de /models listesinden model seç; açıkken normal mesaj yaz, yanıt aynı mesajda akar. /sohbet model <id> ile alias da seçilebilir; /sohbet kapat ile durur.
 /test [HISSE] — yalnız özel DM'de arşivle alıştırma. 4 kareden TF ve yön tahmin edin (ör. 1s aşağı). Tarih gizlidir; skor tutulmaz. Örnek: /test ASTOR
 
 📊 BİLGİ VE DİĞER KOMUTLAR
@@ -377,7 +385,7 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /yardim · /help · /start — bu liste
 
 🔐 YETKİ VE TESLİM
-• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum) ve /test yalnız bu DM'dedir; gruba açılamaz.
+• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum), /piyasa, /sohbet ve /test yalnız bu DM'dedir; gruba açılamaz. Ayrıntılı AI piyasa/haber yorumu public özete eklenmez.
 • TELEGRAM_GROUP_ID / PUBLIC_COMMAND_CHATS gruplarında yalnız YÖNETİCİ ve varsayılan okuma komutları yetkilidir. /tara, /grafik, /evet ve /hayir varsayılan kapalıdır; PUBLIC_COMMAND_EXTRA ile açılabilir. Yanıtlar geldiği sohbete gider. Grafik sonuç metni gruba ulaşamazsa DM'e hata notuyla düşebilir.
 • Kanal hedefleri komut KABUL ETMEZ; grup kurulumu için /teshis.
 
@@ -387,6 +395,17 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 
 def _komut_yardim(_arguman: str) -> str:
     return _pkg.KOMUT_YARDIM
+
+
+def _komut_menu(_arguman: str) -> str:
+    """Yan menü gövdesi; klavye dinleyici tarafından eklenir (telegram_menu.py).
+
+    Public/DM ayrımı dinleyicide bilinir; burada yalnız genel metin döner,
+    klavye seçimi `TelegramCommandListener.handle_update` içindedir.
+    """
+    from telegram_menu import menu_metni
+
+    return menu_metni()
 
 
 def _komut_stabil(arguman: str) -> str:
@@ -400,6 +419,135 @@ def _komut_stabil(arguman: str) -> str:
         now=_pkg.datetime.now(ISTANBUL_TZ),
         formations=_pkg._live_state.formations(),
     )
+
+
+def _komut_piyasa(arguman: str):
+    """DM'e özel günlük/haftalık XAUUSD, XAGUSD ve XU100 piyasa yorumu."""
+    from market_commentary.formatting import (
+        format_daily_report_message,
+        format_weekly_report_message,
+    )
+    from market_commentary.runtime import create_repository
+
+    parcalar = [parca.strip().lower() for parca in str(arguman or "").split() if parca.strip()]
+    if len(parcalar) > 2 or any(parca not in {"son", "hafta", "yenile"} for parca in parcalar):
+        return "Kullanım: /piyasa [yenile|son|hafta]"
+    if parcalar == ["son"]:
+        repository = create_repository(remote_reader=getattr(_pkg, "_supabase_store_ref", None))
+        report = repository.latest_daily(lookback_days=30)
+        if report is None:
+            return "Henüz arşivlenmiş günlük piyasa yorumu yok. /piyasa ile yeni rapor isteyebilirsin."
+        return format_daily_report_message(report)
+
+    if parcalar == ["hafta"]:
+        repository = create_repository(remote_reader=getattr(_pkg, "_supabase_store_ref", None))
+        report = repository.latest_weekly(as_of=_pkg.datetime.now(ISTANBUL_TZ).date())
+        if report is not None:
+            return format_weekly_report_message(report)
+        if not config.MARKET_COMMENTARY_ENABLED:
+            return "🔒 AI piyasa yorumu yapılandırmada kapalı."
+        from ai_prompt.service import is_ai_configured
+
+        if not is_ai_configured():
+            return "🤖 Haftalık sentez için AI sağlayıcısı yapılandırılmalı."
+        task = "weekly"
+    elif parcalar == ["yenile", "hafta"]:
+        if not config.MARKET_COMMENTARY_ENABLED:
+            return "🔒 AI piyasa yorumu yapılandırmada kapalı."
+        from ai_prompt.service import is_ai_configured
+
+        if not is_ai_configured():
+            return "🤖 Haftalık sentez için AI sağlayıcısı yapılandırılmalı."
+        task = "weekly_force"
+    elif parcalar in ([], ["yenile"]):
+        if not config.MARKET_COMMENTARY_ENABLED:
+            return "🔒 AI piyasa yorumu yapılandırmada kapalı."
+        if not config.EXA_API_KEY:
+            return "📰 Güncel web/KAP haberlerini kullanmak için EXA_API_KEY yapılandırılmalı."
+        from ai_prompt.service import is_ai_configured
+
+        if not is_ai_configured():
+            return "🤖 AI sağlayıcısı yapılandırılmamış; AI_WRAPPER veya Gemini anahtarı gerekli."
+        task = "daily"
+    else:
+        return "Kullanım: /piyasa [yenile|son|hafta]"
+
+    notifier = _pkg._notifier_ref
+    if notifier is None or not getattr(notifier, "enabled", False):
+        return "Telegram sahibi DM teslimi kapalı; /piyasa raporu gönderilemiyor."
+
+    def _start():
+        try:
+            threading.Thread(
+                target=_piyasa_isi_calistir,
+                args=(task, notifier, _pkg._deque_manager_ref),
+                name="piyasa-ai-raporu",
+                daemon=True,
+            ).start()
+        except Exception as exc:  # noqa: BLE001 - komut yanıtı başarıyla döndüyse başlatma hatasını bildirelim
+            _pkg.logger.warning("/piyasa arka plan işi başlatılamadı (%s)", type(exc).__name__)
+            try:
+                notifier.send_text("❌ Piyasa yorumu arka plan işi başlatılamadı.")
+            except Exception as notify_error:  # noqa: BLE001 - başlatma hatası loglandı
+                _pkg.logger.debug("/piyasa başlatma hatası DM'e iletilemedi (%s)", type(notify_error).__name__)
+
+    return ArkaPlanYaniti(
+        "⏳ Piyasa yorumu hazırlanıyor; tamamlanınca yalnızca özel DM'ine gönderilecek.",
+        _start,
+    )
+
+
+def _piyasa_isi_calistir(task: str, notifier, yonetici) -> None:
+    from market_commentary.runtime import (
+        create_repository,
+        deliver_daily_report,
+        deliver_weekly_report,
+        generate_daily_from_runtime,
+        generate_weekly_from_repository,
+    )
+
+    try:
+        repository = create_repository(remote_reader=getattr(_pkg, "_supabase_store_ref", None))
+        now = _pkg.datetime.now(ISTANBUL_TZ)
+        if task in {"weekly", "weekly_force"}:
+            outcome = generate_weekly_from_repository(
+                as_of=now,
+                repository=repository,
+                force=(task == "weekly_force"),
+            )
+            if not outcome.get("ok"):
+                notifier.send_text(f"⚠️ Haftalık piyasa sentezi hazırlanamadı ({outcome.get('reason', 'unknown')}).")
+                return
+            sent, detail = deliver_weekly_report(outcome["report"], notifier)
+            if not sent:
+                _pkg.logger.warning("/piyasa haftalık DM teslim edilmedi (%s)", detail)
+            return
+
+        if not config.MARKET_COMMENTARY_ENABLED:
+            notifier.send_text("🔒 AI piyasa yorumu yapılandırmada kapalı.")
+            return
+        if not config.EXA_API_KEY:
+            notifier.send_text("📰 Güncel web/KAP haberleri için EXA_API_KEY yapılandırılmalı.")
+            return
+        outcome = generate_daily_from_runtime(
+            as_of=now,
+            deque_manager=yonetici,
+            pacer=_pkg.create_yahoo_pacer(),
+            repository=repository,
+            exa_api_key=config.EXA_API_KEY,
+        )
+        if not outcome.get("ok"):
+            notifier.send_text(f"⚠️ Günlük piyasa yorumu hazırlanamadı ({outcome.get('reason', 'unknown')}).")
+            return
+        sent, detail = deliver_daily_report(outcome["report"], notifier)
+        if not sent:
+            _pkg.logger.warning("/piyasa günlük DM teslim edilmedi (%s)", detail)
+    except Exception as exc:  # noqa: BLE001 - on-demand iş botu/dinleyiciyi düşürmemeli
+        _pkg.logger.warning("/piyasa arka plan işi hata verdi (%s)", type(exc).__name__)
+        try:
+            notifier.send_text(f"❌ Piyasa yorumu tamamlanamadı ({type(exc).__name__}).")
+        except Exception as notify_error:  # noqa: BLE001 - asıl hata yukarıda loglandı
+            _pkg.logger.debug("/piyasa hata bildirimi gönderilemedi (%s)", type(notify_error).__name__)
 
 
 def _komut_ai(arguman: str):
@@ -447,8 +595,8 @@ def _komut_ai(arguman: str):
     if not is_ai_configured():
         return (
             "⚠️ Hiçbir AI sağlayıcısı yapılandırılmamış.\n"
-            "Render Environment (veya .env) içine AI_WRAPPER_BASE_URL + AI_WRAPPER_API_KEY "
-            "ve/veya GEMINI_API_KEY_1 / GEMINI_API_KEY_2 ekleyin."
+            "Render Environment (veya .env) içine AI_WRAPPER_API_KEY "
+            "ve/veya GEMINI_API_KEY_1 / GEMINI_API_KEY_2 ekleyin. ApiWrapper URL'si sabittir."
         )
 
     with _pkg._ai_is_kilidi:
@@ -475,7 +623,7 @@ def _komut_ai(arguman: str):
 
     return ArkaPlanYaniti(
         f"⏳ AI analizi hazırlanıyor: {hisse} · {_tf_kisa(tf)} "
-        "(ApiWrapper → Gemini #1 → Gemini #2). Sonuç hazır olunca DM'e gelecek.",
+        "(AI API → Gemini #1 → Gemini #2). Sonuç hazır olunca DM'e gelecek.",
         baslat,
     )
 
@@ -519,6 +667,196 @@ def _ai_isi_calistir(istek, notifier, yonetici):
     finally:
         with _pkg._ai_is_kilidi:
             _pkg._ai_aktif_is.clear()
+
+
+def _ai_sohbet_chat_id() -> str:
+    notifier = _pkg._notifier_ref
+    return str(
+        getattr(notifier, "chat_id", "")
+        or getattr(config, "TELEGRAM_CHAT_ID", "")
+        or os.getenv("TELEGRAM_CHAT_ID", "")
+    ).strip()
+
+
+class _SohbetKomutu:
+    """Sahip DM'ine özel model seçimi + açıkken düz metinle devam eden sohbet."""
+
+    @staticmethod
+    def _service():
+        from ai_prompt import (
+            ai_chat_is_active,
+            ai_chat_model_revision,
+            clear_ai_chat_history,
+            get_ai_chat_models,
+            run_ai_chat_turn,
+            select_ai_chat_model,
+            select_ai_chat_model_index,
+            selected_ai_chat_model,
+            start_ai_chat,
+            stop_ai_chat,
+        )
+        return {
+            "active": ai_chat_is_active,
+            "revision": ai_chat_model_revision,
+            "clear": clear_ai_chat_history,
+            "models": get_ai_chat_models,
+            "run": run_ai_chat_turn,
+            "select": select_ai_chat_model,
+            "select_index": select_ai_chat_model_index,
+            "selected": selected_ai_chat_model,
+            "start": start_ai_chat,
+            "stop": stop_ai_chat,
+        }
+
+    def _keyboard(self, models) -> dict:
+        service = self._service()
+        selected = service["selected"]() or ""
+        revision = service["revision"]()
+        rows = []
+        for start in range(0, len(models), 2):
+            row = []
+            for index in range(start, min(start + 2, len(models))):
+                option = models[index]
+                label = option.label if option.label == option.id else f"{option.label} · {option.id}"
+                row.append({
+                    "text": ("✅ " if option.id == selected else "") + label[:60],
+                    "callback_data": f"ai:model:{revision}:{index}",
+                })
+            rows.append(row)
+        rows.extend([
+            [
+                {"text": "🔄 Yenile", "callback_data": "ai:refresh"},
+                {"text": "🧹 Geçmişi sil", "callback_data": "ai:clear"},
+            ],
+            [{"text": "⏹ Sohbeti kapat", "callback_data": "ai:close"}],
+        ])
+        return {"inline_keyboard": rows}
+
+    def _ui_reply(self, models, note: str = "") -> TelegramReply:
+        service = self._service()
+        selected = service["selected"]() or "seçilmedi"
+        state = "açık" if service["active"](_ai_sohbet_chat_id()) else "kapalı"
+        available = ", ".join(option.id for option in models)
+        lines = [f"💬 Telegram AI sohbeti {state}.", f"Seçili model: {selected}"]
+        if available:
+            lines.append(f"/models: {available}")
+        if note:
+            lines.append(note)
+        lines.extend([
+            "Mesajlarını doğrudan yaz; yanıt aynı Telegram mesajında akacak.",
+            "/sohbet model <id> ile listeden/servis alias'ından seç; /sohbet kapat ile durdur.",
+        ])
+        return TelegramReply("\n".join(lines), self._keyboard(models))
+
+    def _load_models(self, *, force: bool = False):
+        return self._service()["models"](force_refresh=force)
+
+    def _stream_reply(self, prompt: str) -> TelegramStreamReply | TelegramReply:
+        service = self._service()
+        chat_id = _ai_sohbet_chat_id()
+        model = service["selected"]()
+        if not model:
+            try:
+                self._load_models(force=False)
+            except Exception:
+                return TelegramReply("Model listesi alınamadı. /sohbet ile yeniden deneyin.")
+            model = service["selected"]()
+        if not model:
+            return TelegramReply("Seçili model yok. /sohbet model <id> ile model seçin.")
+
+        def stream(on_delta):
+            result = service["run"](chat_id, prompt, on_delta=on_delta)
+            if result.ok and result.text:
+                return result.text
+            if result.text:
+                return result.text + "\n\n⚠️ Yanıt akışı kesildi; yeniden deneyin."
+            return "❌ Şu anda AI yanıtı alınamadı. Biraz sonra yeniden deneyin."
+
+        return TelegramStreamReply(prefix=f"🤖 Sohbet · {model}", stream=stream)
+
+    def __call__(self, arguman: str):
+        service = self._service()
+        chat_id = _ai_sohbet_chat_id()
+        parts = [part for part in str(arguman or "").split() if part]
+        action = parts[0].lower() if parts else ""
+
+        if action in {"kapat", "kapa", "off"}:
+            service["stop"](chat_id)
+            return TelegramReply("💬 Sohbet kapatıldı. Yeniden başlatmak için /sohbet yazın.")
+        if action in {"temizle", "sıfırla", "reset"}:
+            service["clear"](chat_id)
+            try:
+                models = self._load_models(force=False)
+                return self._ui_reply(models, "🧹 Konuşma geçmişi silindi.")
+            except Exception:
+                return TelegramReply("🧹 Geçmiş silindi. Model listesi şu an yenilenemedi.")
+        if action == "model":
+            if len(parts) < 2:
+                try:
+                    models = service["start"](chat_id)
+                    return self._ui_reply(models, "Bir modele dokunarak seçin.")
+                except Exception:
+                    return TelegramReply("Model listesi alınamadı; biraz sonra /sohbet model ile yeniden deneyin.")
+            try:
+                selected = service["select"](parts[1], require_catalog=False)
+                models = service["start"](chat_id)
+                return self._ui_reply(models, f"✅ Model seçildi: {selected}")
+            except Exception as exc:
+                return TelegramReply(f"Model seçilemedi ({type(exc).__name__}). Geçerli kimliği /models listesinden seçin.")
+
+        try:
+            models = service["start"](chat_id)
+        except Exception:
+            return TelegramReply("AI model servisine ulaşılamadı. Biraz sonra /sohbet ile yeniden deneyin.")
+        if not parts:
+            return self._ui_reply(models, "Sohbet hazır.")
+        return self._stream_reply(str(arguman).strip())
+
+    def text_handler(self, text: str):
+        service = self._service()
+        if not service["active"](_ai_sohbet_chat_id()):
+            return None
+        return self._stream_reply(str(text or "").strip()) if str(text or "").strip() else None
+
+    def callback(self, data: str) -> TelegramReply | None:
+        service = self._service()
+        chat_id = _ai_sohbet_chat_id()
+        if data == "ai:refresh":
+            try:
+                models = service["start"](chat_id)
+                return self._ui_reply(models, "Model listesi yenilendi.")
+            except Exception:
+                return TelegramReply("Model listesi yenilenemedi; daha sonra tekrar deneyin.")
+        if data == "ai:clear":
+            service["clear"](chat_id)
+            try:
+                return self._ui_reply(self._load_models(force=False), "🧹 Konuşma geçmişi silindi.")
+            except Exception:
+                return TelegramReply("🧹 Geçmiş silindi; model listesi alınamadı.")
+        if data == "ai:close":
+            service["stop"](chat_id)
+            return TelegramReply(
+                "💬 Sohbet kapatıldı. Yeniden başlatmak için /sohbet yazın.",
+                {"inline_keyboard": []},
+            )
+        if data.startswith("ai:model:"):
+            pieces = data.split(":")
+            if len(pieces) != 4 or not pieces[2].isdigit() or not pieces[3].isdigit():
+                return None
+            try:
+                selected = service["select_index"](int(pieces[3]), int(pieces[2]))
+                return self._ui_reply(self._load_models(force=False), f"✅ Model seçildi: {selected}")
+            except Exception as exc:
+                try:
+                    models = self._load_models(force=False)
+                except Exception:
+                    models = ()
+                message = f"{exc}"
+                return TelegramReply(message, self._keyboard(models) if models else {"inline_keyboard": []})
+        return None
+
+
+_komut_sohbet = _SohbetKomutu()
 
 
 def _komut_test(arguman: str) -> str:
@@ -2485,6 +2823,7 @@ TELEGRAM_KOMUTLARI = {
     "start": _komut_yardim,
     "yardim": _komut_yardim,
     "help": _komut_yardim,
+    "menu": _komut_menu,
     "durum": _komut_durum,
     "akis": _komut_akis,
     "akış": _komut_akis,
@@ -2527,8 +2866,10 @@ TELEGRAM_KOMUTLARI = {
     "grafik": _komut_grafik,
     "g": _komut_grafik,
     "stabil": _komut_stabil,
+    "piyasa": _komut_piyasa,
     "ai": _komut_ai,
     "yorum": _komut_ai,
+    "sohbet": _komut_sohbet,
     "test": _komut_test,
     "genel": _komut_panel,
     "tablo": _komut_panel,
@@ -2552,14 +2893,14 @@ TELEGRAM_KOMUTLARI = {
 #   /evet, /hayir → gece önerisi kararı KAYDA geçer (yetki tartışmalı, DM'de kalır)
 # `PUBLIC_COMMAND_EXTRA` ile tek tek açılabilir (örn. "tara").
 PUBLIC_KOMUT_ISLEYICILERI = (
-    _komut_yardim, _komut_durum, _komut_akis, _komut_render, _komut_formasyonlar, _komut_canli, _komut_ozet,
+    _komut_yardim, _komut_menu, _komut_durum, _komut_akis, _komut_render, _komut_formasyonlar, _komut_canli, _komut_ozet,
     _komut_sikisanlar, _komut_tamamlanan, _komut_retest, _komut_kirilim,
     _komut_olcum, _komut_karne, _komut_backtest, _komut_panel, _komut_teshis,
     _komut_stabil,
 )
 
 
-_DM_ONLY_KOMUT_ISLEYICILERI = (_komut_ai, _komut_test)
+_DM_ONLY_KOMUT_ISLEYICILERI = (_komut_ai, _komut_test, _komut_sohbet, _komut_piyasa)
 
 
 def _public_komut_adlari() -> set:

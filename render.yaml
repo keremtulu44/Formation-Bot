@@ -154,13 +154,27 @@ services:
         value: "3"
       - key: STABIL_ALARM_TAZE_DK
         value: "390"
-      # --- AI YORUM + YEDEK ZİNCİRİ + KAP BAĞLAMI ---
-      # Sıralı zincir: ApiWrapper (/v1/ask, model otomatik + soğuma koruması) -> Ücretsiz Gemini #1 -> Ücretsiz Gemini #2 -> düz kart.
-      # Gemini #1 ve #2 varsayılan olarak gemini-2.5-flash kullanır (GEMINI_MODEL ile değiştirilebilir).
-      - key: AI_WRAPPER_BASE_URL
+      # --- DM günlük/haftalık piyasa yorumu: Exa Search + mevcut AI sağlayıcıları ---
+      - key: EXA_API_KEY
         sync: false
+      - key: MARKET_COMMENTARY_ENABLED
+        value: "1"
+      - key: MARKET_COMMENTARY_TIME
+        value: "20:20"
+      # Varsayılan 0; yalnız state:market_commentary:* için ayrı opt-in yazıcı.
+      - key: SUPABASE_MARKET_COMMENTARY_WRITES
+        value: "0"
+      # --- AI YORUM + YEDEK ZİNCİRİ + KAP BAĞLAMI ---
+      # Sıralı zincir: ApiWrapper POST /v1/ask SSE -> Gemini #1 -> Gemini #2 -> düz kart.
+      # Sabit public ApiWrapper alan adı; yalnız API anahtarı secret env'dir.
+      - key: AI_WRAPPER_BASE_URL
+        value: "https://apiwrapper.onrender.com"
       - key: AI_WRAPPER_API_KEY
         sync: false
+      - key: AI_WRAPPER_PROTOCOL
+        value: "ask"
+      - key: AI_WRAPPER_MODEL
+        value: "fleet"
       - key: GEMINI_API_KEY_1
         sync: false
       - key: GEMINI_API_KEY_2
@@ -174,7 +188,7 @@ services:
         value: "1"
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"
-      # ApiWrapper hata verdiğinde sıkıştırılmaması için soğuma süresi (saniye).
+      # Birincil AI API hata verdiğinde yeniden deneme soğuma süresi (saniye).
       - key: AI_WRAPPER_COOLDOWN_SN
         value: "600"
       # Yedek Gemini model adı (varsayılan gemini-2.5-flash).
