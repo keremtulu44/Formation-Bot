@@ -337,3 +337,13 @@ def test_ten_sample_prompts_never_exceed_4000_characters():
         assert len(item["bundle"]["user"]) <= 4000
         assert utf16_len(item["bundle"]["user"]) <= 4000
 
+
+
+def test_prompt_distinguishes_per_timeframe_state_rvol_and_daily_date():
+    system = _build_system_prompt("text_only", include_kap_rules=True)
+    assert "Formasyon durumunu her TF için ayrı aktar" in system
+    assert "tek mum oranıdır" in system
+    assert "tüm mumlara/TF'lere genelleme yapma" in system
+    assert "Günlük mum tarihi daha eskiyse belirt" in system
+    assert "Tanımsız terim üretme" in system
+    assert utf16_len(system) <= API_STANDARD_BUDGET.system_target
