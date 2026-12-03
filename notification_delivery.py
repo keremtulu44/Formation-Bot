@@ -526,9 +526,13 @@ class DeliveryOutbox:
     def flush(self, *, force=False):
         with self.lock:
             delivered = 0
+            blocked_stocks = set()
             for row in self.state["rows"]:
                 if row["done"]:
                     continue
+                stock = str(row.get("data", {}).get("stock_name") or "").strip().upper()
+                if stock and stock in blocked_stocks:
+                    continue  # aynı hissenin olay sırasını bozma
                 if not force and row.get("retry_at") and self.now() < datetime.fromisoformat(row["retry_at"]):
                     break
                 try:
@@ -550,6 +554,14 @@ class DeliveryOutbox:
                                 log.info("Bildirim tekrar kapısında kapatıldı (%s): %s %s %s",
                                          row["id"][:12], d.get("stock_name"),
                                          d.get("timeframe"), d.get("state"))
+                                continue
+                            if getattr(self.owner, "_son_engel", None) in {"cooldown", "saatlik_kap"}:
+                                # Hisseye özgü cooldown veya yalnız kritik olaylara
+                                # açık saatlik sınır, arkadaki BAĞIMSIZ olayı
+                                # engellememeli. Metin/medya kısmi teslimlerinde
+                                # FIFO korunur; ağ hatasında da aşağıda break edilir.
+                                if stock:
+                                    blocked_stocks.add(stock)
                                 continue
                             break
                     if (not row.get("prepared") and not row["text_sent"]

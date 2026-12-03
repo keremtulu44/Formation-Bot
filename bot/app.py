@@ -152,6 +152,21 @@ def _shutdown_bekle(seconds):
         time.sleep(min(kalan, 1.0))
 
 
+def _teslim_beklerken_uyku(notifier, seconds):
+    """Bekleyen DM teslimi varken seans dışı uyku 5 dakikaya uzamasın.
+
+    Teslim denemesi ana döngüdedir; servis ayakta değilken garanti vermez.
+    60 saniye alt sınırı boş döngüden korur ve mevcut FIFO/backoff'u değiştirmez.
+    """
+    try:
+        delivery = getattr(notifier, "_delivery", None)
+        if getattr(notifier, "enabled", False) and delivery and delivery.status().get("pending", 0):
+            return min(seconds, 60.0)
+    except Exception as exc:  # noqa: BLE001 - durum ölçümü ana döngüyü durdurmasın
+        _pkg.logger.warning("Teslim kuyruğu durumu okunamadı: %s", type(exc).__name__)
+    return seconds
+
+
 def _salt_okunur_notifier_baslangici(rows, data_dir):
     """Değiştirilemeyen uzak gönderim kuyruğunun tekrar oynatılmasını önle.
 
@@ -1152,6 +1167,7 @@ def main_loop():
                 # atlıyor; bu taban ikinci güvenlik ağı, hiçbir koşulda 0 sn uyku
                 # ile dönülmez (60 sn'de bir uyanıp durumu yeniden değerlendirir).
                 sleep_time = max(sleep_time, 60.0)
+                sleep_time = _teslim_beklerken_uyku(notifier, sleep_time)
                 _pkg.logger.info(f"BIST KAPALI - {now.strftime('%Y-%m-%d %H:%M:%S')} - {sleep_time/60:.1f}dk uyku (açılışa {wait_open/3600:.1f}sa)")
                 # Boş saatlerin tek gerçek işi: kapanan kayıtların sonucunu yaz.
                 _pkg._ileri_test_gece(now)

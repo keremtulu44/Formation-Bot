@@ -17,7 +17,7 @@ def test_help_is_not_truncated_after_real_mobile_wrapping():
     listener = TelegramCommandListener("token", "123", M.TELEGRAM_KOMUTLARI,
                                        help_text=M.KOMUT_YARDIM,
                                        response_sender=lambda uid, text: sent.append(text) or True)
-    update = {"update_id": 1, "message": {"message_id": 1, "text": "/yardim",
+    update = {"update_id": 1, "message": {"message_id": 1, "text": "/yardim detay",
               "chat": {"id": 123, "type": "private"}, "from": {"id": 123}}}
     listener.handle_update(update)
     assert sent and sent[0] == wrapped

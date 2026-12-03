@@ -362,6 +362,8 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı (yalnız sunucu ortamında)"),
         ("AI_WRAPPER_PROTOCOL", False, "ask varsayılanı (/v1/ask SSE); chat yalnız eski uyumluluk için"),
         ("AI_WRAPPER_MODEL", False, "Varsayılan fleet; yalnız public sanal model alias'ları"),
+        ("AI_TECHNICAL_TASK_MODEL", False, "Teknik analiz model profili (varsayılan deep; sohbetten bağımsız)"),
+        ("AI_MARKET_TASK_MODEL", False, "Piyasa sentezi model profili (varsayılan deep)"),
         ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
         ("MARKET_COMMENTARY_ENABLED", False, "Günlük/haftalık DM piyasa yorumu (varsayılan 1)"),
         ("MARKET_COMMENTARY_TIME", False, "Piyasa yorumu saati (varsayılan 20:20 TSİ)"),
@@ -445,10 +447,23 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     if wrapper_protocol not in {"ask", "chat"}:
         satir(WARN, "AI_WRAPPER_PROTOCOL tanınmıyor",
               "Varsayılan/değer olarak ask veya geçiş modu chat kullanın.")
-    wrapper_model = _temiz(degerler.get("AI_WRAPPER_MODEL") or "fleet").lower() or "fleet"
-    if wrapper_model not in {"fleet", "web", "fast", "deep", "code", "vision"}:
-        satir(WARN, "AI_WRAPPER_MODEL desteklenen sanal model değil",
-              "Desteklenenler: fleet, web, fast, deep, code, vision; alttaki sağlayıcı hesaplarını kullanmayın.")
+    try:
+        from ai_prompt.client import _validate_api_wrapper_model
+    except ImportError:
+        _validate_api_wrapper_model = None
+        satir(WARN, "AI model doğrulaması yapılamadı", "Önce canlı bağımlılıkları kurun.")
+    if _validate_api_wrapper_model is not None:
+        for model_key, default in (("AI_WRAPPER_MODEL", "fleet"),
+                                   ("AI_TECHNICAL_TASK_MODEL", "deep"),
+                                   ("AI_MARKET_TASK_MODEL", "deep")):
+            try:
+                _validate_api_wrapper_model(_temiz(degerler.get(model_key) or default))
+            except ValueError:
+                satir(WARN, f"{model_key} desteklenen sanal model değil",
+                      "Desteklenenler: fleet, web, fast, deep, code, vision ve belgelenmiş takma adları.")
+    if wrapper_protocol == "ask":
+        satir(OK, "AI görev modelleri: teknik ve piyasa sentezi",
+              "Varsayılan deep; AI_WRAPPER_MODEL ayrı olarak genel sohbet varsayılanıdır.")
     ai_aktif_ham = (degerler.get("AI_YORUM_AKTIF") or "1").strip().lower()
     ai_aktif = ai_aktif_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
     tanimli_saglayicilar = []

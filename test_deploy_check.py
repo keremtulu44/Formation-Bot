@@ -687,3 +687,14 @@ def test_kontrol_repo_aktif_borsapy_icin_uyarir(monkeypatch, capsys, tmp_path):
     (scripts / "install_deploy_dependencies.sh").touch()
     D.kontrol_repo()
     assert "canlı requirements borsapy içeriyor" in capsys.readouterr().out
+
+
+def test_ai_task_model_preflight_accepts_alias_and_warns_for_invalid(monkeypatch, capsys):
+    for key in ("AI_WRAPPER_MODEL", "AI_TECHNICAL_TASK_MODEL", "AI_MARKET_TASK_MODEL"):
+        monkeypatch.delenv(key, raising=False)
+    dc.kontrol_env({"AI_WRAPPER_MODEL": "auto", "AI_TECHNICAL_TASK_MODEL": "derin",
+                   "AI_MARKET_TASK_MODEL": "incorrect"})
+    output = capsys.readouterr().out
+    assert "AI_MARKET_TASK_MODEL desteklenen sanal model değil" in output
+    assert "AI_TECHNICAL_TASK_MODEL desteklenen sanal model değil" not in output
+    assert "AI_WRAPPER_MODEL desteklenen sanal model değil" not in output

@@ -137,6 +137,11 @@ def _normalize_wrapper_ask_url(base_url: str) -> str:
 
 def _validate_api_wrapper_model(model: Any) -> str:
     candidate = _clean_env_value(model).lower() or DEFAULT_API_WRAPPER_MODEL
+    candidate = {
+        "web-search": "web", "research": "web", "hizli": "fast",
+        "derin": "deep", "kod": "code", "gorsel": "vision",
+        "auto": "fleet", "default": "fleet", "free": "fleet",
+    }.get(candidate, candidate)
     if candidate not in API_WRAPPER_VIRTUAL_MODELS:
         allowed = ", ".join(API_WRAPPER_VIRTUAL_MODELS)
         raise ValueError(f"ApiWrapper model geçersiz; desteklenen sanal modeller: {allowed}")
@@ -234,6 +239,43 @@ class ApiWrapperClient:
             self._shared_client = None
 
     def ask(
+        self,
+        prompt: str,
+        *,
+        system: str | None = None,
+        model: str | None = None,
+        max_wall_seconds: float | None = None,
+    ) -> tuple[str | None, AIAttemptRecord]:
+        """Uygun özel model hatasında, kalan süre içinde fleet'i bir kez dene."""
+        from dataclasses import replace
+
+        chosen = _validate_api_wrapper_model(model or self.model)
+        started = self._clock()
+        text, first = self._ask_once(prompt, system=system, model=chosen,
+                                     max_wall_seconds=max_wall_seconds)
+        retryable = first.http_status in (400, 404) or (
+            chosen in {"web", "deep", "code", "vision"} and (
+                first.outcome == "problem" or
+                (first.http_status is not None and 500 <= first.http_status <= 599)
+            )
+        )
+        if first.ok or chosen == "fleet" or not retryable:
+            return text, first
+        remaining = None if max_wall_seconds is None else max_wall_seconds - (self._clock() - started)
+        if remaining is not None and remaining <= 0:
+            return text, first
+        text, second = self._ask_once(prompt, system=system, model="fleet",
+                                      max_wall_seconds=remaining)
+        detail = f"{chosen}={first.outcome}"
+        if first.http_status is not None:
+            detail += f" (HTTP {first.http_status})"
+        if second.detail:
+            detail += f"; fleet={second.detail}"
+        return text, replace(second, elapsed_s=round(max(0.0, self._clock() - started), 3),
+                             wait_events=first.wait_events + second.wait_events,
+                             detail=detail)
+
+    def _ask_once(
         self,
         prompt: str,
         *,
@@ -392,7 +434,7 @@ class ApiWrapperClient:
 
 MAX_CHAT_PROMPT_CHARS = 240_000
 MAX_CHAT_PROMPT_TOKENS = 131_000
-MAX_CHAT_COMPLETION_TOKENS = 8_192
+MAX_CHAT_COMPLETION_TOKENS = 2_048
 DEFAULT_CHAT_COMPLETION_TOKENS = 2_048
 
 
@@ -1299,6 +1341,7 @@ class AIClientRouter:
         system: str | None = None,
         max_wall_seconds_per_provider: float | None = None,
         max_total_seconds: float | None = None,
+        task_model: str | None = None,
     ) -> AIAskResult:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
@@ -1341,10 +1384,12 @@ class AIClientRouter:
                 budget = remaining if budget is None else min(budget, remaining)
 
             try:
+                options = {"model": task_model} if task_model and isinstance(provider, ApiWrapperClient) else {}
                 text, rec = provider.ask(
                     prompt,
                     system=system,
                     max_wall_seconds=budget,
+                    **options,
                 )
             except Exception as exc:  # noqa: BLE001 - unexpected client failure must not block Gemini
                 text = None
@@ -1507,6 +1552,7 @@ class AIClientRouter:
         max_words: int = API_MAX_WORDS,
         max_wall_seconds_per_provider: float | None = None,
         max_total_seconds: float | None = None,
+        task_model: str | None = None,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
         usr_prompt = str(bundle["user"])
@@ -1526,6 +1572,7 @@ class AIClientRouter:
                 system=sys_prompt,
                 max_wall_seconds_per_provider=max_wall_seconds_per_provider,
                 max_total_seconds=max_total_seconds,
+                task_model=task_model,
             )
             return {
                 "ok": result.ok,
@@ -1568,10 +1615,12 @@ class AIClientRouter:
                 budget = remaining if budget is None else min(budget, remaining)
 
             try:
+                options = {"model": task_model} if task_model and isinstance(provider, ApiWrapperClient) else {}
                 text, rec = provider.ask(
                     usr_prompt,
                     system=sys_prompt,
                     max_wall_seconds=budget,
+                    **options,
                 )
             except Exception as exc:  # noqa: BLE001 - unexpected provider failure must not block fallback
                 text = None

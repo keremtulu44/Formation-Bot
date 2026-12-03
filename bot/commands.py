@@ -394,7 +394,18 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 
 
 def _komut_yardim(_arguman: str) -> str:
-    return _pkg.KOMUT_YARDIM
+    if str(_arguman or "").strip().lower() in {"detay", "tum", "tüm"}:
+        return _pkg.KOMUT_YARDIM
+    return (
+        "🧭 Başlamak için /menu yazın.\n"
+        "📊 /formasyonlar ve /panel: son analiz ve genel görünüm\n"
+        "🔎 /grafik THYAO 4s: grafik · /tara THYAO: yeni tarama\n"
+        "🤖 /ai THYAO ve /sohbet: özel DM'de AI araçları\n"
+        "📈 /karne · /durum: performans ve sistem durumu\n"
+        "✖️ /iptal: devam eden hisse seçimini iptal et\n"
+        "Ayrıntılı komut listesi: /yardim detay\n"
+        "Grupta yalnız yetkili yöneticilerin izin verilen komutları çalışır."
+    )
 
 
 def _komut_menu(_arguman: str) -> str:
@@ -570,8 +581,10 @@ def _komut_ai(arguman: str):
             return "🔒 /ai komutu yalnızca özel sahip DM'inde çalışır."
 
     parcalar = [p.strip() for p in str(arguman or "").split() if p.strip()]
-    if not parcalar:
-        return "Kullanım: /ai HISSE [1s|2s|4s|1g]\nÖrnek: /ai BIMAS 4s"
+    if not parcalar or len(parcalar) > 2:
+        return ("Kullanım: /ai HISSE [1s|2s|4s|1g]\n"
+                "Örnek: /ai THYAO 1g\n"
+                "Zaman dilimi yazılmazsa ana odak 4 saattir; diğer zaman dilimleri de bağlam olarak incelenir.")
 
     hisse = parcalar[0].upper()
     if hisse.endswith(".IS"):
@@ -621,9 +634,11 @@ def _komut_ai(arguman: str):
                 _pkg._ai_aktif_is.clear()
             raise
 
+    varsayilan_notu = " (varsayılan)" if len(parcalar) == 1 else ""
     return ArkaPlanYaniti(
-        f"⏳ AI analizi hazırlanıyor: {hisse} · {_tf_kisa(tf)} "
-        "(AI API → Gemini #1 → Gemini #2). Sonuç hazır olunca DM'e gelecek.",
+        f"⏳ {hisse} için AI analizi hazırlanıyor. Ana odak: {_tf_kisa(tf)}{varsayilan_notu}.\n"
+        "Diğer zaman dilimleri de mevcut veriye göre bağlam olarak incelenir. "
+        "Sonuç hazır olunca DM'e gelecek.",
         baslat,
     )
 
@@ -743,8 +758,10 @@ class _SohbetKomutu:
         if note:
             lines.append(note)
         lines.extend([
-            "Mesajlarını doğrudan yaz; yanıt aynı Telegram mesajında akacak.",
-            "/sohbet model <id> ile listeden/servis alias'ından seç; /sohbet kapat ile durdur.",
+            "Mesajlarını doğrudan yaz; yanıt hazır olduğunda aynı mesajda gösterilir.",
+            "Web modelinde canlı aramanın kullanıldığı her zaman doğrulanamaz; önemli bilgileri kaynaklarından kontrol et.",
+            "Vision seçimi tek başına görsel göndermez; bu sohbet şu anda metinle çalışır.",
+            "/sohbet model <id> ile listeden seç; /sohbet kapat ile durdur.",
         ])
         return TelegramReply("\n".join(lines), self._keyboard(models))
 
@@ -767,9 +784,24 @@ class _SohbetKomutu:
         def stream(on_delta):
             result = service["run"](chat_id, prompt, on_delta=on_delta)
             if result.ok and result.text:
-                return result.text
+                notes = []
+                provider = getattr(result, "provider", None)
+                actual_model = getattr(result, "model", None)
+                if provider and provider != "api_wrapper":
+                    notes.append("Seçili servis yanıt vermedi; yanıt yedek sağlayıcıdan geldi.")
+                elif actual_model and actual_model != model:
+                    notes.append(f"{model} kullanılamadı; yanıt {actual_model} yedeğinden geldi.")
+                if model == "web":
+                    notes.append("Canlı web araması doğrulanamıyor; güncel bilgileri kaynaklarından kontrol et.")
+                return result.text + ("\n\n⚠️ " + " ".join(notes) if notes else "")
             if result.text:
                 return result.text + "\n\n⚠️ Yanıt akışı kesildi; yeniden deneyin."
+            attempts = getattr(result, "attempts", ())
+            statuses = {getattr(a, "http_status", None) for a in attempts if getattr(a, "provider", "") == "api_wrapper"}
+            if 429 in statuses:
+                return "❌ ApiWrapper kota veya hız sınırına ulaştı; yedeklerden de yanıt alınamadı."
+            if statuses & {401, 403}:
+                return "❌ ApiWrapper anahtarını veya yetkisini kontrol edin; yedeklerden de yanıt alınamadı."
             return "❌ Şu anda AI yanıtı alınamadı. Biraz sonra yeniden deneyin."
 
         return TelegramStreamReply(prefix=f"🤖 Sohbet · {model}", stream=stream)

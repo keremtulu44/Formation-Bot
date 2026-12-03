@@ -69,7 +69,8 @@ PUBLIC_ADMIN_KOMUT_MENUSU = (
 )
 
 DM_KOMUT_MENUSU = (
-    ("menu", "Ana komutlar butonlu yan menü"),
+    ("menu", "Ana menü ve yönlendirme"),
+    ("iptal", "Devam eden hisse seçimini iptal et"),
     ("ai", "Canlı çoklu-TF AI ve KAP teknik özeti (DM)"),
     ("piyasa", "XAUUSD, XAGUSD ve XU100 günlük/haftalık AI yorumu (DM)"),
     ("sohbet", "Model seçerek AI ile sohbet et (DM)"),
@@ -111,9 +112,9 @@ Al/sat emri, hedef fiyat, "kesin gider" iddiası yok. Başarısız kırılımlar
 ⚠️ YATIRIM TAVSİYESİ DEĞİLDİR
 Her şey otomatik formasyon tespitidir: haber, bilanço, KAP veya kişisel görüş içermez. Getiri garantisi yoktur; geçmiş performans geleceği göstermez. Karar ve sorumluluk size aittir. Veri Yahoo Finance üzerinden gelir; gecikme veya kesinti olabilir.
 
-🧭 Bot yalnız fiyat/hacim verisini ve formasyon geometrisini (üçgen, kama, bayrak) görür; bunun dışındaki hiçbir bilgiyi değerlendirmez.
+🧭 Teknik formasyonlar fiyat/hacim verisi ve formasyon geometrisine dayanır. Sahip DM'indeki isteğe bağlı AI yorumları ayrıca mevcut KAP ve haber bağlamını kullanabilir; public bildirimlerle karıştırmayın.
 
-Komutlar yalnızca hesap sahibinin özel mesajında çalışır.
+Tüm komutlar sahibin özel DM'inde çalışır. Yapılandırılmış gruplarda yöneticiler izin verilen okuma komutlarını kullanabilir; kanal gönderileri komut kabul etmez.
 X: @bisthisseveri · Bu mesaj zaman zaman güncellenir."""
 
 

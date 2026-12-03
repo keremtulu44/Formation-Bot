@@ -83,6 +83,9 @@ Render liveness yanıtı gelebilir.
   `Authorization: Bearer` başlığında gider. Production base URL sabittir:
   `https://apiwrapper.onrender.com`; wrapper URL'si, anahtarı veya provider
   hesapları Telegram/URL/log/client'a taşınmaz. Gemini yedekleri isteğe bağlıdır.
+  `AI_WRAPPER_MODEL` genel sohbet varsayılanıdır; `/v1/ask` modunda teknik analiz
+  `AI_TECHNICAL_TASK_MODEL`, piyasa sentezi `AI_MARKET_TASK_MODEL` kullanır
+  (ikisinin varsayılanı `deep`). `deploy_check.py` bu ayarları doğrular.
 - Günlük/haftalık piyasa yorumu için `MARKET_COMMENTARY_ENABLED` varsayılanı `1`,
   saat `20:20` TSİ'dir. Günlük haberli rapor için **Exa tek arama sağlayıcısıdır**;
   `EXA_API_KEY` Render'da secret olmalı. İstek `https://api.exa.ai/search`

@@ -519,3 +519,66 @@ def test_secret_redaction_and_deploy_check_partial_wrapper_warning(monkeypatch, 
     deploy_check.kontrol_env({}, canli_mod=False)
     out = capsys.readouterr().out
     assert "AI_WRAPPER_BASE_URL override tanımlı ama AI_WRAPPER_API_KEY eksik" in out
+
+
+@pytest.mark.parametrize("model,status", [("deep", 500), ("code", 400), ("fast", 404), ("web", 503), ("vision", 502)])
+def test_special_model_failure_retries_fleet_once(model, status):
+    calls = []
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload["model"])
+        if len(calls) == 1:
+            return httpx.Response(status)
+        return httpx.Response(200, text='data: {"status":"done","text":"ok"}\n')
+    client = ApiWrapperClient("https://wrap.example.test", "key", model=model,
+                              transport=httpx.MockTransport(handler))
+    text, rec = client.ask("question")
+    assert calls == [model, "fleet"]
+    assert text == "ok" and rec.model == "fleet" and rec.ok
+    assert model in rec.detail
+
+
+@pytest.mark.parametrize("status", [401, 403, 429])
+def test_special_model_auth_and_rate_errors_are_not_retried(status):
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(status)
+    client = ApiWrapperClient("https://wrap.example.test", "key", model="deep",
+                              transport=httpx.MockTransport(handler))
+    _, rec = client.ask("question")
+    assert len(calls) == 1 and rec.http_status == status
+
+
+def test_special_model_problem_retries_fleet_but_default_does_not():
+    calls = []
+    def handler(request):
+        calls.append(json.loads(request.content)["model"])
+        return httpx.Response(200, text='data: {"status":"problem"}\n')
+    client = ApiWrapperClient("https://wrap.example.test", "key", model="deep",
+                              transport=httpx.MockTransport(handler))
+    _, rec = client.ask("question")
+    assert calls == ["deep", "fleet"] and rec.outcome == "problem"
+
+
+def test_task_model_is_independent_of_default_and_falls_back_to_fleet():
+    calls = []
+    def handler(request):
+        model = json.loads(request.content)["model"]
+        calls.append(model)
+        if model == "deep":
+            return httpx.Response(200, text='data: {"status":"problem"}\n')
+        return httpx.Response(200, text='data: {"status":"done","text":"ok"}\n')
+    provider = ApiWrapperClient("https://wrap.example.test", "key", model="fleet",
+                                transport=httpx.MockTransport(handler))
+    router = AIClientRouter([provider])
+    result = router.ask("prompt", task_model="deep")
+    assert result.ok and result.model == "fleet" and calls == ["deep", "fleet"]
+    assert provider.model == "fleet"
+
+
+def test_api_wrapper_aliases_normalize_to_public_models():
+    from ai_prompt.client import _validate_api_wrapper_model
+    assert _validate_api_wrapper_model("web-search") == "web"
+    assert _validate_api_wrapper_model("derin") == "deep"
+    assert _validate_api_wrapper_model("auto") == "fleet"
