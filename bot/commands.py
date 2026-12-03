@@ -1541,6 +1541,15 @@ def _komut_durum(_arguman: str) -> str:
                 ok_n = int(oturum.get("ok") or 0)
                 yedek_n = sum(int(v or 0) for k, v in oturum.items() if k != "ok")
                 ai_parcalar.append(f"oturum {ok_n} ok / {yedek_n} düz kart")
+                nedenler = {"stale_or_unknown_data": "veri tazeliği", "all_providers_failed": "sağlayıcı",
+                            "validation_failed": "yanıt doğrulama", "packet_error": "veri paketi",
+                            "client_error": "istemci", "prompt_error": "prompt", "no_providers": "sağlayıcı yok",
+                            "insufficient_1h": "1s veri eksik", "disabled": "kapalı", "no_target": "hedef kapalı",
+                            "not_configured": "yapılandırma", "format_error": "kart biçimi", "other": "diğer"}
+                detay = [f"{nedenler[k]} {int(v)}" for k, v in oturum.items()
+                         if k in nedenler and int(v or 0) > 0]
+                if detay:
+                    ai_parcalar.append("neden: " + ", ".join(detay))
             satirlar.append(" · ".join(ai_parcalar))
         else:
             satirlar.append("🤖 AI yorum: kapalı")

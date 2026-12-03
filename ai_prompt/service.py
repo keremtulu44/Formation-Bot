@@ -63,6 +63,13 @@ def _note_alarm_outcome(outcome: Mapping[str, Any]) -> None:
         "validation_failed",
         "packet_error",
         "client_error",
+        "prompt_error",
+        "no_providers",
+        "insufficient_1h",
+        "disabled",
+        "no_target",
+        "not_configured",
+        "format_error",
     }:
         reason = "other"
     with _AI_ALARM_LOCK:
@@ -669,12 +676,16 @@ def enrich_alarm_with_ai(
     if not isinstance(alert_data, dict):
         return False
     if not config.ai_yorum_enabled():
+        _note_alarm_outcome({"reason": "disabled"})
         return False
     if not (config.ai_yorum_dm_enabled() or config.ai_yorum_public_enabled()):
+        _note_alarm_outcome({"reason": "no_target"})
         return False
     if router is None and not is_ai_configured():
+        _note_alarm_outcome({"reason": "not_configured"})
         return False
     if df_1h is None or not isinstance(df_1h, pd.DataFrame) or df_1h.empty:
+        _note_alarm_outcome({"reason": "insufficient_1h"})
         return False
 
     stock = str(alert_data.get("stock_name") or "").strip().upper()
@@ -725,16 +736,19 @@ def enrich_alarm_with_ai(
         router=router,
         kap_arsiv_yolu=kap_arsiv_yolu,
     )
-    _note_alarm_outcome(outcome)
     alert_data["ai_yorum_durum"] = "ok" if outcome.get("ok") else outcome.get("reason", "hata")
     if not outcome.get("ok"):
+        _note_alarm_outcome(outcome)
         return False
 
     try:
         message = format_ai_alarm_message(alert_data, outcome["visible_text"])
     except ValueError as exc:
+        alert_data["ai_yorum_durum"] = "format_error"
+        _note_alarm_outcome({"reason": "format_error"})
         logger.warning("AI alarm biçimlenemedi (%s %s): %s -> düz kart", stock, tf, exc)
         return False
+    _note_alarm_outcome(outcome)
     alert_data["ai_yorum_mesaji"] = message
     res = outcome.get("result")
     if res is not None:
