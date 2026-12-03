@@ -70,46 +70,64 @@ MENU_BUTONLARI_PUBLIC = (
 MENU_KOMUTLARI_DM = frozenset(komut for _, komut in MENU_BUTONLARI_DM)
 MENU_KOMUTLARI_PUBLIC = frozenset(komut for _, komut in MENU_BUTONLARI_PUBLIC)
 
-MENU_METNI_DM = (
-    "🧭 Ana menü — bir butona dokun, komut çalışsın.\n"
-    "📋 Analiz: panel · formasyonlar · canlı · özet · sıkışanlar · kırılım · retest · stabil\n"
-    "🔎 Yeni analiz: tara · grafik · AI yorum · piyasa yorumu · AI sohbet · test\n"
-    "📊 Bilgi: durum · akış · karne · ölçüm · teşhis · yardım\n"
-    "Komutla da yazabilirsin: /panel · /formasyonlar · /durum · /yardim"
-)
+# Kategoriler mevcut komut listesini kullanır; gösterim yetki vermez.
+MENU_BOLUMLERI = {
+    "piyasa": ("📊 Piyasa ve formasyonlar", ("panel", "formasyonlar", "canli", "ozet", "sikisanlar", "kirilim", "retest", "stabil")),
+    "hisse": ("🔎 Hisse incele", ("grafik", "ai", "tara")),
+    "asistan": ("🤖 AI ve alıştırma", ("piyasa", "sohbet", "test")),
+    "bilgi": ("📈 Performans ve durum", ("karne", "olcum", "durum", "akis", "teshis", "yardim")),
+}
 
+MENU_METNI_DM = (
+    "🧭 Formation-Bot ana menü\n"
+    "Ne yapmak istersin? Bir bölüm seç.\n"
+    "Hisse incele bölümünde grafik, AI yorum veya tarama için yönlendirilirsin.\n"
+    "Doğrudan komutlar da çalışır: /ai THYAO · /grafik THYAO 4s · /yardim"
+)
 MENU_METNI_PUBLIC = (
-    "🧭 Ana menü — bir butona dokun, komut çalışsın.\n"
-    "📋 Analiz: panel · formasyonlar · canlı · özet · sıkışanlar · kırılım · retest · stabil\n"
-    "📊 Bilgi: durum · karne · ölçüm · teşhis · yardım\n"
-    "Komutla da yazabilirsin: /panel · /formasyonlar · /durum · /yardim"
+    "🧭 Grup menüsü\nBir bölüm seç. Komutlar bu grupta yetkili yöneticilere açıktır; "
+    "özel AI ve yeni analiz araçları sahibin DM'indedir."
 )
 
 
 def menu_butonlari(public: bool = False) -> tuple:
-    """Sohbet tipine göre buton listesi (public yalnız okuma komutları)."""
     return MENU_BUTONLARI_PUBLIC if public else MENU_BUTONLARI_DM
 
 
 def menu_metni(public: bool = False) -> str:
-    """`/menu` mesaj gövdesi (klavye dinleyici tarafından eklenir)."""
     return MENU_METNI_PUBLIC if public else MENU_METNI_DM
 
 
 def menu_klavyesi(public: bool = False) -> dict:
-    """Inline klavye sözlüğü (Telegram `reply_markup` biçimi).
+    bolumler = ("piyasa", "bilgi") if public else ("piyasa", "hisse", "asistan", "bilgi")
+    buttons = [{"text": MENU_BOLUMLERI[key][0], "callback_data": f"nav:section:{key}"} for key in bolumler]
+    return {"inline_keyboard": [buttons[i:i + 2] for i in range(0, len(buttons), 2)]}
 
-    İki sütunlu düzen; tek kalan son buton tek sütunda durur.
-    """
-    butonlar = menu_butonlari(public=public)
-    satirlar = []
-    for i in range(0, len(butonlar), 2):
-        satir = [
-            {"text": etiket, "callback_data": f"{MENU_CALLBACK_PREFIX}{komut}"}
-            for etiket, komut in butonlar[i:i + 2]
-        ]
-        satirlar.append(satir)
-    return {"inline_keyboard": satirlar}
+
+def bolum_klavyesi(bolum: str, public: bool = False, allowed=None) -> dict:
+    if bolum not in MENU_BOLUMLERI or (public and bolum not in {"piyasa", "bilgi"}):
+        raise ValueError("Geçersiz menü bölümü")
+    labels = dict((command, label) for label, command in menu_butonlari(public))
+    buttons = []
+    for command in MENU_BOLUMLERI[bolum][1]:
+        if command not in labels or (public and allowed is not None and command not in allowed):
+            continue
+        callback = f"nav:begin:{command}" if not public and command in {"grafik", "ai", "tara"} else f"menu:{command}"
+        buttons.append({"text": labels[command], "callback_data": callback})
+    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+    rows.append([{"text": "↩️ Ana menü", "callback_data": "menu:menu"}])
+    return {"inline_keyboard": rows}
+
+
+def zaman_klavyesi(nonce: str) -> dict:
+    buttons = [{"text": label, "callback_data": f"nav:tf:{nonce}:{tf}"}
+               for label, tf in (("1 saat", "1s"), ("2 saat", "2s"), ("4 saat", "4s"), ("Günlük", "1g"))]
+    return {"inline_keyboard": [buttons[:2], buttons[2:],
+            [{"text": "✖️ İptal", "callback_data": "nav:cancel"}]]}
+
+
+def iptal_klavyesi() -> dict:
+    return {"inline_keyboard": [[{"text": "✖️ İptal", "callback_data": "nav:cancel"}]]}
 
 
 def geri_donus_klavyesi() -> dict:

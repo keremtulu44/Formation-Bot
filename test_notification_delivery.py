@@ -846,3 +846,45 @@ def test_v1_v2_summary_hours_default_and_post_close_diff_formatting(monkeypatch)
     monkeypatch.setattr(config, "POST_CLOSE_ONLY_ON_DIFF", False)
     assert config.post_close_only_on_diff_enabled() is False
 
+
+
+@pytest.mark.parametrize("reason", ["cooldown", "saatlik_kap"])
+def test_blocked_unsent_head_does_not_starve_independent_alert(tmp_path, monkeypatch, reason):
+    monkeypatch.setenv("TELEGRAM_GRAFIK", "yok")
+    events = []
+    notifier = owner(events)
+    blocked = {"value": True}
+    def can_send(stock, *args, **kwargs):
+        if stock == "TCELL" and blocked["value"]:
+            notifier._son_engel = reason
+            return False
+        notifier._son_engel = None
+        return True
+    notifier.can_send = can_send
+    box = DeliveryOutbox(notifier, tmp_path)
+    assert not box.submit(alert("TCELL"))
+    assert box.submit(alert("SISE", identity="other"))
+    assert events == ["text:SISE"]
+    assert box.status()["pending"] == 1
+    blocked["value"] = False
+    assert box.flush(force=True) == 1
+    assert events == ["text:SISE", "text:TCELL"]
+
+
+def test_blocked_head_keeps_same_stock_event_order(tmp_path, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_GRAFIK", "yok")
+    events = []
+    notifier = owner(events)
+    def can_send(stock, pattern, tf, state, **kwargs):
+        if stock == "TCELL" and state == "KIRILIM_TEYITLI":
+            notifier._son_engel = "cooldown"
+            return False
+        notifier._son_engel = None
+        return True
+    notifier.can_send = can_send
+    box = DeliveryOutbox(notifier, tmp_path)
+    assert not box.submit(alert())
+    assert not box.submit(alert(identity="next", state="RETEST_BASARILI"))
+    assert box.submit(alert("SISE", identity="independent"))
+    assert events == ["text:SISE"]
+    assert box.status()["pending"] == 2

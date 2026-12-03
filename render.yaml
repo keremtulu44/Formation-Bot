@@ -175,6 +175,11 @@ services:
         value: "ask"
       - key: AI_WRAPPER_MODEL
         value: "fleet"
+      # Görev modelleri sohbet varsayılanından bağımsızdır.
+      - key: AI_TECHNICAL_TASK_MODEL
+        value: "deep"
+      - key: AI_MARKET_TASK_MODEL
+        value: "deep"
       - key: GEMINI_API_KEY_1
         sync: false
       - key: GEMINI_API_KEY_2

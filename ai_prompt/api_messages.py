@@ -648,6 +648,11 @@ def build_api_prompt(
             f"üst sınır {budget_profile.system_hard_max} ({budget_profile.name})."
         )
 
+    # Toplam sınırı da kullanıcı bölümü oluşturulmadan uygula: aksi halde
+    # sığmayan paket sağlayıcı katmanında yapısal etiketlerin ortasından kesilir.
+    effective_user_max = min(effective_user_max, budget_profile.total_hard_max - utf16_len(system_text))
+    if effective_user_max < 500:
+        raise ValueError("Sistem yönergesinden sonra kullanıcı verisi için yeterli prompt bütçesi yok.")
     base_extras = _normalize_extra_sections(extra_sections)
 
     def _extras_for_stage(stage: int) -> list[tuple[str, str]]:
@@ -695,6 +700,8 @@ def build_api_prompt(
             if utf16_len(user_text) <= effective_user_max:
                 break
     if utf16_len(user_text) > effective_user_max:
+        if utf16_len(system_text) + utf16_len(user_text) > budget_profile.total_hard_max:
+            raise ValueError("API toplam prompt bütçesi aşıldı; veriler sessizce kesilmedi.")
         raise ValueError(
             f"API user prompt {utf16_len(user_text)} karakter/birim; üst sınır {effective_user_max}. "
             "Veriler sessizce kesilmedi."

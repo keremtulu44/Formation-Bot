@@ -1009,8 +1009,14 @@ class TelegramNotifier:
             self._public_kuyruk.append(kayit)
             if isinstance(veri, dict) and veri.get("goruntular"):
                 self._public_grafik[self._public_kuyruk_anahtari(kayit)] = veri
-        self._public_durum_kaydet()
-        self._delivery.remember_public(data)
+        kaydedildi = self._public_durum_kaydet()
+        if kaydedildi is False:
+            # Kuyruk yazılamadıysa ayrı teslim defterine kalıcı mühür basmak,
+            # restart'ta kaybolan olayı tekrar üretmeyi de engellerdi. Olay bu
+            # süreçte bellekte kalır; disk düzelirse sonraki checkpoint korur.
+            logger.error("Public olay yalnız bellekte; kalıcı kuyruk yazılamadı (%s)", anahtar)
+        else:
+            self._delivery.remember_public(data)
         return True
 
     def _public_kuyruk_anahtari(self, kayit: Dict) -> str:

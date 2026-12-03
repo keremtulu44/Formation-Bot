@@ -1232,3 +1232,15 @@ def test_stabil_public_grafikler_4h_1d_mevcut_album_yolundan_gider(
     assert chat_id == "-1001234567890"
     assert notifier.public_grafik_gonderilen == 2
     assert not any(os.path.exists(path) for path in yollar)
+
+
+def test_public_persistence_failure_does_not_write_delivery_history(monkeypatch, grup_notifier, caplog):
+    n = grup_notifier
+    event = _olay(stock="TEST", formation_id="disk-error")
+    remembered = []
+    monkeypatch.setattr(n, "_public_durum_kaydet", lambda: False)
+    monkeypatch.setattr(n._delivery, "remember_public", lambda data: remembered.append(data))
+    assert n.public_kuyruk(event)
+    assert len(n._public_kuyruk) == 1  # best effort while process remains alive
+    assert remembered == []  # restart may retry instead of suppressing a lost event
+    assert "yalnız bellekte" in caplog.text

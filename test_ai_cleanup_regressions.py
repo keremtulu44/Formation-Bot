@@ -114,7 +114,8 @@ def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms
     alert2 = _sample_alert_data()
     assert service.enrich_alarm_with_ai(alert1, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
     assert service.enrich_alarm_with_ai(alert2, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
-    assert wrapper_calls["n"] == 1  # İkinci alarmda ApiWrapper HİÇ çağrılmadı!
+    # İlk alarmda deep başarısızsa fleet bir kez denenir; ikinci alarmda cooldown atlar.
+    assert wrapper_calls["n"] == 2
     assert gem_calls["n"] == 2
 
 

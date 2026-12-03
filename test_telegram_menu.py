@@ -90,12 +90,10 @@ def test_klavye_dm_public_ayrimi():
     pub = M.menu_klavyesi(public=True)
     dm_komutlar = {b["callback_data"] for s in dm["inline_keyboard"] for b in s}
     pub_komutlar = {b["callback_data"] for s in pub["inline_keyboard"] for b in s}
-    assert "menu:ai" in dm_komutlar and "menu:test" in dm_komutlar
-    assert "menu:sohbet" in dm_komutlar and "menu:sohbet" not in pub_komutlar
-    assert "menu:piyasa" in dm_komutlar and "menu:piyasa" not in pub_komutlar
-    assert "menu:ai" not in pub_komutlar and "menu:test" not in pub_komutlar
-    assert "menu:tara" in dm_komutlar and "menu:tara" not in pub_komutlar
-    assert "menu:panel" in pub_komutlar and "menu:durum" in pub_komutlar
+    assert dm_komutlar == {"nav:section:piyasa", "nav:section:hisse", "nav:section:asistan", "nav:section:bilgi"}
+    assert pub_komutlar == {"nav:section:piyasa", "nav:section:bilgi"}
+    hisse = {b["callback_data"] for s in M.bolum_klavyesi("hisse")["inline_keyboard"] for b in s}
+    assert {"nav:begin:ai", "nav:begin:grafik", "nav:begin:tara"} <= hisse
     # Her satır en fazla 2 buton; callback_data 64 bayt sınırında.
     for klavye in (dm, pub):
         for satir in klavye["inline_keyboard"]:
@@ -141,7 +139,7 @@ def test_dm_menu_butonu_tam_klavyeyi_yeniler():
     govdeler = session.send_message_govdeleri()
     assert len(govdeler) == 1
     butonlar = [b for s in govdeler[0]["reply_markup"]["inline_keyboard"] for b in s]
-    assert any(b["callback_data"] == "menu:ai" for b in butonlar)
+    assert any(b["callback_data"] == "nav:section:hisse" for b in butonlar)
 
 
 def test_gecersiz_callback_verisi_yok_sayilir():
@@ -283,9 +281,9 @@ def test_menu_komutu_dm_tam_klavye_ekler():
     govdeler = session.send_message_govdeleri()
     assert len(govdeler) == 1
     butonlar = [b for s in govdeler[0]["reply_markup"]["inline_keyboard"] for b in s]
-    assert any(b["callback_data"] == "menu:panel" for b in butonlar)
-    assert any(b["callback_data"] == "menu:ai" for b in butonlar)
-    assert "AI yorum" in govdeler[0]["text"] and "test" in govdeler[0]["text"]
+    assert any(b["callback_data"] == "nav:section:piyasa" for b in butonlar)
+    assert any(b["callback_data"] == "nav:section:hisse" for b in butonlar)
+    assert "Hisse incele" in govdeler[0]["text"]
 
 
 def test_menu_komutu_public_okuma_klavye_ekler():
@@ -305,7 +303,7 @@ def test_menu_komutu_public_okuma_klavye_ekler():
     govdeler = session.send_message_govdeleri()
     assert len(govdeler) == 1
     butonlar = [b for s in govdeler[0]["reply_markup"]["inline_keyboard"] for b in s]
-    assert any(b["callback_data"] == "menu:panel" for b in butonlar)
+    assert any(b["callback_data"] == "nav:section:piyasa" for b in butonlar)
     assert not any(b["callback_data"] == "menu:ai" for b in butonlar)
     assert "AI yorum" not in govdeler[0]["text"]
     assert "Yeni analiz" not in govdeler[0]["text"]
@@ -352,3 +350,138 @@ def test_slash_menuleri_menu_icerir():
     varsayilan = {k for k, _ in metinler.VARSAYILAN_KOMUT_MENUSU}
     assert varsayilan == {"menu", "durum", "yardim"}
     assert not varsayilan & {"ai", "yorum", "piyasa", "sohbet", "test", "tara", "grafik"}
+
+
+def test_menu_background_reply_starts_only_after_successful_delivery():
+    from telegram_commands import ArkaPlanYaniti
+
+    started = []
+    session = SahteSession()
+    listener = _dinleyici(session, handlers={
+        "piyasa": lambda _: ArkaPlanYaniti("Hazırlanıyor", lambda: started.append(True)),
+    })
+    assert listener.handle_update(_callback_guncelleme(101, "menu:piyasa")) == "Hazırlanıyor"
+    assert started == [True]
+    assert session.send_message_govdeleri()[0]["reply_markup"]
+    listener.handle_update(_callback_guncelleme(101, "menu:piyasa"))
+    assert started == [True]
+
+
+def test_menu_background_reply_is_not_started_on_failed_delivery():
+    from telegram_commands import ArkaPlanYaniti
+
+    class FailingSession(SahteSession):
+        def post(self, url, json=None, timeout=None):
+            if url.endswith("/sendMessage"):
+                return SahteYanit(500)
+            return super().post(url, json=json, timeout=timeout)
+
+    started = []
+    listener = _dinleyici(FailingSession(), handlers={
+        "piyasa": lambda _: ArkaPlanYaniti("Hazırlanıyor", lambda: started.append(True)),
+    })
+    assert listener.handle_update(_callback_guncelleme(102, "menu:piyasa")) is None
+    assert started == []
+
+
+def test_start_shows_menu_for_authorized_owner():
+    session = SahteSession()
+    listener = _dinleyici(session, handlers={"start": lambda _: "eski uzun yardım"})
+    update = {"update_id": 103, "message": {"message_id": 7, "date": int(time.time()),
+              "chat": {"id": int(CHAT_ID), "type": "private"}, "text": "/start"}}
+    listener.handle_update(update)
+    assert session.send_message_govdeleri()[0]["reply_markup"] == M.menu_klavyesi()
+
+
+def _message(update_id, text, chat_id=CHAT_ID):
+    return {"update_id": update_id, "message": {"message_id": update_id, "date": int(time.time()),
+            "chat": {"id": int(chat_id), "type": "private"}, "text": text}}
+
+
+def test_hisse_wizard_routes_symbol_and_timeframe_to_real_handler_once():
+    from telegram_commands import ArkaPlanYaniti
+    started, args = [], []
+    def handler(arg):
+        args.append(arg)
+        return ArkaPlanYaniti("Hazırlanıyor", lambda: started.append(arg))
+    session = SahteSession()
+    listener = _dinleyici(session, handlers={"menu": lambda _: "menu", "ai": handler})
+    listener.handle_update(_callback_guncelleme(201, "nav:begin:ai"))
+    listener.handle_update(_message(202, "thyao"))
+    keyboard = session.send_message_govdeleri()[-1]["reply_markup"]["inline_keyboard"]
+    data = keyboard[1][0]["callback_data"]  # 4 saat
+    listener.handle_update(_callback_guncelleme(203, data))
+    listener.handle_update(_callback_guncelleme(204, data))
+    assert args == ["THYAO 4s"] and started == ["THYAO 4s"]
+    assert "eskidi" in session.send_message_govdeleri()[-1]["text"]
+
+
+def test_wizard_cancel_and_wrong_owner():
+    session = SahteSession()
+    calls = []
+    listener = _dinleyici(session, handlers={"menu": lambda _: "menu", "grafik": lambda a: calls.append(a)})
+    listener.handle_update(_callback_guncelleme(210, "nav:begin:grafik", chat_id="9999999999", kullanici_id=9999999999))
+    assert listener._flow is None
+    listener.handle_update(_callback_guncelleme(211, "nav:begin:grafik"))
+    listener.handle_update(_message(212, "/iptal"))
+    assert listener._flow is None and calls == []
+    assert "iptal" in session.send_message_govdeleri()[-1]["text"].lower()
+
+
+def test_public_category_admin_gate_and_allowed_commands():
+    session = SahteSession()
+    listener = _public_dinleyici(session, yonetici=True, public_komutlar=("menu", "panel"))
+    listener.handle_update(_callback_guncelleme(220, "nav:section:piyasa", chat_id=GRUP_ID,
+                                                chat_tipi="supergroup", kullanici_id=42))
+    buttons = [b["callback_data"] for row in session.send_message_govdeleri()[-1]["reply_markup"]["inline_keyboard"] for b in row]
+    assert "menu:panel" in buttons and "menu:formasyonlar" not in buttons
+    listener.handle_update(_callback_guncelleme(221, "nav:begin:ai", chat_id=GRUP_ID,
+                                                chat_tipi="supergroup", kullanici_id=42))
+    assert listener._flow is None
+    denied = _public_dinleyici(SahteSession(), yonetici=False, public_komutlar=("menu", "panel"))
+    denied.handle_update(_callback_guncelleme(222, "nav:section:piyasa", chat_id=GRUP_ID,
+                                              chat_tipi="supergroup", kullanici_id=43))
+    assert denied._session.send_message_govdeleri() == []
+
+
+def test_scan_wizard_uses_confirmation_without_timeframe():
+    session = SahteSession()
+    args = []
+    listener = _dinleyici(session, handlers={"tara": lambda arg: args.append(arg) or "Sırada"})
+    listener.handle_update(_callback_guncelleme(230, "nav:begin:tara"))
+    listener.handle_update(_message(231, "THYAO"))
+    data = session.send_message_govdeleri()[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+    listener.handle_update(_callback_guncelleme(232, data))
+    assert args == ["THYAO"]
+
+
+def test_invalid_or_expired_symbol_does_not_reach_handler():
+    session = SahteSession()
+    listener = _dinleyici(session, handlers={"grafik": lambda _: pytest.fail("unexpected handler")})
+    listener.handle_update(_callback_guncelleme(240, "nav:begin:grafik"))
+    listener.handle_update(_message(241, "???"))
+    assert "Geçerli" in session.send_message_govdeleri()[-1]["text"]
+    listener._flow["created"] -= 601
+    listener.handle_update(_message(242, "THYAO"))
+    assert listener._flow is None
+    assert "doldu" in session.send_message_govdeleri()[-1]["text"]
+
+
+def test_retry_preserves_wizard_keyboard():
+    class RetrySession(SahteSession):
+        def __init__(self):
+            super().__init__()
+            self.fail = False
+        def post(self, url, json=None, timeout=None):
+            if self.fail and url.endswith("/sendMessage"):
+                self.fail = False
+                return SahteYanit(500)
+            return super().post(url, json=json, timeout=timeout)
+    session = RetrySession()
+    listener = _dinleyici(session, handlers={"ai": lambda _: "ok"})
+    listener.handle_update(_callback_guncelleme(250, "nav:begin:ai"))
+    session.fail = True
+    update = _message(251, "THYAO")
+    assert listener.handle_update(update) is None
+    listener.handle_update(update)
+    assert session.send_message_govdeleri()[-1]["reply_markup"]["inline_keyboard"][0][0]["text"] == "1 saat"

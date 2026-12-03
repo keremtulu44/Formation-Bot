@@ -523,3 +523,21 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
 - Replay/ölçüm sonuçları geçmiş veriyi betimler; canlı performans ya da yatırım
   tavsiyesi değildir. Mum kapanış/veri sağlayıcı sınırları ilgili runbook ve
   araştırma belgelerinde kayıtlıdır.
+
+### Telegram'da yönlendirmeli kullanım
+
+Yetkili sahip DM'inde `/start` veya `/menu` kategorili ana menüyü açar.
+**Hisse incele** → **Grafik / AI Yorum / Tara** → hisse kodu akışını izleyin;
+Grafik ve AI için zaman dilimini seçin, Tara için isteği onaylayın. `/iptal`
+seçimi iptal eder. Akış 10 dakika geçerlidir, süreç belleğindedir ve yeniden
+başlatmada sıfırlanır. Seçimi bitirmek sohbet modunu kapatmaz. Eski seçim
+butonları yeni bir işi başlatamaz. Mevcut `/grafik THYAO 4s`, `/ai THYAO`
+gibi komutlar çalışmaya devam eder. `/yardim` kısa rehber, `/yardim detay`
+tam komut listesidir.
+
+Yapılandırılmış public grupta menü yalnız izinli yöneticiye ve izin verilen
+komutlara açıktır; özel DM araçları grupta kullanılamaz. Kanal gönderileri
+komut kabul etmez. Telegram'ın kendi `/` komut menüsü bu uygulamanın inline
+menüsünden ayrıdır; güncel kapsam listelerini **uygulamak** için yetkili
+operatör `python kanal_acilis.py --komutlar-uygula` kullanabilir. Bu komut
+Telegram ayarlarını değiştirir; incelemek için önce `--komutlar` kullanın.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import threading
 from datetime import date, datetime, timedelta
@@ -20,6 +21,14 @@ _WEEKLY_LOCK = threading.Lock()
 _CITATION_RE = re.compile(r"\[(N\d+|D\d{4}-\d{2}-\d{2}-N\d+)\]")
 _MAX_DAILY_TEXT_CHARS = 1_800
 _MAX_WEEKLY_TEXT_CHARS = 2_200
+
+
+def _task_options(router):
+    from ai_prompt.client import AIClientRouter
+    if isinstance(router, AIClientRouter):
+        return {"task_model": os.getenv("AI_MARKET_TASK_MODEL", "deep").strip() or "deep"}
+    return {}
+
 
 _DAILY_SYSTEM = """Sen Türkçe yazan, kanıta dayalı ve ihtiyatlı bir piyasa yorumcususun.
 Kullanabileceğin tek güncel veri, kullanıcı mesajındaki kapanmış OHLCV mumları,
@@ -314,6 +323,7 @@ def generate_daily_commentary(
                 system=_DAILY_SYSTEM,
                 max_wall_seconds_per_provider=75.0,
                 max_total_seconds=180.0,
+                **_task_options(active_router),
             )
         except Exception as exc:  # noqa: BLE001 - bir sağlayıcı/istemci arızası raporu durdurur
             logger.warning("Günlük piyasa AI çağrısı başarısız (%s)", type(exc).__name__)
@@ -418,6 +428,7 @@ def generate_weekly_commentary(
                 system=_WEEKLY_SYSTEM,
                 max_wall_seconds_per_provider=75.0,
                 max_total_seconds=180.0,
+                **_task_options(active_router),
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Haftalık piyasa AI çağrısı başarısız (%s)", type(exc).__name__)

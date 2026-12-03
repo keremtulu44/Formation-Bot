@@ -224,6 +224,12 @@ def select_ai_chat_model(
     client = _chat_api_client(router)
     if client is None:
         raise ModelCatalogError("chat_api_not_configured")
+    if isinstance(client, ApiWrapperClient):
+        from .client import _validate_api_wrapper_model
+        try:
+            model_id = _validate_api_wrapper_model(model_id)
+        except ValueError as exc:
+            raise ValueError("Bu model mevcut model listesinde bulunmuyor; listeyi yenileyin.") from exc
     return client.model_state.select_model(
         model_id,
         require_catalog=require_catalog or isinstance(client, ApiWrapperClient),
@@ -559,8 +565,15 @@ def _generate_ai_commentary_for_packet(
 
     kap_ctx = _read_live_kap_context(sym, packet["as_of"], kap_arsiv_yolu=kap_arsiv_yolu)
     try:
+        from dataclasses import replace
+        from .budget import API_STANDARD_BUDGET
+
+        # UTF-16 üst sınırı Unicode karakter sınırından daha ihtiyatlıdır;
+        # yapılandırılmış bağlamı istemcinin ortasından kesmek yerine aşamalı sıkıştır.
+        wrapper_budget = replace(API_STANDARD_BUDGET, total_hard_max=7_500)
         bundle = build_api_prompt(
             packet,
+            budget=wrapper_budget,
             modality="text_only",
             kap_context=kap_ctx,
             trigger=trigger,
@@ -579,6 +592,10 @@ def _generate_ai_commentary_for_packet(
         )
         budget_args["max_total_seconds"] = config.AI_ALARM_TOPLAM_BUTCE_SN
 
+    # Karmaşık çoklu zaman dilimi yorumlarında görev profili; kullanıcı
+    # sohbetinde seçilen modelden bağımsızdır. Operatör fleet'e döndürebilir.
+    if isinstance(router, AIClientRouter):
+        budget_args["task_model"] = os.getenv("AI_TECHNICAL_TASK_MODEL", "deep").strip() or "deep"
     try:
         asked = router.ask_bundle(
             bundle,
@@ -884,7 +901,7 @@ def run_manual_ai_analysis(
             meta_parts.append(f"Son kapanış: {rendered_ts}")
 
     lines = [
-        f"🤖 {sym} · {tf_long} · AI Genel Analiz ({provider_tr} · {elapsed:.1f}s)",
+        f"🤖 {sym} · Ana odak: {tf_long} · AI çoklu zaman dilimi analizi ({provider_tr} · {elapsed:.1f}s)",
     ]
     if meta_parts:
         lines.append(" · ".join(meta_parts))

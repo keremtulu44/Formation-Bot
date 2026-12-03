@@ -51,6 +51,8 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+import secrets
 from collections import OrderedDict
 from dataclasses import dataclass
 import threading
@@ -329,9 +331,12 @@ class TelegramCommandListener:
         self._gorulen: Dict[int, float] = OrderedDict()
         # update_id -> (metin/yanıt nesnesi, hedef_sohbet, reply_to): teslim
         # edilemeyen normal veya akış cevabı aynı hedefe yeniden denenir.
-        self._pending_reply: Dict[int, Tuple[Any, Optional[str], Optional[int]]] = {}
+        self._pending_reply: Dict[int, tuple] = {}
         self._stream_threads: list[threading.Thread] = []
         self._stream_threads_lock = threading.Lock()
+        # Tek sahip DM akışı; eski butonların yeni bir isteği çalıştırmaması için nonce.
+        self._flow_lock = threading.Lock()
+        self._flow: Optional[dict] = None
         # Authorization API failures are retryable, not permanent non-admin denials.
         self._retryable_updates: OrderedDict[int, float] = OrderedDict()
         self._son_komut_zamani: Dict[Tuple[str, str], float] = {}
@@ -728,9 +733,12 @@ class TelegramCommandListener:
                 # cevabı yeniden denenirken DM'e kaçmaz.
                 bekleyen = self._pending_reply[update_id]
                 if isinstance(bekleyen, tuple):
-                    _metin, _hedef, _reply = bekleyen
+                    _metin, _hedef, _reply = bekleyen[:3]
+                    _markup = bekleyen[3] if len(bekleyen) > 3 else None
                 else:                      # geriye dönük: eski biçim yalnız metin
-                    _metin, _hedef, _reply = bekleyen, None, None
+                    _metin, _hedef, _reply, _markup = bekleyen, None, None, None
+                if _markup is not None:
+                    return self._cevapla(_metin, update_id, _hedef, _reply, reply_markup=_markup)
                 return self._deliver_reply(_metin, update_id, _hedef, _reply)
 
             if self.response_exists is not None:
@@ -831,6 +839,18 @@ class TelegramCommandListener:
         self._son_sohbet_tipi = sohbet_tipi or None
 
         komut, arguman = komut_coz(metin)
+        if dm_yolu and komut in ("iptal", "menu", "start"):
+            with self._flow_lock:
+                self._flow = None
+            if komut == "iptal":
+                from telegram_menu import geri_donus_klavyesi
+                return self._cevapla("İşlem iptal edildi. /menu ile yeniden başlayabilirsin.",
+                                     update_id, yanit_hedef, reply_to,
+                                     reply_markup=geri_donus_klavyesi())
+        if dm_yolu and not komut and "message" in update:
+            handled, flow_reply = self._flow_symbol(metin, mesaj, update_id)
+            if handled:
+                return flow_reply
         if not komut:
             # GRUPLARDA sohbete karışılmaz: admin bot tüm mesajları görür, ama
             # yalnız komutlara cevap verir. (Eskiden komut olmayan HER metne
@@ -983,7 +1003,7 @@ class TelegramCommandListener:
         self._son_komut_ts = time.time()
         # `/menu` cevabına sohbet tipine uygun metin ve yan menü klavyesi eklenir
         # (public'te AI/test/tara/grafik hiç görünmez).
-        if komut == "menu":
+        if komut in ("menu", "start"):
             from telegram_menu import menu_klavyesi, menu_metni
             cevap = menu_metni(public=public_yolu)
             return self._cevapla(cevap, update_id, yanit_hedef, reply_to,
@@ -992,6 +1012,37 @@ class TelegramCommandListener:
             return self._deliver_reply(cevap, update_id, yanit_hedef, reply_to)
         return self._deliver_reply(gecikme_notu + str(cevap), update_id,
                                    yanit_hedef, reply_to)
+
+    def _flow_symbol(self, text: str, message: dict, update_id) -> tuple[bool, Optional[str]]:
+        from telegram_menu import iptal_klavyesi, zaman_klavyesi
+
+        age = self._mesaj_yasi_sn(message)
+        with self._flow_lock:
+            flow = self._flow
+            if not flow or flow.get("step") != "symbol":
+                return False, None
+            if time.monotonic() - flow["created"] > 600:
+                self._flow = None
+                return True, self._cevapla("İşlem süresi doldu; /menu ile yeniden başlayın.", update_id)
+            if age is not None and self.bayat_sinir_sn > 0 and age > self.bayat_sinir_sn:
+                return True, self._cevapla("Eski mesaj işlenmedi; sembolü yeniden gönderin.", update_id)
+            symbol = text.strip().upper()
+            if not re.fullmatch(r"[A-Z0-9]{1,12}(?:\.IS)?", symbol):
+                return True, self._cevapla("Geçerli bir hisse kodu yazın; örnek: THYAO. /iptal ile çıkabilirsiniz.",
+                                           update_id, reply_markup=iptal_klavyesi())
+            flow["symbol"] = symbol.removesuffix(".IS")
+            flow["step"] = "confirm" if flow["action"] == "tara" else "timeframe"
+            nonce = flow["nonce"]
+            action = flow["action"]
+            symbol = flow["symbol"]
+        if action == "tara":
+            keyboard = {"inline_keyboard": [[{"text": "🔎 Taramayı başlat", "callback_data": f"nav:run:{nonce}"}],
+                                            [{"text": "✖️ İptal", "callback_data": "nav:cancel"}]]}
+            text = f"{symbol} için tarama başlatılsın mı? Tarama uygun zaman dilimlerini değerlendirir."
+        else:
+            keyboard = zaman_klavyesi(nonce)
+            text = f"{symbol} için zaman dilimini seçin:"
+        return True, self._cevapla(text, update_id, reply_markup=keyboard)
 
     def _callback_yanitla(self, callback_id: str) -> None:
         """Buton yükleme göstergesini kapatır (best-effort; hata yutulur)."""
@@ -1076,7 +1127,8 @@ class TelegramCommandListener:
         callback_data = callback.get("data")
         if isinstance(callback_data, str) and callback_data.startswith("ai:"):
             return self._ai_chat_callback(update, update_id, callback_data)
-        komut = callback_coz(callback_data)
+        nav = callback_data.split(":") if isinstance(callback_data, str) and callback_data.startswith("nav:") and len(callback_data.encode("utf-8")) <= 64 else None
+        komut = "menu" if nav else callback_coz(callback_data)
         if not komut:
             return None
         mesaj = callback.get("message") or {}
@@ -1134,6 +1186,57 @@ class TelegramCommandListener:
             public_yolu = True
             yanit_hedef = sohbet_id or None
 
+        arguman = ""
+        if nav:
+            from telegram_menu import MENU_BOLUMLERI, bolum_klavyesi, iptal_klavyesi
+            if len(nav) == 3 and nav[1] == "section" and nav[2] in MENU_BOLUMLERI:
+                if public_yolu and nav[2] not in {"piyasa", "bilgi"}:
+                    return None
+                title = MENU_BOLUMLERI[nav[2]][0]
+                return self._cevapla(f"{title}\nBir işlem seçin:", update_id, yanit_hedef,
+                                     reply_markup=bolum_klavyesi(nav[2], public_yolu, self.public_commands))
+            if public_yolu:
+                return None
+            if nav == ["nav", "cancel"]:
+                with self._flow_lock:
+                    self._flow = None
+                return self._cevapla("İşlem iptal edildi. /menu ile yeniden başlayabilirsiniz.", update_id,
+                                     reply_markup=geri_donus_klavyesi())
+            if len(nav) == 3 and nav[1] == "begin" and nav[2] in {"ai", "grafik", "tara"}:
+                if nav[2] not in self.handlers:
+                    return None
+                with self._flow_lock:
+                    self._flow = {"action": nav[2], "step": "symbol", "created": time.monotonic(),
+                                  "nonce": secrets.token_hex(4)}
+                return self._cevapla("Hisse kodunu yazın (örnek: THYAO). İptal için /iptal yazabilirsiniz.",
+                                     update_id, reply_markup=iptal_klavyesi())
+            if len(nav) in (3, 4) and nav[1] in {"tf", "run"}:
+                with self._flow_lock:
+                    flow = self._flow
+                    valid = (flow and time.monotonic() - flow["created"] <= 600
+                             and flow["nonce"] == nav[2])
+                    if valid and nav[1] == "tf":
+                        valid = len(nav) == 4 and nav[3] in {"1s", "2s", "4s", "1g"} and flow["step"] == "timeframe"
+                    elif valid:
+                        valid = len(nav) == 3 and flow["step"] == "confirm" and flow["action"] == "tara"
+                    rate_limited = False
+                    if valid:
+                        komut = flow["action"]
+                        arguman = flow["symbol"] + (f" {nav[3]}" if nav[1] == "tf" else "")
+                        rate_limited = time.monotonic() - self._son_komut_zamani.get((sohbet_id, komut), 0.0) < MIN_KOMUT_ARALIK_SN
+                        if not rate_limited:
+                            self._flow = None
+                if not valid:
+                    return self._cevapla("Bu işlem eskidi veya tamamlandı. /menu ile yeniden başlayın.",
+                                         update_id, reply_markup=geri_donus_klavyesi())
+                if rate_limited:
+                    return self._cevapla("Biraz hızlı oldu; lütfen bir saniye sonra aynı seçime tekrar dokunun.", update_id)
+            else:
+                return None
+        elif komut == "menu" and dm_yolu:
+            with self._flow_lock:
+                self._flow = None
+
         # Bu özellikler PUBLIC_COMMAND_EXTRA ile bile gruba açılamaz.
         if komut in DM_ONLY_KOMUTLARI and (public_yolu or sohbet_tipi not in ("", "private")):
             return None
@@ -1158,7 +1261,7 @@ class TelegramCommandListener:
         logger.info("Telegram menü butonu: /%s", komut)
         onceki_sohbet = _komut_sohbeti_ayarla(sohbet_id if public_yolu else "")
         try:
-            cevap = isleyici("")
+            cevap = isleyici(arguman)
         except Exception as exc:  # noqa: BLE001 - kullanıcıya sade, maskelenmiş hata
             safe_error = redact_sensitive_text(exc, self.token, self.allowed_chat_id)
             logger.error("Menü /%s işleyicisi hata verdi: %s", komut, safe_error)
@@ -1176,6 +1279,10 @@ class TelegramCommandListener:
         self._son_komut_ts = time.time()
         if isinstance(cevap, TelegramStreamReply):
             return self._deliver_reply(cevap, update_id, yanit_hedef, None)
+        if isinstance(cevap, ArkaPlanYaniti):
+            # Nesneyi koru: _cevapla işi ancak kabul mesajı teslim edilince başlatır.
+            return self._cevapla(cevap, update_id, yanit_hedef, None,
+                                 reply_markup=geri_donus_klavyesi())
         if isinstance(cevap, TelegramReply):
             klavye = cevap.reply_markup or geri_donus_klavyesi()
             return self._cevapla(cevap.text, update_id, yanit_hedef, None,
@@ -1416,7 +1523,7 @@ class TelegramCommandListener:
         Outbox bağlıysa metin outbox'a düşer, klavye taşınamaz (outbox
         sözleşmesi metin taşır; canlı varsayılanda outbox bağlı değildir,
         klavye çalışır). Teslim başarısız olursa metin bekleyen kayda düşer
-        (yeniden deneme klavyesiz gider — menü etkileşimli olduğu için kabul).
+        (yeniden denemede klavye de korunur).
         """
         # Kırpma ÖNCESİ redakte et: Telegram boyur sınırında bölünen bir sır
         # bire-bir eşleştirmeden kaçabilirdi.
@@ -1457,7 +1564,7 @@ class TelegramCommandListener:
                 if isinstance(text, ArkaPlanYaniti):
                     text.baslat()
                 return govde
-            self._pending_reply[update_id] = (text, hedef_sohbet, reply_to)
+            self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
             logger.error("Telegram update %s cevabı dayanıklı kuyruğa yazılamadı", update_id)
             return None
 
@@ -1480,7 +1587,7 @@ class TelegramCommandListener:
                     getattr(yanit, "status_code", "?"),
                 )
                 if isinstance(update_id, int):
-                    self._pending_reply[update_id] = (text, hedef_sohbet, reply_to)
+                    self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
                 return None
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -1488,7 +1595,7 @@ class TelegramCommandListener:
                 redact_sensitive_text(exc, self.token, self.allowed_chat_id),
             )
             if isinstance(update_id, int):
-                self._pending_reply[update_id] = (text, hedef_sohbet, reply_to)
+                self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
             return None
         if isinstance(update_id, int):
             self._pending_reply.pop(update_id, None)

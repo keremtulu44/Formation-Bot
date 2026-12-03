@@ -331,7 +331,7 @@ def test_dm_ai_command_matches_alarm_format_and_rejects_public_group(monkeypatch
         now=datetime(2026, 9, 25, 18, 5, tzinfo=config.ISTANBUL_TZ),
         router=_mock_router_wrapper_ok(),
     )
-    assert reply.startswith("🤖 BIMAS · 4 saat · AI Genel Analiz (ApiWrapper")
+    assert reply.startswith("🤖 BIMAS · Ana odak: 4 saat · AI çoklu zaman dilimi analizi (ApiWrapper")
     assert "Kapanış:" in reply
     assert "🧭 Genel Tablo" in reply
     assert "📍 Kritik Denge ve Seviyeler" in reply
@@ -729,3 +729,20 @@ def test_tree_wiring_trigger_fields_dm_locks_refresh_and_durum(monkeypatch):
     assert "Canlı KAP arka plan toplayıcısı çalışıyor" in basliklar
 
 
+
+
+def test_ai_command_explains_default_and_rejects_extra_arguments(monkeypatch):
+    monkeypatch.setattr(main_mod, "komut_sohbeti", lambda: "", raising=False)
+    monkeypatch.setattr(main_mod, "_notifier_ref", SimpleNamespace(enabled=True))
+    monkeypatch.setenv("AI_WRAPPER_API_KEY", "test-key")
+    with main_mod._ai_is_kilidi:
+        main_mod._ai_aktif_is.clear()
+    try:
+        result = main_mod._komut_ai("THYAO")
+        assert isinstance(result, ArkaPlanYaniti)
+        assert "4s (varsayılan)" in result
+        assert main_mod._ai_aktif_is["tf"] == "4h"
+    finally:
+        with main_mod._ai_is_kilidi:
+            main_mod._ai_aktif_is.clear()
+    assert "Kullanım:" in main_mod._komut_ai("THYAO 1g fazladan")
