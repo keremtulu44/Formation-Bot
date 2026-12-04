@@ -6,6 +6,23 @@ import pytest
 from ai_prompt.alarm_queue import AlarmJobStore
 
 
+def _durum_bekle(store, job_id, durum, deneme=300, aralik=0.01):
+    """İşçi kaydı güncelleyene kadar bekle; son durumu döndür.
+
+    NEDEN: testlerdeki `Event` callback'in İÇİNDE set edilir; işçi kaydı hemen
+    ardından günceller. `Event.wait()` döndüğünde depo hâlâ eski durumda olabilir
+    (yüklü makinede yarış). 2026-12-04 tam paket koşusunda bu yarış
+    `test_handoff_failure_remains_ready_for_retry` testini kırmızı yaptı.
+    """
+    import time as _time
+
+    for _ in range(deneme):
+        if store.get(job_id)["state"] == durum:
+            return True
+        _time.sleep(aralik)
+    return False
+
+
 def test_restart_retries_unfinished_ai_but_preserves_ready(tmp_path):
     path = tmp_path / "jobs.sqlite"
     store = AlarmJobStore(path)
@@ -84,6 +101,7 @@ def test_timeout_handoff_ignores_late_ai_result(tmp_path):
         release.set()
         for thread in list(worker._orphaned):
             thread.join(2)
+        assert _durum_bekle(store, "a", "complete")
         assert store.counts().get("complete") == 1
         assert store.ready_jobs() == []
     finally:
@@ -122,6 +140,8 @@ def test_handoff_failure_remains_ready_for_retry(tmp_path):
         assert store.ready_jobs() == []
         assert delivered.wait(3)
         assert calls == ["a", "a"]
+        # `delivered` handoff içinde set edilir; kayıt hemen ardından tamamlanır.
+        assert _durum_bekle(store, "a", "complete")
         assert store.counts().get("complete") == 1
     finally:
         worker.stop()
@@ -160,10 +180,7 @@ def test_review_state_is_visible_and_never_auto_completed(tmp_path):
     worker.start()
     try:
         assert seen.wait(2)
-        for _ in range(100):
-            if store.get("a")["state"] == "review":
-                break
-            threading.Event().wait(0.01)
+        assert _durum_bekle(store, "a", "review")
         assert store.get("a")["state"] == "review"
         assert store.status()["inceleme"] == 1
         assert store.ready_jobs() == []
