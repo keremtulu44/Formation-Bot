@@ -165,13 +165,13 @@ class AlarmJobStore:
             )
             return cursor.rowcount == 1
 
-    def defer(self, job_id: str, *, seconds: float, error: str | None = None) -> bool:
+    def defer(self, job_id: str, *, seconds: float) -> bool:
         """Teslim aktarımı başarısız; iş `ready` kalır, daha sonra yeniden denenir."""
         with self._lock, self._db:
             cursor = self._db.execute(
-                "UPDATE jobs SET attempts=attempts+1, next_try=?, error=COALESCE(?, error), updated=? "
+                "UPDATE jobs SET attempts=attempts+1, next_try=?, updated=? "
                 "WHERE id=? AND state='ready'",
-                (time.time() + max(0.0, float(seconds)), error, time.time(), job_id),
+                (time.time() + max(0.0, float(seconds)), time.time(), job_id),
             )
             return cursor.rowcount == 1
 
@@ -475,8 +475,7 @@ class AlarmJobWorker:
                         self._count("teslim_ertelendi")
                         logger.warning("AI alarmı teslim kuyruğuna aktarılamadı (%s): %s",
                                        job["id"], type(exc).__name__)
-                        self.store.defer(job["id"], seconds=self.handoff_backoff,
-                                         error=f"handoff:{type(exc).__name__}")
+                        self.store.defer(job["id"], seconds=self.handoff_backoff)
                         continue
                     if outcome is True or outcome == "complete":
                         if self.store.complete(job["id"]):
@@ -486,7 +485,7 @@ class AlarmJobWorker:
                             self._count("teslim_inceleme")
                     else:
                         self._count("teslim_ertelendi")
-                        self.store.defer(job["id"], seconds=self.handoff_backoff, error="handoff:retry")
+                        self.store.defer(job["id"], seconds=self.handoff_backoff)
             except Exception:  # noqa: BLE001 - depodaki işler kaybolmasın
                 self._count("depo_hatasi")
                 logger.exception("AI alarm teslim döngüsü hatası")

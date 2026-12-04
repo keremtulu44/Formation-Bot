@@ -468,6 +468,7 @@ def test_teslim_aktarimi_basarisizsa_is_hazir_kalir_sonra_teslim_edilir(
     assert deneme["n"] == 2
     # İlk denemede public gitti; yeniden deneme yalnız DM'i tamamladı.
     assert len(telegram) == 2
+    assert all(row["text"] == _ai_metni("BIMAS") for row in telegram)
     assert {c["chat_id"] for c in telegram} == {"1001", "-100999"}
 
 
@@ -798,3 +799,25 @@ def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
             assert "120 dk gerisinde" in dm.splitlines()[-1]
     else:
         assert "Veri durumu (otomatik)" not in dm
+
+
+def test_public_handoff_failure_does_not_complete_or_rebuild_ai_alarm(kuyruk, telegram, monkeypatch):
+    ai_calls = []
+    _ai_ayarla(monkeypatch, sayac=ai_calls)
+    notifier = _notifier(monkeypatch)
+    original = notifier.public_kuyruk
+    attempted = []
+
+    def temporary_full(alert):
+        attempted.append(alert.get("ai_yorum_mesaji"))
+        return original(alert) if len(attempted) > 1 else False
+
+    monkeypatch.setattr(notifier, "public_kuyruk", temporary_full)
+    assert kuyruk.baslat(notifier)
+    assert _kuyruga_al(notifier, _alarm(), _cerceve())["kuyrukta"]
+    assert _bekle(lambda: kuyruk.durum()["depo"]["tamamlanan"] == 1)
+    assert ai_calls == ["BIMAS"]
+    assert attempted == [_ai_metni("BIMAS")] * 2
+    assert len(telegram) == 2
+    assert {row["chat_id"] for row in telegram} == {"1001", "-100999"}
+    assert all(row["text"] == _ai_metni("BIMAS") for row in telegram)
