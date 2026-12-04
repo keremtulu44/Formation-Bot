@@ -21,7 +21,7 @@ kapı (gate) disipliniyle yürür. "Önce ölç, karar sonra."
 | 4 | `docs/arastirma/faz9_tecrube/CUMLE_SICILI_SAHNE.md` | İlk cümle sicili + sahne ölçümü (dinamik EXPANDING/CONTRACTING/FLAT, kademe yönü ayrımları). |
 | 5 | `docs/arastirma/ZARAR_TESHISI_A50_2026-11-11.md` | FAZ8 zarar teşhisi: domain izin formatı ayırt etmiyor, asıl ayrım giriş zamanlamasında, ön-gözlem filtreleri elendi. |
 | 6 | `docs/tasarim/FAZ8_ANA50_EVRENI_2026-11-10.md` | FAZ8 kapısı: ilk7/7 geçişin (K2=+5,03) protokolü ve evren tanımı. |
-| 7 | `docs/arastirma/ANA50_DETAYLI_SONUCLAR_2026-11-11.md` (+ `DIGER70_TEŞHIS`, `TEPEDEN_KLASIK`) | FAZ8 finansalları: n412, PF2,12, net+175,5A, kârlı%55,8 (SZINTI: sızıntılı tetik — §7.1'e bak). |
+| 7 | `docs/arastirma/ANA50_DETAYLI_SONUCLAR_2026-11-11.md` (+ `DIGER70_TESHIS_2026-11-11.md`, `TEPEDEN_KLASIK`) | FAZ8 finansalları: n412, PF2,12, net+175,5A, kârlı%55,8 (SZINTI: sızıntılı tetik — §7.1'e bak). |
 | 8 | `docs/tasarim/TAHMIN_KATMANI.md` §4 | Ölçüm→cümle kuralları (doğrulanmış iddia nasıl yazılır). |
 
 Destek: `docs/arastirma/AMPIRIK_REFERANS.md` (ölçüm disiplini),

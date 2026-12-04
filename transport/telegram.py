@@ -99,6 +99,28 @@ def yanit_oku(yanit):
     return ok, aciklama
 
 
+def baslik_kirp(caption: str, sinir: int = 1024) -> str:
+    """sendPhoto/sendMediaGroup başlığı: Telegram sınırı UTF-16 birimidir.
+
+    `[:1024]` kod noktası kırpması emoji içeren başlıkta sınırı aşar ve
+    Telegram isteği 400 ile reddeder (kare hiç gitmez).
+    """
+    metin = str(caption or "")
+    if len(metin) * 2 <= sinir:
+        return metin
+    if len(metin.encode("utf-16-le")) // 2 <= sinir:
+        return metin
+    parcalar: list[str] = []
+    birim = 0
+    for karakter in metin:
+        genislik = len(karakter.encode("utf-16-le")) // 2
+        if birim + genislik > sinir:
+            break
+        parcalar.append(karakter)
+        birim += genislik
+    return "".join(parcalar)
+
+
 # Telegram sendPhoto için fotoğraf başına üst sınır. Albümde de toplam belleği
 # sınırla: requests multipart içeriğini ayrıca bellekte birleştirebilir.
 FOTO_MAKS_BAYT = 10 * 1024 * 1024
@@ -165,7 +187,7 @@ def foto_gonder(yol, chat_id=None, token=None, notifier=None, caption="", *,
     try:
         yanit = cagri("sendPhoto", metin_token, {
             "chat_id": hedef,
-            "caption": str(caption or "")[:1024],
+            "caption": baslik_kirp(caption),
         }, {"photo": (os.path.basename(yol), bayt, "image/png")}, timeout=timeout)
     except Exception as hata:   # ağ hatası: çağıran taraf sayar, alarm sürer
         return False, f"istek hatasi: {type(hata).__name__}"[:200]
@@ -201,7 +223,7 @@ def medya_grubu_gonder(yollar, captions=None, chat_id=None, token=None, notifier
         for i, yol in enumerate(yollar):
             ad = f"photo{i}"
             medya.append({"type": "photo", "media": f"attach://{ad}",
-                          "caption": str(caps[i] or "")[:1024]})
+                          "caption": baslik_kirp(caps[i])})
             bayt = _foto_baytlari(yol)
             if sum(len(item[1]) for item in dosyalar.values()) + len(bayt) > ALBUM_MAKS_BAYT:
                 raise ValueError("albüm çok büyük")

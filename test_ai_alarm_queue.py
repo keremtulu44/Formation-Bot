@@ -94,19 +94,79 @@ def test_timeout_handoff_ignores_late_ai_result(tmp_path):
 
 def test_handoff_failure_remains_ready_for_retry(tmp_path):
     import threading
+    import time
     from ai_prompt.alarm_queue import AlarmJobWorker
 
     store = AlarmJobStore(tmp_path / "jobs.sqlite")
     store.submit("a", "dm:1", {})
-    tried = threading.Event()
+    tried, delivered = threading.Event(), threading.Event()
+    calls = []
     def handoff(job):
+        calls.append(job["id"])
         tried.set()
+        if len(calls) >= 2:
+            delivered.set()
+            return True
         return False
-    worker = AlarmJobWorker(store, lambda job: {"text": "ok"}, handoff, interval=0.01)
+    worker = AlarmJobWorker(store, lambda job: {"text": "ok"}, handoff, interval=0.01,
+                            handoff_backoff=0.2)
     worker.start()
     try:
         assert tried.wait(2)
-        assert len(store.ready_jobs()) == 1
+        # İş `ready` kalır; yalnız `next_try` ileri alınır, bu yüzden teslim
+        # aktarımı hemen yeniden denenmez (sonsuz sıkı döngü olmaz).
+        row = store.get("a")
+        assert row["state"] == "ready"
+        assert row["attempts"] == 1
+        assert row["next_try"] > time.time() - 0.05
+        assert store.ready_jobs() == []
+        assert delivered.wait(3)
+        assert calls == ["a", "a"]
+        assert store.counts().get("complete") == 1
+    finally:
+        worker.stop()
+        store.close()
+
+
+def test_dedup_key_tracks_only_unfinished_jobs(tmp_path):
+    store = AlarmJobStore(tmp_path / "jobs.sqlite")
+    assert not store.in_flight_dedup("")
+    assert store.submit("a", "dm:1", {}, dedup_key="THYAO")
+    assert store.in_flight_dedup("THYAO")
+    assert not store.in_flight_dedup("ASELS")
+    assert store.claim()["id"] == "a"
+    assert store.in_flight_dedup("THYAO")
+    assert store.ready("a", {"text": "ok"})
+    assert store.in_flight_dedup("THYAO")
+    assert store.complete("a")
+    # Teslim edilmiş iş tekrar anahtarını meşgul etmez; yeni aday kuyruğa girebilir.
+    assert not store.in_flight_dedup("THYAO")
+    assert store.submit("b", "dm:1", {}, dedup_key="THYAO")
+    assert store.in_flight_dedup("THYAO")
+    store.close()
+
+
+def test_review_state_is_visible_and_never_auto_completed(tmp_path):
+    import threading
+    from ai_prompt.alarm_queue import AlarmJobWorker
+
+    store = AlarmJobStore(tmp_path / "jobs.sqlite")
+    store.submit("a", "dm:1", {})
+    seen = threading.Event()
+    def handoff(job):
+        seen.set()
+        return "review"
+    worker = AlarmJobWorker(store, lambda job: {"text": "ok"}, handoff, interval=0.01)
+    worker.start()
+    try:
+        assert seen.wait(2)
+        for _ in range(100):
+            if store.get("a")["state"] == "review":
+                break
+            threading.Event().wait(0.01)
+        assert store.get("a")["state"] == "review"
+        assert store.status()["inceleme"] == 1
+        assert store.ready_jobs() == []
     finally:
         worker.stop()
         store.close()
@@ -182,3 +242,50 @@ def test_hung_ai_does_not_stop_next_job_after_timeout(tmp_path):
             thread.join(2)
         worker.stop()
         store.close()
+
+
+def test_senkron_yedek_kisa_butce_kullanir():
+    """Kuyruk yoksa tarama 7 dakika beklemez: kısa (45 sn / 20 sn) bütçe uygulanır."""
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    import config
+    from ai_prompt import build_from_local_cache
+    from ai_prompt import service
+
+    cut = config.ISTANBUL_TZ.localize(datetime(2026, 9, 25, 18, 5))
+    paket = build_from_local_cache("BIMAS", as_of=cut, main_tf="4h", render_charts=False)
+    cagrilar: list[dict] = []
+
+    class _Router:
+        providers = ("sahte",)
+
+        def ask_bundle(self, bundle, **kwargs):
+            cagrilar.append(kwargs)
+            return {"ok": False, "parsed": None,
+                    "result": SimpleNamespace(ok=False, text=None, attempts=())}
+
+    def _calistir(**kwargs):
+        sonuc = service._generate_ai_commentary_for_packet(paket, router=_Router(), **kwargs)
+        assert sonuc["reason"] == "all_providers_failed"
+        return cagrilar[-1]
+
+    # Kuyruk (işçi) yolu: uzun bütçe.
+    kuyruk_cagri = _calistir(source_kind="alarm")
+    assert kuyruk_cagri["max_wall_seconds_per_provider"] == config.ai_alarm_saglayici_butce_sn()
+    assert kuyruk_cagri["max_total_seconds"] == config.ai_alarm_toplam_butce_sn()
+    assert kuyruk_cagri["read_timeout"] == config.ai_alarm_okuma_sn()
+
+    # Senkron yedek: kısa bütçe.
+    yedek_cagri = _calistir(source_kind="alarm", senkron_yedek=True)
+    assert yedek_cagri["max_wall_seconds_per_provider"] == config.ai_alarm_senkron_saglayici_sn()
+    assert yedek_cagri["max_total_seconds"] == config.ai_alarm_senkron_toplam_sn()
+    assert yedek_cagri["read_timeout"] == config.ai_alarm_senkron_saglayici_sn()
+
+    # Manuel `/ai` yolu etkilenmez.
+    manuel_cagri = _calistir(source_kind="manual", senkron_yedek=True)
+    assert manuel_cagri["max_wall_seconds_per_provider"] == config.ai_yorum_max_bekleme_sn()
+    assert "max_total_seconds" not in manuel_cagri
+
+    assert config.ai_alarm_toplam_butce_sn() >= 400
+    assert config.ai_alarm_senkron_toplam_sn() <= 60 < config.ai_alarm_toplam_butce_sn()

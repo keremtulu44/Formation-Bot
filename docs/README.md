@@ -11,6 +11,12 @@
 
 ## Ne arıyorsan buraya
 
+**Kısa özet mesajları:** [Sakin özet sözleşmesi](tasarim/SAKIN_OZET.md) — 18:45 ve 20:00 DM mesajları artık ~20 satır; ayrıntı `/panel`, `/formasyonlar`, `/durum`, `/akis` komutlarında.
+
+**Beklenti notu, kırılım sicili, haftanın dersi, piyasa genişliği, bölge haritası:** [Sözleşme](tasarim/BEKLENTI_NOTU.md) — `/not` ile kaydedilen beklentiye AI girişte ve ufuk günü 18:45'te yanıt verir; haftalık karne "sonra ne oldu" satırları ve en fazla 2 cümlelik dersle biter; 18:45 özetine 20/100/200 günlük genişlik satırı eklenir; `/bolgeler` sektör haritasını gösterir.
+
+**3 Aralık deploy + proje taraması ve Telegram menü düğmesi:** [Deploy ve proje taraması](denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md) — zincir incelemesi, bulgular, uygulanan düzeltmeler ve öncelikli öneriler. Menü düğmesi/komut listesi nasıl ayarlanır: [RENDER_DEPLOY.md §4.7](kurulum/RENDER_DEPLOY.md).
+
 **1 Aralık tarihli repo/API/alarm kontrolü:** [Ayrıntılı denetim](denetim/GENEL_KONTROL_2026-12-01.md) başlangıç snapshot'ıdır; AI protokol kesiti sonraki düzeltmelerle superseded edilmiştir. Güncel repo→CI→Render zinciri [dağıtım haritasında](kurulum/DEPLOYMENT_PATH.md), Exa/API anahtar sınırı [AI/API rehberindedir](kurulum/AI_API_ENV_REHBERI.md). Mock testleri canlı servis doğrulaması değildir.
 
 **Alarmın doğru yerde tetiklenmesi:** [Geometri ve tetikleme zamanı kontrolü](denetim/ALARM_TETIKLEME_YERI_2026-11-27.md) — eğimli formasyon çizgisi ile sabit fiyat kontrolü arasındaki uyumsuzluk düzeltildi; 200-seri önce/sonra ölçümü. Son yön/AI talimatı ekleri geri alındı; yeni görsel veya filtre yok, deploy yapılmadı.
@@ -105,6 +111,8 @@
 | [tasarim/PHASE2_TASARIM_NOTLARI.md](tasarim/PHASE2_TASARIM_NOTLARI.md) | Yürürlükte | Kimlik/mirror tasarım notları |
 | [tasarim/MODULERLESTIRME_PLANI_2026-10-26.md](tasarim/MODULERLESTIRME_PLANI_2026-10-26.md) | Uygulandı | 2026-10-26 | Mega dosyaların (main/grafik/notifier/data) bölünme planı: hedef paket yapısı, geç bağlama kuralı, faz sırası (sonuç: [YAPI.md](YAPI.md) §8) |
 | [tasarim/API_SENARYOLARI_VE_URUN_FIKIRLERI_2026-11-03.md](tasarim/API_SENARYOLARI_VE_URUN_FIKIRLERI_2026-11-03.md) | Fikir + local PoC | 2026-11-03 | Dışarıya salt-okunur API ile dış servis entegrasyonu ayrımı; ASTOR/Stabil HTTP kontratı yerelde sınandı, production API değil |
+| [tasarim/SAKIN_OZET.md](tasarim/SAKIN_OZET.md) | Yürürlükte | 2026-12-03 | 18:45 "Günlük Özet" ve 20:00 "Gün Sonu" DM mesajlarının kısa biçimi: satır tavanı, madde sınırı, komut işaretleri ve `OZET_SAKIN*` ayarları |
+| [tasarim/BEKLENTI_NOTU.md](tasarim/BEKLENTI_NOTU.md) | Yürürlükte | 2026-12-03 | Beklenti notu (`/not*`), kırılım sicili, haftanın dersi, piyasa genişliği ve bölge haritası (`/bolgeler`): sözleşme, mesaj biçimi, dar Supabase aynası, `NOT_*`/`SICIL_AKTIF`/`HAFTALIK_DERS_AI`/`GENISLIK_AKTIF` ayarları |
 | [tasarim/SENARYO_MOTORU_BRIFING_SOZLESMESI_2026-11-09.md](tasarim/SENARYO_MOTORU_BRIFING_SOZLESMESI_2026-11-09.md) | Tasarım | 2026-11-09 | Sırayla konuşan katman brifingi, toplu yeniden yorum (TYR), bloklarla hassas giriş, işlem yaşam döngüsü + sermaye koruması; gölge defter/replay planı — kod yok, canlı karar değiştirmez |
 
 ### `kurulum/` — kur ve çalıştır
@@ -112,7 +120,7 @@
 |---|---|---|
 | [kurulum/LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) | Yürürlükte | Yerel/Termux kurulumu, bilinen build hataları |
 | [kurulum/DEPLOYMENT_PATH.md](kurulum/DEPLOYMENT_PATH.md) | Yürürlükte | Kaynak dal → CI → Render → health/ready doğrulaması; deploy/uptime kanıt sınırları |
-| [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) | Yürürlükte | Ayrıntılı Render + Supabase + Telegram + keep-alive kurulum ve sorun giderme runbook'u |
+| [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) | Yürürlükte | Ayrıntılı Render + Supabase + Telegram + keep-alive kurulum ve sorun giderme runbook'u; §4.7 komut menüsü + mesaj kutusu yanındaki menü düğmesi, §A/§6 `AI_ALARM_*` ve `TELEGRAM_KOMUT_MENUSU_OTO` |
 | [kurulum/TERMUX_BACKFILL.md](kurulum/TERMUX_BACKFILL.md) | Yürürlükte | Mevcut yerel klondan NATIVE 1h/2h/4h/1d çekimi, doğrulama, commit/push; **2026-11-19 koşusu tamamlandı**, replay ayrı turda |
 
 ### `operasyon/` — canlıya alma ve işletim
@@ -136,7 +144,8 @@ diye bakmadan önce kodun kendisine ve [YAPI.md](YAPI.md) §6'ya bakın.
 
 | Dosya | Tarih | Ne ölçtü |
 |---|---|---|
-| [denetim/GENEL_KONTROL_2026-12-01.md](denetim/GENEL_KONTROL_2026-12-01.md) | 2026-12-01 | Tarihli repo/ağaç, Yahoo+TV veri API, Telegram ve alarm incelemesi. İçindeki OpenAI-compatible AI kesiti daha sonraki `/v1/ask` + Exa düzeltmeleriyle superseded; güncel zincir için [dağıtım haritası](kurulum/DEPLOYMENT_PATH.md) ve [AI/API rehberi](kurulum/AI_API_ENV_REHBERI.md) |
+| [denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md](denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md) | 2026-12-03 | Deploy zinciri ve genel proje taraması: 9 deploy bulgusu, 6 proje riski, Telegram komut menüsü + menü düğmesi araştırması ve uygulaması, bu dalda yapılan düzeltmeler ve Ö1–Ö8 önerileri; canlı deploy/Telegram/AI çağrısı yok |
+| [denetim/GENEL_KONTROL_2026-12-01.md](denetim/GENEL_KONTROL_2026-12-01.md) | 2026-12-01 | Tarihli repo/ağaç, Yahoo+TV veri API, Telegram ve alarm incelemesi. İçindeki OpenAI-compatible AI kesiti daha sonraki `/v1/ask` + Exa düzeltmeleriyle superseded; menü sayıları ve AI bütçesi 2026-12-03'te değişti ([yeni kayıt](denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md)); güncel zincir için [dağıtım haritası](kurulum/DEPLOYMENT_PATH.md) ve [AI/API rehberi](kurulum/AI_API_ENV_REHBERI.md) |
 | [denetim/ALARM_TETIKLEME_YERI_2026-11-27.md](denetim/ALARM_TETIKLEME_YERI_2026-11-27.md) | 2026-11-27 | Alarmın doğru mumda tetiklenmesi: motor çizgisi / bildirim seviyesi uyumsuzluğu, geometri hizalama düzeltmesi, 200-seri önce/sonra ve gerçek arşivli sahte taşıma testi; görsel/tahmin kuralı eklenmedi |
 | [denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md](denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md) | 2026-11-27 | Onarılmış 200-seri nedensel aday akışı, 200/200 önek eşitliği; seçilen/bastırılan ilk bariyer, kapanış/MAE, yön asimetrisi, cooldown bilgi proxy'si ve gecikme; adet azaltma hedefi veya canlı eşik değişikliği yok |
 | [denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md) | 2026-11-27 | 200-seri native tekrar koşusu; P6/cooldown ve alternatiflerin 22 seanslık olay yükü, 8/8 prefix farkı ve yön kusurları, üç alarm yolu filtre haritası; yeni canlı filtre seçimi değil |

@@ -309,6 +309,7 @@ daily_stats = {
     'alerts_break_close_invalid': 0,  # confirmation/retest close sınırı doğrulamadı
     'alerts_digest_overflow': 0,  # digest limiti nedeniyle gösterilmeyen aday
     'alerts_kuyruk': 0,           # acil alarm engel yüzünden kuyruğa alındı (Batch 5 / B4)
+    'ai_kuyruk_alinan': 0,        # kalıcı AI alarm kuyruğuna alındı (tarama beklemedi; teslim işçide)
     'alerts_engel_cooldown': 0,   # cooldown nedeniyle gönderilemedi (B4 kuyruğuna girer)
     'alerts_engel_kap': 0,        # saatlik/günlük kap nedeniyle gönderilemedi
     'alerts_engel_tekrar': 0,     # aynı olay tekrar bastırıldı (tekrar mühürü; nihai red, kuyruğa girmez)

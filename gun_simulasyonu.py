@@ -528,7 +528,7 @@ def _mesaj_turu(hedef: str, metin: str) -> str:
         return "GRUP diğer"
     if "Günlük Özet" in ilk:
         return "DM özet"
-    if "GÜN SONU ANALİZİ" in ilk:
+    if "GÜN SONU ANALİZİ" in ilk or "Gün Sonu" in ilk:
         return "DM gün sonu panel"
     if "TARAMA" in ilk.upper():
         return "DM tarama raporu"

@@ -17,7 +17,9 @@ import pytest
 
 import main as main_mod
 from live_state import LiveState
-from telegram_commands import TelegramCommandListener, kirp, komut_coz
+from telegram_commands import (TelegramCommandListener, kirp, komut_coz,
+                               MAX_MESSAGE_LEN, MAKS_YENIDEN_DENEME,
+                               kalici_teslim_hatasi, utf16_birim)
 
 CHAT_ID = "1857000000"
 
@@ -833,3 +835,221 @@ def test_yardim_metni_yetki_kapsamini_soyler():
     assert "Kanal hedefleri komut KABUL ETMEZ" in metin
     # Hangi komutların public'te kapalı olduğu ve nasıl açılacağı yazılmalı.
     assert "/tara" in metin and "PUBLIC_COMMAND_EXTRA" in metin
+
+
+# --- teslim/‌yetki yeniden deneme sınırı (kilitlenme koruması) -------------
+class SabitPostSession(SahteSession):
+    """sendMessage her zaman aynı HTTP kodunu döndürür (kalıcı/geçici hata)."""
+
+    def __init__(self, post_kodu=200, get_yanitlari=None):
+        super().__init__(get_yanitlari=get_yanitlari)
+        self.post_kodu = post_kodu
+
+    def post(self, url, json=None, timeout=None):
+        self.post_cagrilari.append((url, dict(json or {})))
+        if self.post_kodu != 200:
+            return SahteYanit(self.post_kodu, {"ok": False, "description": "hata"})
+        return SahteYanit(200, {"ok": True, "result": {"message_id": 1}})
+
+
+def _grup_guncellemesi(update_id, metin, sohbet="-100123", kullanici=42):
+    return {
+        "update_id": update_id,
+        "message": {
+            "message_id": update_id,
+            "date": int(time.time()),
+            "chat": {"id": int(sohbet), "type": "supergroup"},
+            "from": {"id": kullanici, "is_bot": False},
+            "text": metin,
+        },
+    }
+
+
+@pytest.mark.parametrize("kod, beklenen", [
+    (400, True), (401, True), (403, True), (404, True), (409, True),
+    (429, False), (500, False), (502, False), (0, False), (None, False), ("400", True),
+])
+def test_kalici_teslim_hatasi_siniflandirmasi(kod, beklenen):
+    assert kalici_teslim_hatasi(kod) is beklenen
+
+
+def test_kalici_teslim_hatasinda_cevap_birakilir_siradaki_islenir():
+    """403 (kullanıcı botu engellemiş): cevap bırakılır, sıradaki komut işlenir.
+
+    Eski davranış: cevap sonsuza dek yeniden denenir, offset ilerlemez ve
+    yoklama döngüsü kilitlenir (sonraki hiçbir komut çalışmaz).
+    """
+    guncellemeler = [_guncelleme(10, "/durum"), _guncelleme(11, "/yardim")]
+    session = SabitPostSession(
+        403, get_yanitlari=[SahteYanit(200, {"ok": True, "result": guncellemeler})])
+    dinleyici = _dinleyici(session, handlers={
+        "durum": lambda _a: "durum cevabi", "yardim": lambda _a: "yardim cevabi"})
+    dinleyici._son_komut_zamani.clear()
+
+    assert dinleyici.poll_once() is None
+
+    assert dinleyici._offset == 12
+    assert dinleyici._pending_reply == {}
+    assert dinleyici._teslim_denemeleri == {}
+    assert [g.get("text") for _, g in session.post_cagrilari] == ["durum cevabi", "yardim cevabi"]
+    assert dinleyici.durum()["teslim_edilemedi"] == 2
+    assert dinleyici.durum()["bekleyen_cevap"] == 0
+
+
+def test_gecici_teslim_hatasinda_deneme_siniri_uygulanir():
+    """5xx geçicidir ama sonsuz deneme yok: MAKS_YENIDEN_DENEME sonra bırakılır."""
+    guncelleme = _guncelleme(20, "/durum")
+    session = SabitPostSession(
+        500, get_yanitlari=[SahteYanit(200, {"ok": True, "result": [guncelleme]})]
+        * (MAKS_YENIDEN_DENEME + 2))
+    dinleyici = _dinleyici(session)
+
+    dinleyici.poll_once()                       # 1. deneme: bekliyor
+    assert dinleyici.update_waiting_for_delivery(20)
+    assert dinleyici._offset is None
+    for _ in range(MAKS_YENIDEN_DENEME - 2):    # 2..5. denemeler: hâlâ bekliyor
+        dinleyici.poll_once()
+        assert dinleyici.update_waiting_for_delivery(20)
+    dinleyici.poll_once()                       # son deneme: bırakılır
+
+    assert not dinleyici.update_waiting_for_delivery(20)
+    assert dinleyici._offset == 21
+    assert len(session.post_cagrilari) == MAKS_YENIDEN_DENEME
+    assert dinleyici._teslim_denemeleri == {}
+    assert dinleyici.durum()["teslim_edilemedi"] == 1
+
+
+def test_429_hizi_siniri_gecici_sayilir():
+    session = SahteSession(
+        get_yanitlari=[SahteYanit(200, {"ok": True, "result": [_guncelleme(21, "/durum")]})],
+        post_yanitlari=[SahteYanit(429, {"ok": False, "description": "Too Many Requests"})],
+    )
+    dinleyici = _dinleyici(session)
+    dinleyici.poll_once()
+    assert dinleyici.update_waiting_for_delivery(21)
+    assert dinleyici.durum()["teslim_edilemedi"] == 0
+
+
+def test_gecici_hata_sonra_basari_teslim_edilir_ve_sayac_sifirlanir():
+    session = SahteSession(
+        get_yanitlari=[SahteYanit(200, {"ok": True, "result": [_guncelleme(30, "/durum")]})] * 2,
+        post_yanitlari=[
+            SahteYanit(500, {"ok": False, "description": "server"}),
+            SahteYanit(200, {"ok": True, "result": {"message_id": 1}}),
+        ],
+    )
+    dinleyici = _dinleyici(session)
+    dinleyici.poll_once()
+    assert dinleyici.update_waiting_for_delivery(30)
+    dinleyici.poll_once()
+    assert not dinleyici.update_waiting_for_delivery(30)
+    assert dinleyici._offset == 31
+    assert dinleyici._teslim_denemeleri == {}
+    assert dinleyici.durum()["teslim_edilemedi"] == 0
+    assert len(session.post_cagrilari) == 2
+
+
+def test_yetki_hatasi_deneme_siniri_uygulanir():
+    """getChatMember sürekli hata verirse update sonsuza dek bekletilmez."""
+    cagrilar = []
+
+    def admin(_sohbet, _kullanici):
+        cagrilar.append(1)
+        raise RuntimeError("yönetici kontrolüne ulaşılamadı")
+
+    guncellemeler = [_grup_guncellemesi(20, "/panel"), _grup_guncellemesi(21, "/durum")]
+    session = SahteSession(
+        get_yanitlari=[SahteYanit(200, {"ok": True, "result": guncellemeler})]
+        * (MAKS_YENIDEN_DENEME + 2))
+    dinleyici = TelegramCommandListener(
+        token="111:AAA", allowed_chat_id=CHAT_ID,
+        handlers={"panel": lambda _a: "panel", "durum": lambda _a: "durum"},
+        help_text="YARDIM", session=session,
+        public_chat_ids=["-100123"], public_commands=["panel", "durum"],
+        admin_checker=admin,
+    )
+
+    for _ in range(MAKS_YENIDEN_DENEME):
+        dinleyici.poll_once()
+
+    assert not dinleyici.update_waiting_for_delivery(20)
+    assert dinleyici._offset == 21            # 20 onaylandı, 21 sırada bekliyor
+    # 20 için tam MAKS_YENIDEN_DENEME deneme + aynı partideki 21 için ilk deneme.
+    assert len(cagrilar) == MAKS_YENIDEN_DENEME + 1
+    assert dinleyici.durum()["yetki_hatasi_bitti"] == 1
+    assert dinleyici._yetki_denemeleri.get(21) == 1
+
+
+def test_yetki_hatasi_sonra_basari_komutu_calistirir():
+    cagrilar = []
+
+    def admin(_sohbet, _kullanici):
+        cagrilar.append(1)
+        if len(cagrilar) == 1:
+            raise RuntimeError("geçici Telegram hatası")
+        return True
+
+    session = SahteSession(
+        get_yanitlari=[SahteYanit(200, {"ok": True, "result": [_grup_guncellemesi(22, "/panel")]})] * 2)
+    dinleyici = TelegramCommandListener(
+        token="111:AAA", allowed_chat_id=CHAT_ID,
+        handlers={"panel": lambda _a: "panel cevabi"}, help_text="YARDIM", session=session,
+        public_chat_ids=["-100123"], public_commands=["panel"], admin_checker=admin,
+    )
+    dinleyici.poll_once()
+    assert dinleyici.update_waiting_for_delivery(22)
+    dinleyici.poll_once()
+    assert not dinleyici.update_waiting_for_delivery(22)
+    assert len(cagrilar) == 2
+    assert session.gonderilenler == ["panel cevabi"]
+    assert dinleyici._yetki_denemeleri == {}
+    assert dinleyici.durum()["yetki_hatasi_bitti"] == 0
+
+
+def test_bekleyen_geri_cekilme_sn_ustel_ve_sinirli():
+    session = SahteSession()
+    dinleyici = _dinleyici(session)
+    assert dinleyici._bekleyen_geri_cekilme_sn() == 0.0
+    dinleyici._pending_reply[1] = ("x", None, None, None)
+    dinleyici._teslim_denemeleri[1] = 1
+    assert dinleyici._bekleyen_geri_cekilme_sn() == 1.0
+    dinleyici._teslim_denemeleri[1] = 3
+    assert dinleyici._bekleyen_geri_cekilme_sn() == 4.0
+    dinleyici._teslim_denemeleri[1] = 99
+    assert dinleyici._bekleyen_geri_cekilme_sn() == 30.0
+
+
+def test_durum_yeni_sayaclari_gosterir():
+    session = SahteSession()
+    dinleyici = _dinleyici(session)
+    durum = dinleyici.durum()
+    assert durum["teslim_edilemedi"] == 0
+    assert durum["yetki_hatasi_bitti"] == 0
+    assert durum["bekleyen_cevap"] == 0
+
+
+# --- kirp: Telegram sınırı UTF-16 birimidir -------------------------------
+def test_kirp_utf16_birimini_asmaz():
+    """Emoji yoğun uzun metin: kod noktası 4000'de kalsa bile birim sınırı aşılmaz."""
+    # Satır başına 4 emoji + 30 düz karakter: 4000 kod noktasında ~450 emoji olur.
+    satir = "🔹🔹🔹🔹 " + "x" * 30
+    uzun = "\n".join([satir] * 120)
+    kirpilmis = kirp(uzun)
+    assert utf16_birim(kirpilmis) <= MAX_MESSAGE_LEN
+    assert "kesildi" in kirpilmis
+    # Eski kod noktası kırpması bu metinde 4096 birimi aşardı (Telegram 400 verir).
+    assert utf16_birim(uzun[:MAX_MESSAGE_LEN]) > 4096
+
+
+def test_kirp_bmp_metinde_eski_davranisla_ayni():
+    assert kirp("x" * 5000) == ("x" * 5000)[: MAX_MESSAGE_LEN - 40].rstrip() + \
+        "\n\n… (mesaj sınırı nedeniyle kesildi)"
+    assert kirp("x" * 3999) == "x" * 3999
+    assert kirp("🔹 kısa") == "🔹 kısa"
+
+
+def test_utf16_birim_emojiyi_iki_sayar():
+    assert utf16_birim("abc") == 3
+    assert utf16_birim("🔹") == 2
+    assert utf16_birim("") == 0
+    assert utf16_birim(None) == 0

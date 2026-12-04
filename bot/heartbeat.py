@@ -191,6 +191,7 @@ def write_heartbeat(data_dir: str = None, notifier=None, force: bool = False):
                 "engel_cooldown": _pkg.daily_stats['alerts_engel_cooldown'],
                 "engel_kap": _pkg.daily_stats['alerts_engel_kap'],
                 "kuyruga_alindi": _pkg.daily_stats['alerts_kuyruk'],
+                "ai_kuyruk_alinan": _pkg.daily_stats['ai_kuyruk_alinan'],
             },
             "cift_ornek": {
                 "uyari": _pkg._cift_ornek_durumu.get("uyari", False),

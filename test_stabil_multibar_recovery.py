@@ -94,7 +94,7 @@ def test_dispatch_refuses_legacy_candidate(tmp_path):
     from bot.stabil_service import dispatch_stabil_scan_candidates
     candidate = SimpleNamespace(behavior=SimpleNamespace(reclaim_kind="close_reclaim"))
     assert dispatch_stabil_scan_candidates([candidate], None, state_path=str(tmp_path / "s.json")) == {
-        "aday": 0, "tekil_gonderilen": 0, "toplu_ozet": 0}
+        "aday": 0, "tekil_gonderilen": 0, "toplu_ozet": 0, "kuyruga_alinan": 0}
 
 
 def test_scan_updates_delivered_status_during_cooldown(tmp_path, monkeypatch):

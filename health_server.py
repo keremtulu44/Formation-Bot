@@ -18,7 +18,11 @@ A7 (batch 6): the secret no longer travels in the URL path —
 `POST /webhook/<secret>` is accepted only for backward compatibility while an
 older registration is still active; the bot re-registers with the secret-free
 path at startup. Public routes are additionally rate limited per client IP so a
-stray caller cannot spam Telegram sends or webhook parsing.
+stray caller cannot spam Telegram sends or webhook parsing. On `/webhook` the
+secret is verified FIRST and the rate limit applies only to unauthenticated
+callers: behind a proxy every external request shares one source IP, so
+counting verified Telegram updates would let stray traffic (or a busy group)
+starve real updates with 429s.
 
 The route stays CLOSED (404, exactly like /test) unless TELEGRAM_WEBHOOK_SECRET
 is set, so an unconfigured deployment exposes nothing to the outside.
@@ -285,6 +289,15 @@ class _HealthHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "govde okunamadi"})
             return None
 
+    def _kimliksiz_reddet(self, kod: int, mesaj: str) -> None:
+        """Kimliği doğrulanamayan isteği hız sınırına tabi tutup reddeder.
+
+        Sınır aşılırsa `_limit_asildi` 429'u kendisi gönderir; 403 yazılmaz.
+        """
+        if self._limit_asildi():
+            return
+        self._send_json(kod, {"ok": False, "error": mesaj})
+
     def _handle_webhook(self, yol: str):
         """Telegram güncellemesini işleyiciye verir (`POST /webhook`).
 
@@ -302,9 +315,14 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 "error": "webhook kapali (TELEGRAM_WEBHOOK_SECRET tanimli degil)",
             })
             return
-        if self._limit_asildi():
-            return
 
+        # KİMLİK ÖNCE, hız sınırı YALNIZ kimliksiz isteklere: Render gibi bir vekil
+        # arkasında bütün dış istekler aynı kaynak IP'den görünür ve hız sınırı
+        # tek kovada sayılır. Eski sıra (önce sınır) yoğun bir grupta Telegram'ın
+        # kendi güncellemelerini 429 ile aç bırakabiliyordu; sahte trafik de gerçek
+        # güncellemeleri tıkayabiliyordu. Doğrulanmış istek zaten pahalı işi
+        # (gövde okuma, JSON, işleyici) hak etmiştir; sınırın amacı kimliksiz
+        # çağrıların Telegram gönderimi/ayrıştırma tetiklemesini engellemekti.
         # Karşılaştırmalar sabit zamanlı: sır uzunluğu/prefix'i zamanlamadan sızmasın.
         yol_sirri = yol[len(WEBHOOK_YOL_ONEK):] if yol.startswith(WEBHOOK_YOL_ONEK) else ""
         if yol_sirri:
@@ -313,17 +331,17 @@ class _HealthHandler(BaseHTTPRequestHandler):
                 "Sır adres/erişim loglarında görünür; bot açılışta sırsız yolu kaydeder."
             )
             if not self._sir_eslesiyor(yol_sirri, expected):
-                self._send_json(403, {"ok": False, "error": "yanlis webhook adresi"})
+                self._kimliksiz_reddet(403, "yanlis webhook adresi")
                 return
 
         baslik = (self.headers.get("X-Telegram-Bot-Api-Secret-Token") or "").strip()
         if baslik:
             if not self._sir_eslesiyor(baslik, expected):
-                self._send_json(403, {"ok": False, "error": "yanlis secret token basligi"})
+                self._kimliksiz_reddet(403, "yanlis secret token basligi")
                 return
         elif not yol_sirri:
             # Sırsız yolda başlık yoksa istek kimliksizdir: reddet.
-            self._send_json(403, {"ok": False, "error": "secret token basligi gerekli"})
+            self._kimliksiz_reddet(403, "secret token basligi gerekli")
             return
 
         # GET: telefondan tarayıcıyla durum kontrolü. Güncelleme işlemez, sır sızdırmaz.

@@ -18,6 +18,7 @@ def test_mesaj_turu_siniflandirmasi():
     dm = "DM"
     assert S._mesaj_turu(dm, "📋 Günlük Özet\n📊 ...") == "DM özet"
     assert S._mesaj_turu(dm, "🌙 GÜN SONU ANALİZİ\n📋 PANEL") == "DM gün sonu panel"
+    assert S._mesaj_turu(dm, "🌙 Gün Sonu · 03 Ara 20:12\n") == "DM gün sonu panel"
     assert S._mesaj_turu(dm, "🏁 THYAO saatlik · Yükselen Kama") == "DM alarm"
     grup = "GRUP"
     assert S._mesaj_turu(grup, "📊 Formasyon bülteni · 25 Eyl 10:35 · 2 gelişme") == "GRUP bülten"

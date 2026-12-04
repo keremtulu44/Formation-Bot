@@ -139,12 +139,34 @@ def test_ozet_telegram_yok_supabase_var(monkeypatch, tmp_path, capsys):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test")
+    monkeypatch.setenv("NOT_UZAK_YAZMA", "0")
     assert dc.main() == 0
     out = capsys.readouterr().out
     summary = next(line for line in out.splitlines() if line.startswith("ÖZET:"))
     assert "Telegram EKSİK/YOK" in summary
     assert "Supabase TANIMLI (salt okunur)" in summary
     assert "Yeni durum Supabase'e yedeklenmez" in out
+
+
+def test_ozet_supabase_not_aynasi_varsayilan_acik(monkeypatch, tmp_path, capsys):
+    """NOT_UZAK_YAZMA varsayılan 1: yalnız beklenti notları uzak yedeklenir."""
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--skip-network",
+                                    "--env-file", str(tmp_path / "no.env")])
+    for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_GROUP_ID",
+                "TELEGRAM_CHANNEL_ID", "NOT_UZAK_YAZMA", "NOT_AKTIF"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test")
+    assert dc.main() == 0
+    out = capsys.readouterr().out
+    summary = next(line for line in out.splitlines() if line.startswith("ÖZET:"))
+    assert "Supabase TANIMLI (salt okunur + not aynası)" in summary
+    assert "Yalnız beklenti notları Supabase'e yedeklenir" in out
+    assert "state:beklenti_notlari" in out
+    assert "Yeni durum Supabase'e yedeklenmez" not in out
 
 
 def test_kontrol_env_publishable_uyari(monkeypatch):
@@ -698,3 +720,74 @@ def test_ai_task_model_preflight_accepts_alias_and_warns_for_invalid(monkeypatch
     assert "AI_MARKET_TASK_MODEL desteklenen sanal model değil" in output
     assert "AI_TECHNICAL_TASK_MODEL desteklenen sanal model değil" not in output
     assert "AI_WRAPPER_MODEL desteklenen sanal model değil" not in output
+
+
+# --- T1/T5: canlı /health sayaçları -----------------------------------------
+def test_render_health_t1_sayaclari_uyarir(monkeypatch, capsys):
+    """Teslim edilemeyen / yetki sınırı biten / bekleyen cevaplar görünür olmalı."""
+    import requests
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {
+                "status": "ok", "service": "formation-bot", "commit": "abc1234",
+                "startup_complete": True, "heartbeat_stale": False,
+                "komut": {
+                    "mod": "webhook", "dinleyici_canli": True,
+                    "teslim_edilemedi": 2, "yetki_hatasi_bitti": 1, "bekleyen_cevap": 3,
+                },
+            }
+
+    monkeypatch.setattr(D, "_sayac", {D.OK: 0, D.WARN: 0, D.FAIL: 0})
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Response())
+    D.kontrol_render("https://example.invalid", "")
+    out = capsys.readouterr().out
+    assert "2 komut cevabı teslim edilemedi" in out
+    assert "1 güncelleme yetki doğrulaması" in out
+    assert "3 komut cevabı yeniden denemeyi bekliyor" in out
+
+
+def test_render_health_t1_sayaclari_sifirken_sessiz(monkeypatch, capsys):
+    import requests
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {
+                "status": "ok", "startup_complete": True, "heartbeat_stale": False,
+                "komut": {"mod": "webhook", "dinleyici_canli": True,
+                          "teslim_edilemedi": 0, "yetki_hatasi_bitti": 0, "bekleyen_cevap": 0},
+            }
+
+    monkeypatch.setattr(D, "_sayac", {D.OK: 0, D.WARN: 0, D.FAIL: 0})
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Response())
+    D.kontrol_render("https://example.invalid", "")
+    out = capsys.readouterr().out
+    assert "teslim edilemedi" not in out
+    assert "yeniden denemeyi bekliyor" not in out
+
+
+def test_render_health_zehirli_teslim_satiri_uyarir(monkeypatch, capsys):
+    import requests
+
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {
+                "status": "ok", "startup_complete": True, "heartbeat_stale": False,
+                "bildirim": {"enabled": True, "teslim_kuyrugu": {
+                    "pending": 2, "zehirli": 1, "oldest_created": "2026-12-03T10:00:00+03:00",
+                    "last_error": "Telegram metin gönderimi başarısız", "attempts": 3}},
+            }
+
+    monkeypatch.setattr(D, "_sayac", {D.OK: 0, D.WARN: 0, D.FAIL: 0})
+    monkeypatch.setattr(requests, "get", lambda *a, **k: Response())
+    D.kontrol_render("https://example.invalid", "")
+    out = capsys.readouterr().out
+    assert "2 bekleyen var" in out
+    assert "1 zehirli satır var" in out
+    assert "SİLİNMEZ" in out

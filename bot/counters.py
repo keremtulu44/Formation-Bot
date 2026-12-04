@@ -229,6 +229,7 @@ def reset_daily_if_needed():
         _pkg.daily_stats['alerts_break_close_invalid'] = 0
         _pkg.daily_stats['alerts_digest_overflow'] = 0
         _pkg.daily_stats['alerts_kuyruk'] = 0
+        _pkg.daily_stats['ai_kuyruk_alinan'] = 0
         _pkg.daily_stats['alerts_engel_cooldown'] = 0
         _pkg.daily_stats['alerts_engel_kap'] = 0
         _pkg.daily_stats['alerts_engel_tekrar'] = 0

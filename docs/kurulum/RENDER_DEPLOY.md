@@ -19,7 +19,10 @@ URL/anahtar çifti **opsiyoneldir** ve varsayılan olarak yalnızca eski
 cache/durumu okur. İki ayrı dar yazıcı varsayılan kapalıdır:
 `SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
 `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
-anahtarlarını yedekler; diğer genel state yazımları kapalı kalır.
+anahtarlarını yedekler; diğer genel state yazımları kapalı kalır. Beklenti
+notları için `NOT_UZAK_YAZMA=1` (varsayılan açık) yalnız
+`state:beklenti_notlari` anahtarını yazan dar cepheyi açar; `NOT_UZAK_YAZMA=0`
+ya da yazılabilir anahtar yoksa notlar geçici diskte kalır ve deploy'da silinir.
 `TELEGRAM_TEST_KEY` opsiyoneldir. Render Web Service'te webhook varsayılan açık;
 `TELEGRAM_WEBHOOK_SECRET` yalnızca sabit bir secret istiyorsanız gerekir.
 
@@ -47,12 +50,15 @@ bağlıdır; ekliyorsanız anahtar Secret olmalı. `BOT_PROFILE` plain/isteğe b
 | 4a | `TELEGRAM_GROUP_ID` | `@kanal_adi` veya `-100…` public hedefi; DM yokken yayın için **zorunlu**, DM varken opsiyonel | hayır |
 | 2a | `SUPABASE_DELIVERY_WRITES` | Varsayılan `0`; `1` = **yalnız** bekleyen DM teslim kuyruğunu Supabase'e yedekle | hayır |
 | 2b | `SUPABASE_MARKET_COMMENTARY_WRITES` | Varsayılan `0`; `1` = **yalnız** `state:market_commentary:*` günlük/haftalık rapor arşivini yedekle | hayır |
+| 2e | `NOT_UZAK_YAZMA` | Varsayılan `1`; **yalnız** `state:beklenti_notlari` anahtarını yazan dar Supabase aynası (beklenti notları deploy'da silinmesin diye). `0` = notlar yalnız geçici diskte | hayır |
 | 2c | `EXA_API_KEY` | Exa Search güncel web haber/KAP araması; günlük haberli rapor için gereklidir | **evet** |
 | 2d | `MARKET_COMMENTARY_ENABLED` · `MARKET_COMMENTARY_TIME` | Varsayılan `1` · `20:20` TSİ; DM-özel günlük/haftalık ürünün anahtarı ve saati | hayır |
 | 5 | `BOT_PROFILE` | `Dengeli` | hayır |
 | 6 | `TELEGRAM_TEST_KEY` | `__` ← istediğin rastgele bir yazı (örn. `k7m2x9`) | **evet** |
 | 7 | `TELEGRAM_WEBHOOK_SECRET` | Boş bırakılabilir; güncel kod Render'da token'dan HMAC ile sabit bir değer türetir. Bağımsız döndürülebilen secret istersen rastgele değer tanımla (bkz. **§4.6**). | **evet** |
 | 8 | `TELEGRAM_WEBHOOK_AUTO` | Varsayılan `1`; Render webhook otomatiğini kapatmak/polling'e dönmek için `0` | hayır |
+| 9 | `TELEGRAM_KOMUT_MENUSU_OTO` | Varsayılan `1`; açılışta komut menülerini ve mesaj kutusu yanındaki menü düğmesini eşitler (bkz. **§4.7**). `0` = hiçbir şey yazılmaz | hayır |
+| 10 | `AI_ALARM_*` (12 değişken) | AI alarm kuyruğu; hepsinin varsayılanı vardır, **eklemeniz gerekmez**. Free planda kuyruk dosyası geçici diskte durur. Ayarlar: **§6** | hayır |
 
 > Supabase'i kullanacaksan #2'nin değerini `eyJhbGciOi...` diye başlayan uzun
 > anahtarın tamamından al; kısaltma veya ortadan kesme. Supabase kullanmıyorsan
@@ -305,9 +311,10 @@ uzun sürebilir ve bu değişiklik dağıtım davranışını etkiler.
 > deploy/restart'ta yeni OHLCV, karne, kuyruk ve Telegram limit durumu
 > kaybolabilir. Varsayılanda Supabase **yalnız okur**. `SUPABASE_DELIVERY_WRITES=1`
 > yalnız `state:notification_delivery`, `SUPABASE_MARKET_COMMENTARY_WRITES=1` ise
-> yalnız `state:market_commentary:*` arşivini uzak yedekler; public ana kuyruk,
+> yalnız `state:market_commentary:*` arşivini uzak yedekler; `NOT_UZAK_YAZMA=1`
+> (varsayılan) yalnız `state:beklenti_notlari` anahtarını yazar; public ana kuyruk,
 > özel kuyruklar ve diğer state yine yerel kalır. Uzak çoklu örnek tespiti her
-> iki modda da kapalıdır. Tüm yeni durumun korunması için uygun kalıcı disk ve
+> modda da kapalıdır. Tüm yeni durumun korunması için uygun kalıcı disk ve
 > `DATA_DIR` gerekir. Tek bot örneği kullandığınızı ayrıca doğrulayın.
 
 ---
@@ -756,6 +763,52 @@ Doğrulama:
 
 ---
 
+### 4.7 Komut menüsü ve mesaj kutusu yanındaki menü düğmesi
+
+Telegram'da mesaj kutusunun solundaki **menü düğmesi** iki ayrı ayarla oluşur:
+
+1. **Komut listesi** — `setMyCommands`: kapsam başına en fazla 100 komut; ad
+   1-32 karakter `[a-z0-9_]`, açıklama 1-256 karakter. Kapsamlar: `default`,
+   `all_chat_administrators`, `chat` (sahip DM). Telegram en **özel** kapsamı
+   seçer: DM'de `chat`, grupta `chat_administrators` genel olanı ezer.
+2. **Düğmenin tipi** — `setChatMenuButton`: `commands` (komut listesini açar),
+   `web_app` (Mini App) veya `default`. Düğme **yalnız özel sohbetlerde**
+   çalışır; grup/kanalda görünmez.
+
+Bu projede tek tanım `acilis_metinleri.py` içindedir (`VARSAYILAN_KOMUT_MENUSU`,
+`PUBLIC_ADMIN_KOMUT_MENUSU`, `DM_KOMUT_MENUSU`) ve tek kod yolu
+`telegram_komut_menusu.py` modülüdür. Bot açılışta arka planda
+`getMyCommands` + `getChatMenuButton` ile mevcut durumu okur, **yalnız fark
+varsa** yazar; ağ hatası botu durdurmaz. `TELEGRAM_KOMUT_MENUSU_OTO=0` ile
+kapatılır. Sahip DM kapsamı yalnız sayısal `TELEGRAM_CHAT_ID` varsa kurulur.
+
+Elle bakmak / yazmak (yerelde, `.env` yüklü):
+
+```bash
+python kanal_acilis.py --komutlar            # yalnız gösterir (yazma yok)
+python kanal_acilis.py --komutlar-uygula     # fark varsa yazar + düğmeyi "commands" yapar
+```
+
+Beklenen çıktı: üç kapsam için `ayni` / `yazildi` / `okunamadi_yazildi` /
+`yazilamadi`; menü düğmesi için `ayni` / `yazildi`. İstemciler listeyi
+önbelleğe alır: değişiklik birkaç saniye içinde görünür, görünmezse sohbeti
+kapatıp açın.
+
+> **İpucu:** Düğme görünmüyorsa önce `getChatMenuButton` sonucuna bakın. Daha
+> önce `web_app` tipi ayarlanmışsa `default` tipi onu geri almaz; açıkça
+> `commands` yazılması gerekir (bu kod onu yazar).
+> BotFather'dan elle ayarlamak isterseniz: `/mybots` → bot → **Bot Settings** →
+> **Menu Button** → yalnız bir Mini App adresi girilebilir; komut listesi için
+> Bot API yolu (`setChatMenuButton`) daha güvenilirdir.
+
+> **Bot API 10.2 (14 Temmuz 2026) — `is_ephemeral`:** komut tanımına
+> `is_ephemeral: true` eklenebilir; grupta komut ve yanıtı yalnız komutu
+> yazan kişiye görünür. Yönetici olmayan bot 15 saniye içinde yanıt vermek
+> zorundadır ve teslim garanti değildir. Şu an **kullanılmıyor**: grup
+> yöneticisi komutları herkese görünür yanıt verir (davranış değişmedi).
+
+---
+
 ## 5. Servisi ayakta tutma (keep-alive)
 
 Render Free bir web service'e **15 dakika inbound istek gelmezse** onu uyutur;
@@ -988,6 +1041,25 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `AI_YORUM_AKTIF` | `1` (varsayılan açık) — canlı alarmlarda düz kart yerine 2 başlıklı AI kartı gönderir; sorun çıkarsa düz karta düşer | Hayır |
 | `AI_YORUM_DM` / `AI_YORUM_PUBLIC` | `1` / `1` — DM ve public kanal/grup alarmlarında AI yorumu | Hayır |
 | `AI_YORUM_MAX_BEKLEME_SN` | `0` — manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme sn (`0` = varsayılan zaman aşımı) | Hayır |
+| `OZET_SAKIN` | `1` (varsayılan) — 18:45 "Günlük Özet" ve 20:00 "Gün Sonu Analizi" DM mesajları kısa biçimde gider (sayılar + en önemli üçer madde + en iyi 5 aday); ayrıntı `/panel`, `/formasyonlar`, `/durum`, `/akis` komutlarında kalır. `0` = eski uzun biçim | Hayır |
+| `OZET_SAKIN_MADDE` · `OZET_SAKIN_ADAY` | `3` · `5` — sakin özette bölüm başına madde sınırı ve gün sonunda listelenen aday sayısı | Hayır |
+| `TELEGRAM_KOMUT_MENUSU_OTO` | `1` (varsayılan) — açılışta komut menülerini (default / grup yöneticileri / sahip DM) ve menü düğmesini `commands` tipine eşitler; yalnız fark varsa yazar. `0` = kapalı (bkz. §4.7) | Hayır |
+| `NOT_AKTIF` · `NOT_AI` | `1` · `1` — beklenti notu komutları ve AI giriş özeti/sonuç kararı; ayrıntı: [BEKLENTI_NOTU.md](../tasarim/BEKLENTI_NOTU.md) | Hayır |
+| `NOT_AI_TOPLAM_SN` · `NOT_AI_SAGLAYICI_SN` | `45` · `30` — not AI çağrısı toplam ve sağlayıcı başına bekleme (sn) | Hayır |
+| `NOT_MAKS_ACIK` · `NOT_VARSAYILAN_UFUK_GUN` | `10` · `3` — açık not üst sınırı ve süre verilmezse varsayılan ufuk (işlem günü) | Hayır |
+| `NOT_UZAK_YAZMA` | `1` (varsayılan) — yalnız `state:beklenti_notlari` anahtarını yazan dar Supabase aynası; `0` = notlar geçici diskte kalır | Hayır |
+| `SICIL_AKTIF` · `HAFTALIK_DERS_AI` | `1` · `1` — haftalık karne "sonra ne oldu" kırılım sicili ve en fazla 2 cümlelik AI ders satırı | Hayır |
+| `GENISLIK_AKTIF` | `1` (varsayılan) — 18:45 özetinde 20/100/200 günlük genişlik satırı, `/genislik` ve `/bolgeler` (sektör haritası) komutları | Hayır |
+| `AI_ALARM_KUYRUK_AKTIF` | `1` (varsayılan) — alarm AI işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; tarama AI'yi beklemez. `0` = eski davranış: kısa senkron bütçeyle düz kart | Hayır |
+| `AI_ALARM_KUYRUK_DIZINI` | Boş = `DATA_DIR` (Render Free'de geçici). Kalıcı disk bağlarsanız tam yol verin | Hayır |
+| `AI_ALARM_ESZAMANLI` | `3` — aynı anda çalışan AI işi sayısı | Hayır |
+| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` — bir işin kuyrukta bekleme tavanı; aşılırsa düz kart gönderilir | Hayır |
+| `AI_ALARM_KUYRUK_DERINLIK` | `50` — kuyruk doluysa yeni iş alınmaz, düz kart senkron gönderilir | Hayır |
+| `AI_ALARM_TESLIM_TEKRAR_SN` | `15` — teslim devri başarısızsa yeniden deneme aralığı | Hayır |
+| `AI_ALARM_TOPLAM_BUTCE_SN` / `AI_ALARM_SAGLAYICI_BUTCE_SN` | `420` / `420` — kuyruk yolunda toplam ve sağlayıcı başına bütçe (7 dk) | Hayır |
+| `AI_ALARM_OKUMA_SN` | `0` — okuma zaman aşımı; `0` = toplam bütçeye eşit | Hayır |
+| `AI_ALARM_IS_PAY_SN` | `30` — iş bittikten sonra teslim için ayrılan pay (işçi tavanı 450 sn) | Hayır |
+| `AI_ALARM_SENKRON_TOPLAM_SN` / `AI_ALARM_SENKRON_SAGLAYICI_SN` | `45` / `20` — kuyruk kapalı/dolu/yazılamıyorsa düz kartın kısa senkron bütçesi | Hayır |
 | `KAP_BAGLAM_AKTIF` | `1` (varsayılan açık) — arka plan KAP SQLite WAL toplayıcısı (`DATA_DIR/kap_arsiv.sqlite`) | Hayır |
 | `KAP_TARAMA_ARALIK_SN` / `KAP_MAX_YAS_GUN` / `KAP_WARMUP_ACILISTA` | `180` / `7` / `1` — KAP tarama aralığı (sn), azami haber yaşı (gün) ve açılış 7-gün ısınması | Hayır |
 | `RENDER_EXTERNAL_URL` | Render **otomatik** verir (`https://<servis>.onrender.com`); elle eklemeyin | Hayır |

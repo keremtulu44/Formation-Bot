@@ -1,5 +1,7 @@
 # Alarm ve AI denetimi — 27 Kasım 2026
 
+> **Güncelleme (2026-12-03):** Bu denetimdeki “AI senkron çalışıyor” maddesi artık geçerli değildir. Canlı alarmlar (formasyon, Stabil 4s, teknik tetikleme) kalıcı **AI alarm kuyruğundan** işlenir; tarama AI'ı beklemez. Alarm bütçesi 45 sn/20 sn'den 420 sn'ye çıkarıldı; kuyruk kapalıysa ya da olay kuyruğa alınamazsa kısa senkron yedek bütçesi (45 sn/20 sn) kullanılır. Ayrıntı: `docs/denetim/MUM_AKISI_AI_VE_BILDIRIM_2026-11-27.md` § “AI alarm kuyruğu”.
+
 ## Kapsam ve kanıt sınırı
 
 Klasik formasyon taraması → kalite/kapanış kapıları → DM/public tekilleştirme → AI → teslim akışı incelendi. Stabil ve yeni domain tekil kartlarının ortak AI yolu da kontrol edildi. Supabase'de yalnız SELECT sorguları çalıştırıldı; canlı ayar veya veri değiştirilmedi. Değişiklikler çalışma dalındadır, canlıya dağıtım yapılmadı.
@@ -64,7 +66,7 @@ Dolayısıyla panelde çok formasyon görünmesi, aynı sayıda anlık alarm bek
 
 1. Dağıtım sonrasında güncel `/durum` ve `/health` çıktısından aday hunisi, eşik altı, state dışı, tekrar/soğuma/kota, veri tazeliği ve teslim kuyruğu sayaçlarını karşılaştır.
 2. Supabase heartbeat'in neden eski kaldığını güncel süreç ayarları ve yazım modu üzerinden doğrula. Eski heartbeat'i bugünkü alarm hacmiyle eşleştirme.
-3. AI senkron çalışıyor; `AI_YORUM_MAX_BEKLEME_SN=0` varsayılanı sağlayıcı başına toplam süre sınırı koymuyor. SSE beklemeleri taramayı uzatabilir. Bu bir kod riski, bugünkü hacim kaybının ölçülmüş nedeni değil. Sözleşme/varsayılan değiştirilmedi; ihtiyaçta pozitif süre sınırı operasyon ayarıyla değerlendirilmeli.
+3. ~~AI senkron çalışıyor~~ **2026-12-03'te değişti:** alarmlar kuyruktan işlenir, tarama beklemez. `AI_YORUM_MAX_BEKLEME_SN` yalnız manuel `/ai` yolunu sınırlar.
 4. Kısa profilin `cok_uzun` nedeniyle normal karta düşme sıklığını izle. AI bozulduğunda alarmın normal kartla devam ettiğini kontrol et.
 
 ## Doğrulama

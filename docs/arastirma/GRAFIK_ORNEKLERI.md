@@ -22,7 +22,7 @@ Bunun anlamı: **grafiği oynaklık bekleyerek oku, yön bekleyerek okuma.**
 
 ## Örnek 1 — "tipik" alarm (XU100 4h)
 
-![Tipik XU100](grafik_tipik_xu100.png)
+_Tipik XU100 karesi — görsel depoda yok (2026-12-03 bağlantı denetimi)._
 
 Panel diyor: tipik **4,2 ATR** (%80: 2,9–6,0) · lehte 1,9 / aleyhte 1,7 → **yön
 zayıf** · oynaklık **sakin** · bu sefer 3,7 ATR → **≈ tipik**.
@@ -38,7 +38,7 @@ durum.
 
 ## Örnek 2 — alarm haklı (KONTR 4h)
 
-![İyi KONTR](grafik_iyi_kontr.png)
+_İyi KONTR karesi — görsel depoda yok (2026-12-03 bağlantı denetimi)._
 
 Panel: tipik **3,4 ATR** · lehte 1,5 / aleyhte 1,7 → **yön zayıf** · bu sefer
 **8,9 ATR → tipikten BÜYÜK**.
@@ -55,7 +55,7 @@ kazançlı değildi.
 
 ## Örnek 3 — alarm yanlış (EREGL 4h)
 
-![Kötü EREGL](grafik_kotu_eregl.png)
+_Kötü EREGL karesi — görsel depoda yok (2026-12-03 bağlantı denetimi)._
 
 Panel: tipik **3,5 ATR** · lehte 1,1 / aleyhte 1,6 → **yön zayıf** · oynaklık
 **sakin (%0 dilim)** · bu sefer 4,0 ATR → **≈ tipik**.

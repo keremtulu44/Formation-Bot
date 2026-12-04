@@ -37,7 +37,19 @@ Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 
 | `AI_YORUM_PUBLIC` | `1` | Public grup/kanal alarmlarında AI yorumu. |
 | `AI_WRAPPER_COOLDOWN_SN` | `600` | AI API hata verdiğinde soğumada kalacağı süre (saniye); bu sürede doğrudan Gemini yedeklerine geçilir. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Yedek Gemini sağlayıcılarının kullanacağı model adı. |
-| `AI_YORUM_MAX_BEKLEME_SN` | `0` | Manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme (sn). Canlı alarmlarda `AI_ALARM_SAGLAYICI_BUTCE_SN` (20s) ve `AI_ALARM_TOPLAM_BUTCE_SN` (45s) uygulanır. |
+| `AI_YORUM_MAX_BEKLEME_SN` | `0` | Manuel `/ai` için isteğe bağlı sağlayıcı başına üst bekleme (sn). Canlı alarmlarda uygulanmaz. |
+| `AI_ALARM_KUYRUK_AKTIF` | `1` | Canlı alarmlar kalıcı AI kuyruğundan işlenir; tarama AI'ı beklemez. `0` ise kuyruk kurulmaz. |
+| `AI_ALARM_TOPLAM_BUTCE_SN` | `420` | Kuyruk işçisinin alarm API zincirine tanıdığı ortak süre bütçesi (sn). |
+| `AI_ALARM_SAGLAYICI_BUTCE_SN` | `420` | Tek sağlayıcıya ayrılan üst bütçe (sn). |
+| `AI_ALARM_OKUMA_SN` | `0` | Okuma sessizliği sınırı; `0` = toplam bütçeye eşit. |
+| `AI_ALARM_IS_PAY_SN` | `30` | İşçinin tek işe tanıdığı üst süre = toplam bütçe + pay. |
+| `AI_ALARM_SENKRON_TOPLAM_SN` | `45` | Kuyruk yoksa/kapalıysa taramanın bekleyeceği kısa zincir bütçesi (sn). |
+| `AI_ALARM_SENKRON_SAGLAYICI_SN` | `20` | Aynı yolda sağlayıcı başına üst bütçe (sn). |
+| `AI_ALARM_ESZAMANLI` | `3` | Aynı anda çalışan AI alarm işi. |
+| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` | Sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kartla teslim edilir. |
+| `AI_ALARM_KUYRUK_DERINLIK` | `50` | Kuyruk doluysa yeni olay düz kartla hemen gider. |
+| `AI_ALARM_TESLIM_TEKRAR_SN` | `15` | Teslim outbox'a aktarılamazsa yeniden deneme aralığı; 20 deneme sonra inceleme. |
+| `AI_ALARM_KUYRUK_DIZINI` | *(boş)* | Boş = `DATA_DIR`. Render'da bu dizin geçicidir: redeploy bekleyen işleri siler. Kalıcı disk bağlanırsa yol buradan verilir. |
 | `KAP_BAGLAM_AKTIF` | `1` | Arka plan KAP SQLite WAL toplayıcısını çalıştırır; yalnızca alarmdan önce yayımlanmış taze bildirimleri AI promptuna ekler. |
 | `KAP_WARMUP_ACILISTA` | `1` | Açılışta boş KAP arşivini son 7 günle doldurur. |
 | `KAP_TARAMA_ARALIK_SN` | `180` | KAP arka plan tarama aralığı (saniye). |

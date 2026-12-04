@@ -215,6 +215,36 @@ def test_hikaye_kapisi_eski_kayit_created_yedegiyle_sinyal_oldurmez(tmp_path):
                                       bar=_bar(box, 0, "14:30")))
 
 
+def test_public_duplicate_exclude_id_eski_kayitlari_gizlemez(tmp_path):
+    """`exclude_id` yalnız eşleşen kaydı gizler; `id` taşımayan eski satırlar kalır.
+
+    AI kuyruğu ayırması için eklenen `exclude_id`, `None` varsayılanında eski
+    (kimliksiz) public kayıtlarını da gizliyordu: kalıcı diskteki geçmişin
+    tamamı hikâye kapısından düşüyor, aynı gün aynı hikâye yeniden gidiyordu.
+    """
+    from notification_delivery import event_id
+
+    box = DeliveryOutbox(owner([]), tmp_path)
+    eski = alert(tf="4h", identity="eski-kayit")
+    eski.pop("formation_id")
+    bugun = box.now().date().isoformat()
+    box.state["public"].append(
+        {"data": eski, "created": f"{bugun}T22:00:00+03:00", "aliases": []})
+    aday = alert(tf="2h", identity="kuyruk", bar=_bar(box, 0, "14:30"))
+    assert box.public_duplicate(aday)
+    assert box.public_duplicate(aday, exclude_id="olmayan")
+    assert box.public_duplicate(aday, exclude_id=event_id(aday))
+
+    # Aynı olayın kendi kuyruk ayırması ise tekrar sayılmaz.
+    temiz = DeliveryOutbox(owner([]), tmp_path / "temiz")
+    assert not temiz.public_duplicate(aday)
+    assert temiz.reserve_public(aday)
+    kimlik = event_id(aday)
+    assert temiz.public_reserved(aday) == kimlik
+    assert temiz.public_duplicate(aday)
+    assert not temiz.public_duplicate(aday, exclude_id=kimlik)
+
+
 def test_no_network_side_effect_if_durable_write_fails(tmp_path, monkeypatch):
     box = DeliveryOutbox(owner([]), tmp_path)
     monkeypatch.setattr(box, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))

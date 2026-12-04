@@ -358,6 +358,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
+        ("AI_ITIRAZ", False, "AI alarm kartında '⚖️ En güçlü itiraz' bölümü (varsayılan 1; en fazla 2 cümle)"),
         ("AI_WRAPPER_BASE_URL", False, "Varsayılan fixed ApiWrapper URL'si kod/Render'da; yalnız local/staging override"),
         ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı (yalnız sunucu ortamında)"),
         ("AI_WRAPPER_PROTOCOL", False, "ask varsayılanı (/v1/ask SSE); chat yalnız eski uyumluluk için"),
@@ -383,6 +384,22 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("TV_EXCHANGE", False, "TradingView borsa kodu (varsayılan BIST)"),
         ("TV_BAR_SAYISI", False, "TV geçmiş bar sayısı (varsayılan 500; kısa 5d/1d çekimde küçülür)"),
         ("TV_ZAMAN_ASIMI_SN", False, "Tek TV/WS çağrısı üst sınırı, saniye (varsayılan 25)"),
+        # --- Beklenti notu + haftalık karne ekleri (2026-12-03) ---------------
+        ("NOT_AKTIF", False, "Beklenti notu /not komutları (varsayılan 1 = açık)"),
+        ("NOT_AI", False, "Not giriş özeti ve sonuç kararı için AI (varsayılan 1)"),
+        ("NOT_AI_TOPLAM_SN", False, "Not AI çağrısı toplam bekleme, saniye (varsayılan 45)"),
+        ("NOT_AI_SAGLAYICI_SN", False, "Not AI çağrısı sağlayıcı başına bekleme, saniye (varsayılan 30)"),
+        ("NOT_MAKS_ACIK", False, "Aynı anda açık not üst sınırı (varsayılan 10)"),
+        ("NOT_VARSAYILAN_UFUK_GUN", False, "Süre verilmezse varsayılan ufuk, işlem günü (varsayılan 3)"),
+        ("NOT_UZAK_YAZMA", False, "Varsayılan 1: YALNIZ state:beklenti_notlari anahtarını yazan dar ayna"),
+        ("SICIL_AKTIF", False, "Haftalık karne 'sonra ne oldu' kırılım sicili (varsayılan 1)"),
+        ("HAFTALIK_DERS_AI", False, "Haftalık karne AI ders cümlesi (varsayılan 1)"),
+        ("GENISLIK_AKTIF", False, "Piyasa genişliği satırı, /genislik ve /bolgeler komutları (varsayılan 1)"),
+        # --- Kısa (sakin) özet mesajları + komut menüsü eşitlemesi -----------
+        ("OZET_SAKIN", False, "18:45 ve 20:00 DM mesajları kısa biçimde (varsayılan 1; 0 = eski uzun biçim)"),
+        ("OZET_SAKIN_MADDE", False, "Sakin özette bölüm başına madde sınırı (varsayılan 3)"),
+        ("OZET_SAKIN_ADAY", False, "Gün sonu kısa mesajında listelenen aday sayısı (varsayılan 5)"),
+        ("TELEGRAM_KOMUT_MENUSU_OTO", False, "Açılışta komut menülerini ve menü düğmesini eşitler (varsayılan 1)"),
     ]
 
     degerler = {}
@@ -541,15 +558,23 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     # Salt okunur uyarı yalnızca uzak store tanımlıysa anlamlıdır. Supabase
     # hiç yoksa aynı risk zaten yukarıdaki uyarıda bildirildi; iki kez basılmaz.
     if supabase_var:
+        not_ayna = _env_bool(degerler.get("NOT_UZAK_YAZMA"), varsayilan=True) and _env_bool(
+            degerler.get("NOT_AKTIF"), varsayilan=True)
         if _env_bool(degerler.get("SUPABASE_DELIVERY_WRITES"), varsayilan=False):
             satir(WARN, "Yalnız teslim kuyruğu Supabase'e yedeklenir",
                   "SUPABASE_DELIVERY_WRITES=1: yalnız state:notification_delivery yazılır; "
                   "geçici DATA_DIR silinirse yeni önbellek, karne ve diğer bildirim durumları kaybolabilir. "
                   "Uzak çoklu örnek tespiti de kapalıdır.")
+        elif not_ayna:
+            satir(WARN, "Yalnız beklenti notları Supabase'e yedeklenir",
+                  "NOT_UZAK_YAZMA=1: yalnız state:beklenti_notlari yazılır (dar cephe); "
+                  "geçici DATA_DIR silinirse yeni önbellek, karne ve bildirim durumu kaybolabilir. "
+                  "Uzak çoklu örnek tespiti kapalıdır.")
         else:
             satir(WARN, "Yeni durum Supabase'e yedeklenmez",
-                  "Bot salt okunur çalışır; geçici DATA_DIR silinirse yeni önbellek, karne ve bildirim durumu kaybolabilir. "
-                  "Yalnız teslim kuyruğu için SUPABASE_DELIVERY_WRITES=1 opt-in'i açılabilir; "
+                  "Bot salt okunur çalışır; geçici DATA_DIR silinirse yeni önbellek, karne, "
+                  "beklenti notları ve bildirim durumu kaybolabilir. "
+                  "Teslim kuyruğu için SUPABASE_DELIVERY_WRITES=1, notlar için NOT_UZAK_YAZMA=1; "
                   "uzak çoklu örnek tespiti yine kapalıdır.")
     anahtar = degerler.get("SUPABASE_SERVICE_ROLE_KEY", "")
     rol = _jwt_rolu(anahtar)
@@ -1008,6 +1033,87 @@ def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
             satir(FAIL, f"Telegram webhook teslim hatası{yas_metni}", gizli_hata)
 
 
+def kontrol_komut_menusu(token: str, dm_chat_id: str = "") -> None:
+    """Komut menülerini ve mesaj kutusu yanındaki menü düğmesini Telegram'dan okur.
+
+    YAZMA YOK. "Menü düğmesi görünmüyor / komutlar listede yok" sorusunu tek
+    komutla yanıtlar: tanım `acilis_metinleri.py`, yazan yol
+    `telegram_komut_menusu.py` (açılışta otomatik ya da
+    `python kanal_acilis.py --komutlar-uygula`).
+    """
+    if not token or ":" not in token:
+        return
+    try:
+        import requests
+    except ImportError:
+        return
+    try:
+        import acilis_metinleri as metinler
+        import telegram_komut_menusu as menuler
+    except Exception as exc:  # noqa: BLE001
+        satir(WARN, "Komut menüsü kontrolü atlandı", f"{type(exc).__name__}: {_kisa(exc)}")
+        return
+
+    def _oku(method: str, **govde):
+        try:
+            r = requests.post(f"https://api.telegram.org/bot{token}/{method}",
+                              json=govde or None, timeout=12)
+        except Exception as exc:  # noqa: BLE001
+            return None, f"{type(exc).__name__}: {_kisa(exc, 160, token)}"
+        if getattr(r, "status_code", 0) != 200:
+            return None, f"HTTP {getattr(r, 'status_code', '?')}: {_kisa(getattr(r, 'text', ''), 160, token)}"
+        try:
+            sonuc = (r.json() or {}).get("result")
+        except Exception:  # noqa: BLE001
+            return None, "gövde çözümlenemedi"
+        return sonuc, ""
+
+    adlar = {"varsayilan": "varsayılan", "grup_yoneticileri": "grup yöneticileri",
+             "sahip_dm": "sahip DM"}
+    varsayilan_liste = None
+    for etiket, scope, ciftler in menuler.kapsam_listesi(dm_chat_id):
+        istenen = menuler.komut_yukle(ciftler)
+        sonuc, hata = _oku("getMyCommands", scope=scope)
+        if hata:
+            satir(WARN, f"Komut menüsü okunamadı ({adlar[etiket]})", hata)
+            continue
+        mevcut = menuler._normalize(sonuc)
+        if etiket == "varsayilan":
+            varsayilan_liste = mevcut
+        if mevcut == istenen:
+            satir(OK, f"Komut menüsü güncel ({adlar[etiket]}: {len(istenen)} komut)")
+        elif not mevcut:
+            satir(WARN, f"Komut menüsü boş ({adlar[etiket]})",
+                  "Bot açılışta yazar (TELEGRAM_KOMUT_MENUSU_OTO=1); çalışan sürüm eskiyse "
+                  "`python kanal_acilis.py --komutlar-uygula` ile yazın.")
+        else:
+            eksik = [k["command"] for k in istenen
+                     if k["command"] not in {m.get("command") for m in mevcut}]
+            satir(WARN, f"Komut menüsü tanımdan farklı ({adlar[etiket]}: {len(mevcut)}/{len(istenen)})",
+                  f"Eksik: {', '.join(eksik[:8]) or '—'}. Açılış eşitlemesi ya da "
+                  "`python kanal_acilis.py --komutlar-uygula` düzeltir.")
+
+    sonuc, hata = _oku("getChatMenuButton")
+    if hata:
+        satir(WARN, "Menü düğmesi okunamadı", hata)
+        return
+    tur = (sonuc or {}).get("type") if isinstance(sonuc, dict) else None
+    if tur == "commands":
+        satir(OK, "Menü düğmesi: komut listesi (commands)")
+    elif tur == "default" and varsayilan_liste:
+        satir(OK, "Menü düğmesi: varsayılan (komut listesi yine açılır)",
+              "Kararlı davranış için açık `commands` önerilir; açılış eşitlemesi yazar.")
+    elif tur == "default":
+        satir(WARN, "Menü düğmesi: varsayılan ama komut listesi boş",
+              "Düğme boş açılır; `python kanal_acilis.py --komutlar-uygula` ile listeyi ve düğmeyi yazın.")
+    elif tur == "web_app":
+        satir(WARN, "Menü düğmesi: Mini App (web_app)",
+              "Bu düğme komut listesini gizler. `commands` tipine çevirmek için açılış eşitlemesini "
+              "bekleyin ya da `python kanal_acilis.py --komutlar-uygula` çalıştırın.")
+    else:
+        satir(WARN, "Menü düğmesi tipi beklenmedik", _kisa(str(sonuc), 120))
+
+
 def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
                         public_komut_acik: bool = False) -> bool:
     """Kanal/grup hedefini doğrular: bot orada mı, yönetici mi, mesaj yazabilir mi?
@@ -1228,6 +1334,22 @@ def kontrol_render_komut_durumu(health: dict) -> None:
     if hatali:
         satir(WARN, f"Komut işleyicisinde {hatali} hata kaydı var",
               "Render Logs'ta ilgili /komut işleyicisi traceback'ini inceleyin.")
+    # T1: yeniden deneme sınırı. Sıfırdan farklı olması "komut geldi ama cevabı
+    # gidemedi / yetki doğrulanamadı ve update atlandı" demektir; eski sürümde
+    # bu durumda dinleyici kilitlenirdi.
+    teslim_edilemedi = _health_komut_sayisi(komut, "teslim_edilemedi")
+    if teslim_edilemedi:
+        satir(WARN, f"{teslim_edilemedi} komut cevabı teslim edilemedi",
+              "Kalıcı Telegram hatası (4xx) ya da deneme sınırı: cevap bırakıldı, sıradaki "
+              "güncelleme işlendi. Render Logs'ta 'Telegram cevabı bırakıldı' satırına bakın.")
+    yetki_bitti = _health_komut_sayisi(komut, "yetki_hatasi_bitti")
+    if yetki_bitti:
+        satir(WARN, f"{yetki_bitti} güncelleme yetki doğrulaması başarısız olduğu için atlandı",
+              "getChatMember art arda hata verdi; grup yöneticisi doğrulanamadan komut çalışmaz.")
+    bekleyen_cevap = _health_komut_sayisi(komut, "bekleyen_cevap")
+    if bekleyen_cevap:
+        satir(WARN, f"{bekleyen_cevap} komut cevabı yeniden denemeyi bekliyor",
+              "Geçici hata (429/5xx/ağ): üstel geri çekilmeyle yeniden denenir.")
 
 
 def kontrol_render(url: str, test_key: str) -> None:
@@ -1286,6 +1408,10 @@ def kontrol_render(url: str, test_key: str) -> None:
             elif isinstance(kuyruk.get("pending"), int) and kuyruk["pending"]:
                 satir(WARN, f"Bildirim kuyruğunda {kuyruk['pending']} bekleyen var",
                       f"En eski: {kuyruk.get('oldest_created') or '?'} · son hata: {_kisa(kuyruk.get('last_error') or 'yok', 120, test_key, url, hedef)} · deneme: {kuyruk.get('attempts')}")
+            if isinstance(kuyruk.get("zehirli"), int) and kuyruk["zehirli"]:
+                satir(WARN, f"Bildirim kuyruğunda {kuyruk['zehirli']} zehirli satır var",
+                      "Art arda başarısız satırlar: diğer hisseleri kilitlemez, 5 dk'da bir yeniden "
+                      "denenir ve SİLİNMEZ. Render Logs'ta 'zehirli' ve teslim hatası satırlarını inceleyin.")
             ai_ist = govde.get("ai_istemci") if isinstance(govde.get("ai_istemci"), dict) else None
             if isinstance(ai_ist, dict):
                 if ai_ist.get("aktif") and ai_ist.get("hazir"):
@@ -1405,6 +1531,8 @@ def main() -> int:
             args.send_test_message,
             public_hedef=public_hedef,
         )
+        # Komut menüsü + mesaj kutusu yanındaki menü düğmesi (yalnız okuma).
+        kontrol_komut_menusu(degerler.get("TELEGRAM_BOT_TOKEN", ""), dm_hedef)
         # Komut yolu: webhook mı yoklama mı, Telegram tarafında ne kayıtlı?
         # (DM komutlarının çalışmaması en çok buradan anlaşılır.)
         render_service = bool(args.url or degerler.get("RENDER_EXTERNAL_URL"))
@@ -1441,12 +1569,16 @@ def main() -> int:
         ozet_telegram = "TANIMLI (PUBLIC-ONLY)"
     else:
         ozet_telegram = "TANIMLI" if telegram_tanimli else "EKSİK/YOK"
+    not_ayna = (_env_bool(degerler.get("NOT_UZAK_YAZMA"), varsayilan=True)
+                and _env_bool(degerler.get("NOT_AKTIF"), varsayilan=True))
     if not supabase_tanimli:
         ozet_supabase = "EKSİK/YOK"
     elif _env_bool(degerler.get("SUPABASE_DELIVERY_WRITES"), varsayilan=False):
-        ozet_supabase = "TANIMLI (yalnız teslim yedeği yazılır)"
+        ozet_supabase = ("TANIMLI (teslim + not aynası yazılır)" if not_ayna
+                         else "TANIMLI (yalnız teslim yedeği yazılır)")
     else:
-        ozet_supabase = "TANIMLI (salt okunur)"
+        ozet_supabase = ("TANIMLI (salt okunur + not aynası)" if not_ayna
+                         else "TANIMLI (salt okunur)")
     ozet_kanal = "YOK"
     if kanal_hedefi:
         if args.skip_network:

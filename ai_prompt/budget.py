@@ -45,7 +45,10 @@ COMPACT_PASTE_BUDGET = PromptBudget(
 
 API_STANDARD_BUDGET = PromptBudget(
     name="standard",
-    system_target=3200,
+    # 2026-12-03: sistem istemine isteğe bağlı "⚖️ En Güçlü İtiraz" yönergesi
+    # eklendi (+281 birim); en büyük varyant (multimodal + KAP + itiraz) 3427.
+    # Üst sınır ve toplam bütçe DEĞİŞMEDİ.
+    system_target=3500,
     system_hard_max=4000,
     user_target=3600,
     user_hard_max=4000,

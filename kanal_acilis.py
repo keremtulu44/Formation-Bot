@@ -279,45 +279,58 @@ def bot_kunyesi_uygula(api: TelegramAPI, hakkinda: str = None,
 
 
 def komut_menuleri_goster(api: TelegramAPI, dm_chat_id: str = "", yazdir: bool = True) -> dict:
-    """Mevcut Telegram `/` komut menülerini okur (yazma YOK)."""
-    varsayilan = api.komut_listesi_oku({"type": "default"})
-    adminler = api.komut_listesi_oku({"type": "all_chat_administrators"})
-    dm_liste = None
+    """Mevcut Telegram `/` komut menülerini ve menü düğmesini okur (yazma YOK)."""
+    import telegram_komut_menusu as menuler
+
+    mevcut = menuler.menuleri_oku(api, dm_chat_id)
+    dugme = menuler.menu_butonu_oku(api)
     dm_temiz = str(dm_chat_id or "").strip()
-    if dm_temiz.isdigit():
-        dm_liste = api.komut_listesi_oku({"type": "chat", "chat_id": int(dm_temiz)})
-    sonuc = {"default": varsayilan, "all_chat_administrators": adminler, "dm_chat": dm_liste}
+    dm_dugme = menuler.menu_butonu_oku(api, chat_id=int(dm_temiz)) if dm_temiz.isdigit() else None
+    sonuc = {"default": mevcut.get("varsayilan"),
+             "all_chat_administrators": mevcut.get("grup_yoneticileri"),
+             "dm_chat": mevcut.get("sahip_dm"),
+             "menu_butonu": dugme, "dm_menu_butonu": dm_dugme}
     if yazdir:
+        def _adet(deger) -> str:
+            if isinstance(deger, list):
+                return f"{len(deger)} komut"
+            if isinstance(deger, dict) and deger.get("hata"):
+                return f"okunamadı ({deger['hata']})"
+            return "okunamadı"
+
         print("\n⌨️  Telegram komut menüleri (mevcut)")
-        print(f"   varsayılan          : {len(varsayilan)} komut")
-        print(f"   grup yöneticileri   : {len(adminler)} komut")
-        if dm_liste is not None:
-            print(f"   sahip DM (chat_id)  : {len(dm_liste)} komut")
+        print(f"   varsayılan          : {_adet(sonuc['default'])}")
+        print(f"   grup yöneticileri   : {_adet(sonuc['all_chat_administrators'])}")
+        if dm_temiz.isdigit():
+            print(f"   sahip DM (chat_id)  : {_adet(sonuc['dm_chat'])}")
         else:
-            print("   sahip DM (chat_id)  : TELEGRAM_CHAT_ID verilmediği için atlandı")
+            print("   sahip DM (chat_id)  : TELEGRAM_CHAT_ID sayısal olmadığı için atlandı")
+        print(f"🔘 Menü düğmesi (varsayılan): {(dugme or {}).get('type') or 'okunamadı'}")
+        if dm_temiz.isdigit():
+            print(f"🔘 Menü düğmesi (sahip DM)  : {(dm_dugme or {}).get('type') or 'okunamadı'}")
     return sonuc
 
 
 def komut_menuleri_uygula(api: TelegramAPI, dm_chat_id: str = "", yazdir: bool = True) -> dict:
-    """Kapsamlı Telegram `/` komut menülerini yazar (DM-özel komutlar gruba sızmaz)."""
-    api.komut_listesi_yaz(metinler.VARSAYILAN_KOMUT_MENUSU, {"type": "default"})
-    api.komut_listesi_yaz(metinler.PUBLIC_ADMIN_KOMUT_MENUSU, {"type": "all_chat_administrators"})
-    dm_yazildi = False
-    dm_temiz = str(dm_chat_id or "").strip()
-    if dm_temiz.isdigit():
-        api.komut_listesi_yaz(metinler.DM_KOMUT_MENUSU, {"type": "chat", "chat_id": int(dm_temiz)})
-        dm_yazildi = True
+    """Komut menülerini ve mesaj kutusu yanındaki düğmeyi yazar (fark varsa).
+
+    Tanım `acilis_metinleri.py` içindedir; DM-özel komutlar gruba sızmaz.
+    Menü düğmesi `commands` yapılır: düğme her zaman komut listesini açar.
+    """
+    import telegram_komut_menusu as menuler
+
+    sonuc = menuler.senkronize_et(api, dm_chat_id, yazdir=yazdir)
+    dm_yazildi = "sahip_dm" in sonuc["komutlar"]
     if yazdir:
-        print(f"✅ Varsayılan menü yazıldı ({len(metinler.VARSAYILAN_KOMUT_MENUSU)} komut)")
-        print(f"✅ Grup yöneticisi menüsü yazıldı ({len(metinler.PUBLIC_ADMIN_KOMUT_MENUSU)} komut)")
-        if dm_yazildi:
-            print(f"✅ Sahip DM menüsü yazıldı ({len(metinler.DM_KOMUT_MENUSU)} komut, /ai ve /test dahil)")
-        else:
+        if not dm_yazildi:
             print("ℹ️  TELEGRAM_CHAT_ID sayısal verilmediği için sahip DM menüsü atlandı.")
+        print("✅ Komut menüleri ve menü düğmesi güncel (durumlar yukarıda).")
     return {
         "default": len(metinler.VARSAYILAN_KOMUT_MENUSU),
         "all_chat_administrators": len(metinler.PUBLIC_ADMIN_KOMUT_MENUSU),
         "dm_yazildi": dm_yazildi,
+        "komutlar": sonuc["komutlar"],
+        "menu_butonu": sonuc["menu_butonu"],
     }
 
 
@@ -344,9 +357,10 @@ def main() -> int:
     ap.add_argument("--bot-uygula", action="store_true",
                     help="bot künyesini Telegram'a yaz (sohbet hedefi gerekmez)")
     ap.add_argument("--komutlar", action="store_true",
-                    help="Telegram /komut menülerini (default/admin/DM) göster, yazma")
+                    help="Telegram /komut menülerini (default/admin/DM) ve menü düğmesini göster, yazma")
     ap.add_argument("--komutlar-uygula", action="store_true",
-                    help="Telegram /komut menülerini kapsamlarına göre yaz (DM'de /ai dahil)")
+                    help="Telegram /komut menülerini kapsamlarına göre yaz (DM'de /ai dahil) ve "
+                         "mesaj kutusu yanındaki menü düğmesini komut listesine ayarla")
     ap.add_argument("--dm-chat-id", default="",
                     help="Sahip DM chat_id (varsayılan: TELEGRAM_CHAT_ID)")
     args = ap.parse_args()

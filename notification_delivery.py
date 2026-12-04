@@ -5,6 +5,9 @@ Local atomic replacement precedes every network side effect. Optional remote
 backup survives ephemeral-disk redeploys. Telegram has no idempotency key:
 a crash/timeout after acceptance can still duplicate the last unacknowledged API
 operation (at-least-once delivery, never pretend exactly-once).
+
+A row that keeps failing is never discarded: after ZEHIRLI_DENEME consecutive
+failures it stops blocking other stocks and is retried on a slow cadence.
 """
 import base64
 import hashlib
@@ -18,6 +21,16 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 KEY = "state:notification_delivery"
+
+# --- Zehirli satır koruması (T5) ---------------------------------------------
+# Tek bir kalıcı bozuk satır (metni hiç gidemeyen, albümü hiç kabul edilmeyen)
+# `break` ile bütün FIFO'yu kilitliyordu: süreç uyanık ve /health 200 iken
+# Telegram'a hiçbir şey gitmiyordu. Art arda ZEHIRLI_DENEME kez başarısız olan
+# satır "zehirli" işaretlenir: diğer hisselerin olayları devam eder (aynı hissenin
+# sırası `blocked_stocks` ile korunur), satır ZEHIRLI_BEKLEME_SN'de bir yeniden
+# denenir. Hiçbir bildirim SİLİNMEZ; hata düzelince teslim kaldığı yerden sürer.
+ZEHIRLI_DENEME = 3
+ZEHIRLI_BEKLEME_SN = 300
 
 
 class DeliveryOnlyStore:
@@ -259,6 +272,106 @@ class DeliveryOutbox:
         with self.lock:
             return any(r["done"] and r["id"] == event_id(data) for r in self.state["rows"])
 
+    # --- AI alarm kuyruğu ayırması -------------------------------------------
+    # Kuyruktaki iş en fazla birkaç dakika sonra teslim edilir. Bu sürede aynı
+    # hikâyenin başka bir TF/desen olayı gelirse hikâye/çapraz tekrar kapıları
+    # bekleyen işi de görmelidir; yoksa iki kart birden gider. `reserve` satırı
+    # gönderim yapmadan, `done=False` ve `ai_kuyrukta=True` ile yazar; `flush`
+    # bu satırlara dokunmaz, teslim `submit` ile aynı satırı devralır.
+
+    _IDENTITY_FIELDS = ("stock_name", "timeframe", "state", "break_dir", "pattern_name",
+                        "formation_id", "bar_time", "bar_kapanis", "timestamp")
+
+    def reserve(self, data):
+        """AI kuyruğundaki iş için teslim defterinde yer ayır; tekrar ise False."""
+        with self.lock:
+            if (self.already_done(data) or self.is_cross_duplicate(data)
+                    or self.is_story_duplicate(data)):
+                return False
+            identity = event_id(data)
+            if any(r["id"] == identity for r in self.state["rows"]):
+                return False
+            self.state["rows"].append({
+                "id": identity, "created": self.now().isoformat(),
+                "data": {k: data.get(k) for k in self._IDENTITY_FIELDS},
+                "text_sent": False, "done": False, "images": [], "ai_kuyrukta": True,
+            })
+            self.save()
+            return True
+
+    def release(self, data):
+        """Ayrılan ve henüz gönderilmemiş satırı geri al."""
+        identity = event_id(data)
+        with self.lock:
+            row = next((r for r in self.state["rows"] if r["id"] == identity), None)
+            if row is None or not row.get("ai_kuyrukta") or row.get("text_sent") or row.get("done"):
+                return False
+            self.state["rows"] = [r for r in self.state["rows"] if r is not row]
+            self.save()
+            return True
+
+    def reserve_public(self, data):
+        """AI kuyruğundaki iş için public geçmişinde yer ayır; tekrar ise False."""
+        from public_target_review import target_key
+        with self.lock:
+            if self.public_duplicate(data):
+                return False
+            identity = event_id(data)
+            self.state["public"] = [r for r in self.state["public"] if
+                (self.now() - datetime.fromisoformat(r["created"])).total_seconds() < 7 * 86400]
+            self.state["public"].append({"id": identity,
+                "data": {k: data.get(k) for k in self._IDENTITY_FIELDS},
+                "target": str(getattr(self.owner, "public_chat_id", "") or ""),
+                "created": self.now().isoformat(), "ai_kuyrukta": True})
+            self.save()
+            return True
+
+    def public_reserved(self, data):
+        """Bu olayın public geçmişindeki son kaydı kuyruk ayırmasıysa kimliği döndür."""
+        identity = event_id(data)
+        with self.lock:
+            rows = [r for r in self.state["public"] if r.get("id") == identity]
+        return identity if rows and rows[-1].get("ai_kuyrukta") else None
+
+    def release_public(self, data):
+        identity = event_id(data)
+        with self.lock:
+            kept = [r for r in self.state["public"]
+                    if not (r.get("id") == identity and r.get("ai_kuyrukta"))]
+            if len(kept) == len(self.state["public"]):
+                return False
+            self.state["public"] = kept
+            self.save()
+            return True
+
+    def kayitli_mi(self, data):
+        """Bu olay teslim defterinde kayıtlı mı (gönderilmiş ya da bekliyor)?
+
+        AI kuyruğu ayırması sayılmaz: o satır henüz teslim değil, yalnız yedir.
+        """
+        identity = event_id(data)
+        with self.lock:
+            return any(r["id"] == identity and not r.get("ai_kuyrukta")
+                       for r in self.state["rows"])
+
+    def temizle_ai_ayirmalari(self, gecerli: set[str]) -> int:
+        """Kuyrukta karşılığı kalmamış AI ayırmalarını sil; silinen satır sayısı.
+
+        Süreç, ayırma yapıp işi kuyruğa yazamadan düşerse (ya da geçici diskte
+        kuyruk silinirse) defterde hayalet bekleyen kalır ve hikâye kapısı aynı
+        olayı sonsuza dek "tekrar" sayar. Açılışta kuyrukla karşılaştırılır.
+        """
+        with self.lock:
+            onceki = len(self.state["rows"]) + len(self.state["public"])
+            self.state["rows"] = [r for r in self.state["rows"]
+                                  if not r.get("ai_kuyrukta") or r.get("id") in gecerli]
+            self.state["public"] = [r for r in self.state["public"]
+                                    if not r.get("ai_kuyrukta") or r.get("id") in gecerli]
+            silinen = onceki - (len(self.state["rows"]) + len(self.state["public"]))
+            if silinen:
+                self.save()
+        return silinen
+
     def confirmation_delivered(self, data_or_id):
         fid = data_or_id.get("formation_id") if isinstance(data_or_id, dict) else data_or_id
         if not fid:
@@ -275,8 +388,11 @@ class DeliveryOutbox:
     has_delivered_confirmation = confirmation_delivered
 
     def is_cross_duplicate(self, data):
+        identity = event_id(data)
         with self.lock:
             for row in self.state["rows"]:
+                if row.get("ai_kuyrukta") and row["id"] == identity:
+                    continue  # olayın kendi kuyruk ayırması tekrar sayılmaz
                 aliases = row.get("aliases", [])
                 # Suppressed TFs must not reappear after the short merge window.
                 if data.get("formation_id") and any(
@@ -372,19 +488,25 @@ class DeliveryOutbox:
 
     def is_story_duplicate(self, data):
         """DM hikâye kapısı: teslim defterindeki (bekleyen dahil) satırlar kaynak."""
+        identity = event_id(data)
         with self.lock:
             return self._story_duplicate(
                 data, [(r.get("data") or {}, r.get("created"))
-                       for r in self.state["rows"]])
+                       for r in self.state["rows"]
+                       if not (r.get("ai_kuyrukta") and r["id"] == identity)])
 
-    def public_duplicate(self, data):
+    def public_duplicate(self, data, *, exclude_id=None):
         from public_target_review import target_key
         with self.lock:
             # Bir kanalın geçmişi yeni grupta teslim edilmiş gibi davranmamalı.
             # Eski (hedefsiz) kayıtlar korunur fakat hedefi bilinen yayını
             # engellemez; geçişte olası tekrar riski operasyon belgesindedir.
             target = target_key(getattr(self.owner, "public_chat_id", ""))
-            history = [r for r in self.state["public"] if target_key(r.get("target")) == target]
+            # `exclude_id` yalnız açıkça verildiğinde uygulanır: `id` alanı
+            # taşımayan eski kayıtlar (kalıcı diskteki geçmiş) her zaman görünür.
+            history = [r for r in self.state["public"]
+                       if target_key(r.get("target")) == target
+                       and (exclude_id is None or r.get("id") != exclude_id)]
             # Hikâye kapısı TF/aile gözetmez; eski related/alias mantığı
             # (bar zamanı taşımayan kayıtlar dahil) onun ALTINDA korunur.
             if self._story_duplicate(
@@ -415,7 +537,7 @@ class DeliveryOutbox:
             # Kimlik + açılış/kapanış: hikâye kapısının olay karşılaştırması
             # bunlara bakar; eski kayıtlarda yoksa kapı o kayıt için eski
             # davranışa düşer (created zamanı yedek olur).
-            self.state["public"].append({"data": {k: data.get(k) for k in
+            self.state["public"].append({"id": event_id(data), "data": {k: data.get(k) for k in
                 ("stock_name", "timeframe", "state", "break_dir", "pattern_name",
                  "formation_id", "bar_time", "bar_kapanis", "timestamp")},
                 "target": str(getattr(self.owner, "public_chat_id", "") or ""),
@@ -444,6 +566,9 @@ class DeliveryOutbox:
                 row["data"] = freeze(data)
                 row["data"]["_delivery_message"] = self.owner.format_message(data)
                 self.save()
+            if not row["text_sent"]:
+                # Kuyruk ayırmasını teslim devralır; işaret artık taşınmaz.
+                row.pop("ai_kuyrukta", None)
             self.flush()
             # "tekrar" kapısında kapatılan satır teslim edilmiş sayılmaz.
             return bool(row["done"] and not row.get("suppressed"))
@@ -516,6 +641,8 @@ class DeliveryOutbox:
         with self.lock:
             pending = [r for r in self.state["rows"] if not r["done"]]
             return {"pending": len(pending),
+                    "ai_kuyrukta": sum(bool(r.get("ai_kuyrukta")) for r in pending),
+                    "zehirli": sum(bool(r.get("zehirli")) for r in pending),
                     "text_sent_media_pending": sum(bool(r["text_sent"]) for r in pending),
                     "oldest_created": pending[0]["created"] if pending else None,
                     "last_error": pending[0].get("last_error") if pending else None,
@@ -530,11 +657,20 @@ class DeliveryOutbox:
             for row in self.state["rows"]:
                 if row["done"]:
                     continue
+                if row.get("ai_kuyrukta"):
+                    continue  # AI kuyruğundaki iş; teslimi işçi `submit` ile devralır
                 stock = str(row.get("data", {}).get("stock_name") or "").strip().upper()
                 if stock and stock in blocked_stocks:
                     continue  # aynı hissenin olay sırasını bozma
                 if not force and row.get("retry_at") and self.now() < datetime.fromisoformat(row["retry_at"]):
+                    if row.get("zehirli"):
+                        # T5: zehirli satır diğer hisseleri kilitlemez; kendi
+                        # yeniden deneme zamanı gelince denenir.
+                        if stock:
+                            blocked_stocks.add(stock)
+                        continue
                     break
+                hata_turu = "gonderim"
                 try:
                     if not row["text_sent"]:
                         d = row["data"]
@@ -565,14 +701,22 @@ class DeliveryOutbox:
                                 continue
                             break
                     if (not row.get("prepared") and not row["text_sent"]
-                            and int(row.get("attempts") or 0) >= 3):
+                            and int(row.get("hazirlik_hatalari") or 0) >= 3):
                         # Kare hazırlığı 3 kez patladı: kalıcı bozuk snapshot
                         # bütün kuyruğu kilitlemesin; kart karesiz devam etsin.
+                        # Yalnız HAZIRLIK hataları sayılır: metin gönderimi
+                        # sırasında ağ hatası yaşayan satırın karesi haksız yere
+                        # düşmesin (eskiden ortak `attempts` sayacı kullanılırdı).
                         row["grafik_atlandi"] = True
                         log.warning("Bildirim karesi 3 denemede hazırlanamadı; "
                                     "metin karesiz gönderilecek (%s): %s",
                                     row["id"][:12], row.get("last_error"))
-                    self.prepare(row)  # all pictures ready BEFORE sending any text
+                    try:
+                        self.prepare(row)  # all pictures ready BEFORE sending any text
+                    except Exception:
+                        row["hazirlik_hatalari"] = int(row.get("hazirlik_hatalari") or 0) + 1
+                        hata_turu = "hazirlik"
+                        raise
                     # A previous checkpoint may have failed after mutating memory.
                     # Re-establish durability even when prepare() is already cached.
                     self.save()
@@ -599,13 +743,30 @@ class DeliveryOutbox:
                     delivered += 1
                 except Exception as exc:
                     from secrets_redaction import redact_sensitive_text
-                    row["attempts"] = int(row.get("attempts") or 0) + 1
+                    deneme = int(row.get("attempts") or 0) + 1
+                    row["attempts"] = deneme
                     row["last_error"] = redact_sensitive_text(str(exc), getattr(self.owner, "token", ""))[:200]
-                    row["retry_at"] = (self.now() + timedelta(seconds=30)).isoformat()
+                    if deneme >= ZEHIRLI_DENEME and not row.get("zehirli"):
+                        row["zehirli"] = True
+                        log.error(
+                            "Bildirim teslimi %d denemede başarısız; satır diğer hisseleri "
+                            "kilitlemeyecek ve %d sn'de bir denenecek (%s): %s",
+                            deneme, ZEHIRLI_BEKLEME_SN, row["id"][:12], row["last_error"])
+                    if hata_turu == "hazirlik":
+                        bekleme = 30   # kare sınırı bir sonraki denemede çözülür
+                    else:
+                        bekleme = ZEHIRLI_BEKLEME_SN if row.get("zehirli") else 30
+                    row["retry_at"] = (self.now() + timedelta(seconds=bekleme)).isoformat()
                     try:
                         self.save()
                     except OSError:
                         log.exception("Teslim yeniden-deneme kaydı yazılamadı")
                     log.warning("Bildirim teslimi bekliyor (%s): %s", row["id"][:12], row["last_error"])
+                    if row.get("zehirli"):
+                        # T5: zehirli satır FIFO'yu kilitlemez; aynı hissenin
+                        # sırası `blocked_stocks` ile korunur.
+                        if stock:
+                            blocked_stocks.add(stock)
+                        continue
                     break  # FIFO: no other stock's text can interleave
             return delivered

@@ -89,6 +89,55 @@ services:
       # Opsiyonel sabit secret. Doluysa auto ayarından bağımsız olarak webhook kullanılır.
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # Açılışta komut menülerini (default / grup yöneticileri / sahip DM) ve
+      # mesaj kutusu yanındaki menü düğmesini "commands" tipine eşitler.
+      # Yalnız fark varsa yazar; ağ hatası botu durdurmaz. 0 = kapalı.
+      - key: TELEGRAM_KOMUT_MENUSU_OTO
+        value: "1"
+      # --- SAKİN (KISA) ÖZET MESAJLARI ---
+      # 18:45 "Günlük Özet" ve 20:00 "Gün Sonu Analizi" DM mesajları kısa biçimde
+      # gider (sayılar + en önemli üçer madde + en iyi 5 aday). Ayrıntı /panel,
+      # /formasyonlar, /durum ve /akis komutlarında kalır. 0 = eski uzun biçim.
+      - key: OZET_SAKIN
+        value: "1"
+      - key: OZET_SAKIN_MADDE
+        value: "3"
+      - key: OZET_SAKIN_ADAY
+        value: "5"
+      # --- AI ALARM KARTI: "⚖️ EN GÜÇLÜ İTİRAZ" ---
+      # Kurulumun neden başarısız olabileceğini yalnız domain çıktılarına
+      # (hacim katılımı, OB/FVG yakınlığı, yapı yönü, stabil seviye) dayanarak
+      # en fazla 2 cümleyle anlatır. 0 = bölüm yazılmaz.
+      - key: AI_ITIRAZ
+        value: "1"
+      # --- BEKLENTİ NOTU (/not) + HAFTALIK KARNE EKLERİ ---
+      # Not bir alarma bağlı değildir: sembol + giriş tarihi/fiyatı + ufuk.
+      # Hatırlatma ufuk günü 18:45'te ayrı kısa mesajla gider; kayıt Supabase
+      # aynasına (state:beklenti_notlari) yazılır — kalıcı disk yoktur.
+      - key: NOT_AKTIF
+        value: "1"
+      - key: NOT_AI
+        value: "1"
+      - key: NOT_AI_TOPLAM_SN
+        value: "45"
+      - key: NOT_AI_SAGLAYICI_SN
+        value: "30"
+      - key: NOT_MAKS_ACIK
+        value: "10"
+      - key: NOT_VARSAYILAN_UFUK_GUN
+        value: "3"
+      # Yalnız state:beklenti_notlari anahtarını yazan dar ayna (genel store
+      # salt okunur kalır). 0 = notlar geçici diskte kalır, deploy'da silinir.
+      - key: NOT_UZAK_YAZMA
+        value: "1"
+      # Kırılım sicili ("sonra ne oldu") ve haftalık AI ders cümlesi.
+      - key: SICIL_AKTIF
+        value: "1"
+      - key: HAFTALIK_DERS_AI
+        value: "1"
+      # Piyasa genişliği: 20/100/200 günlük ortalamaların üstündeki hisse oranı.
+      - key: GENISLIK_AKTIF
+        value: "1"
       # --- Batch 7 (C1/C4): pazar/evren/veri dizini (hepsi OPSİYONEL) ---
       # MARKET_SUFFIX: BIST için varsayılan .IS; BIST dışı pazar için değiştirin.
       # STOCK_UNIVERSE: virgülle ayrılmış semboller; BOŞ = BIST 50.
@@ -193,6 +242,41 @@ services:
         value: "1"
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"
+      # --- AI ALARM KUYRUĞU (2026-12): tarama AI'yi beklemez ---
+      # Alarm işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; DM + public
+      # kart AI işi bitince TEK mesajda gider. Kuyruğa alınamazsa ya da AI hata
+      # verirse düz kart kısa senkron bütçeyle gönderilir.
+      - key: AI_ALARM_KUYRUK_AKTIF
+        value: "1"
+      # Free planda kalıcı disk yok: kuyruk dosyası DATA_DIR altında geçicidir;
+      # yeniden deploy'da bekleyen işler kaybolur (düz kart zaten gönderilmiş olur).
+      # Kalıcı disk bağlarsanız tam yolu buraya verin.
+      - key: AI_ALARM_KUYRUK_DIZINI
+        sync: false
+      - key: AI_ALARM_ESZAMANLI
+        value: "3"
+      - key: AI_ALARM_KUYRUK_BEKLEME_SN
+        value: "600"
+      - key: AI_ALARM_KUYRUK_DERINLIK
+        value: "50"
+      - key: AI_ALARM_TESLIM_TEKRAR_SN
+        value: "15"
+      # Kuyruk yolu bütçeleri (saniye): toplam 420 = 7 dk, sağlayıcı başına 420.
+      - key: AI_ALARM_TOPLAM_BUTCE_SN
+        value: "420"
+      - key: AI_ALARM_SAGLAYICI_BUTCE_SN
+        value: "420"
+      # 0 = okuma zaman aşımı toplam bütçeye eşit.
+      - key: AI_ALARM_OKUMA_SN
+        value: "0"
+      # Teslim için iş bittikten sonra ayrılan pay (işçi tavanı = 420 + 30).
+      - key: AI_ALARM_IS_PAY_SN
+        value: "30"
+      # Kuyruk kapalıysa / doluysa / yazılamıyorsa düz kartın kısa senkron bütçesi.
+      - key: AI_ALARM_SENKRON_TOPLAM_SN
+        value: "45"
+      - key: AI_ALARM_SENKRON_SAGLAYICI_SN
+        value: "20"
       # Birincil AI API hata verdiğinde yeniden deneme soğuma süresi (saniye).
       - key: AI_WRAPPER_COOLDOWN_SN
         value: "600"

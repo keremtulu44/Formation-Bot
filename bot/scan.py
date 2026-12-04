@@ -1627,6 +1627,29 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                 and (pub_kabul_fn(payload) if callable(pub_kabul_fn) else True)
                             )
                             if dm_ai_gerekli or pub_ai_gerekli:
+                                # Önce kalıcı AI alarm kuyruğu: tarama AI'ı
+                                # beklemez; kart AI bitince (ya da bütçe dolunca
+                                # düz kart olarak) işçi tarafından teslim edilir.
+                                # Kuyruğa alınamazsa aşağıdaki senkron yol sürer.
+                                try:
+                                    from bot.ai_alarm_bridge import formasyon_alarmi_kuyruga_al
+
+                                    if formasyon_alarmi_kuyruga_al(
+                                        payload,
+                                        df_1h=df_1h,
+                                        df_1d=df_gunluk_ham,
+                                        as_of=simdiki_zaman,
+                                        notifier=notifier,
+                                        dm_gerekli=dm_ai_gerekli,
+                                        public_gerekli=pub_ai_gerekli,
+                                        dm_engel=bool(dm_gecersiz_engel or dm_dev_engel),
+                                    ):
+                                        return
+                                except Exception as kuyruk_hata:  # noqa: BLE001 - kuyruk hatası kartı düşürmesin
+                                    _pkg.logger.warning(
+                                        "AI alarm kuyruğu kullanılamadı (%s %s); senkron yol: %s",
+                                        stock, tf_name, type(kuyruk_hata).__name__,
+                                    )
                                 try:
                                     from ai_prompt.service import enrich_alarm_with_ai
 
@@ -1635,6 +1658,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                         df_1h=df_1h,
                                         df_1d=df_gunluk_ham,
                                         as_of=simdiki_zaman,
+                                        senkron_yedek=True,
                                     )
                                     _pkg.write_heartbeat(notifier=notifier)
                                 except Exception as ai_hata:  # noqa: BLE001 - AI hatası alarmı düşürmesin
@@ -1687,6 +1711,16 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                             # DM geçersizleşme/devamlılık kapıları buraya DÜŞMEZ
                             # (yukarıda ayrıldı): onlar arıza değil, bilinçli
                             # "DM'e söyleme" kararıdır.
+                            if getattr(notifier, "_son_engel", "") == "ai_kuyruk":
+                                # Olay kalıcı AI alarm kuyruğunda: teslim işçide.
+                                # Başarısız gönderim değil; ne DM ne public burada gider.
+                                flow_main["ai_kuyruk"] = int(flow_main.get("ai_kuyruk") or 0) + 1
+                                _pkg.daily_stats['ai_kuyruk_alinan'] += 1
+                                _pkg.logger.info(
+                                    f"🤖 {stock} {tf_name} {notification_state} AI alarm kuyruğunda; "
+                                    "teslim işçiye devredildi"
+                                )
+                                continue
                             flow_main["not_sent"] += 1
                             _pkg.daily_stats['alerts_failed'] += 1
                             if getattr(notifier, "_son_engel", ""):
@@ -1973,10 +2007,12 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                 _pkg.daily_stats.get('stabil_alerts_sent') or 0
             ) + int(st_ozet.get('tekil_gonderilen') or 0) + int(st_ozet.get('toplu_ozet') or 0)
             _pkg.logger.info(
-                "🟢 Stabil 4s güçlü geri alım: %d aday · %d tekil kart · %d toplu özet",
+                "🟢 Stabil 4s güçlü geri alım: %d aday · %d tekil kart · %d toplu özet · "
+                "%d AI kuyruğunda",
                 int(st_ozet.get('aday') or 0),
                 int(st_ozet.get('tekil_gonderilen') or 0),
                 int(st_ozet.get('toplu_ozet') or 0),
+                int(st_ozet.get('kuyruga_alinan') or 0),
             )
         except Exception as st_disp_err:  # noqa: BLE001
             _pkg.logger.warning("Stabil 4s bildirim gönderim hatası: %s", st_disp_err)
@@ -1993,11 +2029,13 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                 _pkg.daily_stats.get('yeni_domain_alerts_sent') or 0
             ) + int(dy_ozet.get('tekil_gonderilen') or 0) + int(dy_ozet.get('toplu_ozet') or 0)
             _pkg.logger.info(
-                "🆕 Yeni domain tetikleme: %d aday · %d tekil kart · %d toplu özet · %d filtrelendi",
+                "🆕 Yeni domain tetikleme: %d aday · %d tekil kart · %d toplu özet · %d filtrelendi · "
+                "%d AI kuyruğunda",
                 int(dy_ozet.get('aday') or 0),
                 int(dy_ozet.get('tekil_gonderilen') or 0),
                 int(dy_ozet.get('toplu_ozet') or 0),
                 int(dy_ozet.get('filtrelendi') or 0),
+                int(dy_ozet.get('kuyruga_alinan') or 0),
             )
         except Exception as dy_disp_err:  # noqa: BLE001
             _pkg.logger.warning("Yeni domain bildirim gönderim hatası: %s", dy_disp_err)
