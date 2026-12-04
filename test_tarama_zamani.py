@@ -387,13 +387,28 @@ print()
 print("=== 10. FAZ 2: TARAMA SÜRESİ ÖLÇÜMÜ ===")
 kontrol("daily_stats tarama süresi alanı içeriyor", 'son_tarama_suresi_dk' in main_mod.daily_stats)
 # 2026-10-26 modülerleştirme: heartbeat payload bot/heartbeat.py'de.
-from pathlib import Path as _Path
-_kaynaklar = open('main.py', encoding='utf-8').read() + "\n" + "\n".join(
-    p.read_text(encoding='utf-8') for p in sorted(_Path('bot').glob('*.py')))
-kontrol("heartbeat tarama süresi alanı içeriyor",
-        'son_tarama_suresi_dk' in _kaynaklar.split('payload = {')[1])
-kontrol("telegram_kap heartbeat alanı içeriyor", 'telegram_kap' in _kaynaklar)
-kontrol("veri_sorunlari heartbeat alanı içeriyor", 'veri_sorunlari' in _kaynaklar)
+# 2026-12-04: kaynak metin taraması KIRILGANDI. `payload = {` birden fazla dosyada
+# geçiyor (bot/ai_alarm_bridge.py, bot/scan.py) ve `split(...)[1]` yalnız ilk iki
+# geçiş arasındaki dilimi alır; heartbeat sözlüğüne hiç bakmaz. Alan kaybolmamış
+# olsa bile CI'ın "Zamanlama / ölü formasyon regresyonu" adımı kırmızıydı.
+# Artık GERÇEK payload yazılıp okunur: alan dosyada gerçekten var mı?
+import json as _json
+_hb_dizin = tempfile.mkdtemp(prefix="heartbeat_kontrol_")
+_onceki_store = getattr(main_mod, "_supabase_store_ref", None)
+main_mod._supabase_store_ref = None          # ağa çıkma: yerel dosya yeterli
+try:
+    main_mod.write_heartbeat(data_dir=_hb_dizin, notifier=None, force=True)
+    with open(os.path.join(_hb_dizin, "heartbeat.json"), encoding="utf-8") as _dosya:
+        _hb_veri = _json.load(_dosya)
+except Exception as _hata:  # noqa: BLE001 - test kendi FAIL satırını bassın
+    print(f"  [HATA] heartbeat yazılamadı: {type(_hata).__name__}: {_hata}")
+    _hb_veri = {}
+finally:
+    main_mod._supabase_store_ref = _onceki_store
+    shutil.rmtree(_hb_dizin, ignore_errors=True)
+kontrol("heartbeat tarama süresi alanı içeriyor", 'son_tarama_suresi_dk' in _hb_veri)
+kontrol("telegram_kap heartbeat alanı içeriyor", 'telegram_kap' in _hb_veri)
+kontrol("veri_sorunlari heartbeat alanı içeriyor", 'veri_sorunlari' in _hb_veri)
 
 
 print()
@@ -432,6 +447,10 @@ kontrol("pencere kapalı <=> bekleme > 0 (tüm örnekler)",
         all((data_mod.tarama_penceresi_acik_mi(an)) == (data_mod.time_until_next_open(an) == 0)
             for an in _ornekler))
 # 2026-10-26: main_loop bot/app.py'de — birleşik kaynakta aranır (_kaynaklar).
+# (Heartbeat alanları artık kaynak metinden değil, gerçek payload'dan okunur.)
+from pathlib import Path as _Path
+_kaynaklar = open('main.py', encoding='utf-8').read() + "\n" + "\n".join(
+    p.read_text(encoding='utf-8') for p in sorted(_Path('bot').glob('*.py')))
 _main_kaynak = _kaynaklar
 kontrol("ana döngüde taban uyku var (0 sn uyku imkânsız)", "sleep_time = max(sleep_time, 60.0)" in _main_kaynak)
 
