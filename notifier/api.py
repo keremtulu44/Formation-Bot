@@ -134,6 +134,12 @@ from notifier.format_summary import (
     movers_snapshot,
     piyasa_snapshot,
 )
+
+def _ai_veri_notu_ekle(text: str, data: Dict) -> str:
+    note = data.get("ai_veri_notu")
+    return text + "\n\n📡 " + note if text and isinstance(note, str) and note else text
+
+
 class TelegramNotifier:
     def __init__(self, persistent_store=None, initial_store_data=None,
                  remote_delivery_store=None):
@@ -901,7 +907,7 @@ class TelegramNotifier:
             "formation_id", "break_strength", "age_bars", "band_baslangic", "upper_now",
             "lower_now", "retest_seen", "mtf_destek", "mtf_uyum", "mtf_kontrol_edildi",
             "mtf_yon_biliniyor", "domain_bolumleri", "domain_karsi", "watch_context",
-            "ai_yorum_mesaji")}
+            "ai_yorum_mesaji", "ai_veri_notu")}
         # Seçim hisse bazlı hafızayı değiştirir; DM ve public ayrı ayrı
         # seçerse aynı olayın yorumları farklı olur. Bir kez seçip sabitle.
         if data.get("kart_yorum_kapisi"):
@@ -1128,7 +1134,7 @@ class TelegramNotifier:
                 and isinstance(kayit.get("ai_yorum_mesaji"), str)
                 and kayit["ai_yorum_mesaji"].strip()):
             return kayit["ai_yorum_mesaji"].strip()
-        return _format_lifecycle_alert_kart(kayit)
+        return _ai_veri_notu_ekle(_format_lifecycle_alert_kart(kayit), kayit)
 
     def format_public_summary(self, aktif_formasyonlar: List[Dict], gun_ozeti: Dict = None,
                               izleme: List[Dict] = None, karne_kisa: str = "",
@@ -2131,9 +2137,9 @@ class TelegramNotifier:
                     and isinstance(data.get("ai_yorum_mesaji"), str)
                     and data["ai_yorum_mesaji"].strip()):
                 return data["ai_yorum_mesaji"].strip()
-            return _format_lifecycle_alert(
+            return _ai_veri_notu_ekle(_format_lifecycle_alert(
                 data, guncelleme=bool(data.get("_dm_bağlam_değişmedi"))
-            )
+            ), data)
         quality = data.get('confidence_score', 0)
         price = data.get('critical_price_level', 0)
         timestamp = data.get('timestamp', datetime.now())

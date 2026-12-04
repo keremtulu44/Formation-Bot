@@ -203,15 +203,6 @@ def test_router_total_budget_is_shared_not_reset_for_each_provider():
     assert not result.ok and len(result.attempts) == 2
 
 
-@pytest.mark.parametrize("delay", [None, 60, float("nan"), "invalid"])
-def test_stale_or_unknown_alarm_packet_never_calls_ai(delay):
-    router = SimpleNamespace(ask_bundle=lambda *a, **k: pytest.fail("AI must not be called"))
-    packet = {"symbol": "THYAO", "main_tf": "4h", "timeframes": {
-        "4h": {"status": "available", "expected_delay_minutes": delay}}}
-    outcome = _generate_ai_commentary_for_packet(packet, router=router, source_kind="alarm")
-    assert outcome["reason"] == "stale_or_unknown_data"
-    assert outcome["fallback_to_plain_card"]
-
 
 def test_router_does_not_accept_late_success_as_within_budget():
     clock = [0.0]

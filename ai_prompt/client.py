@@ -1584,6 +1584,7 @@ class AIClientRouter:
         max_total_seconds: float | None = None,
         task_model: str | None = None,
         read_timeout: float | None = None,
+        reserve_fallback_time: bool = False,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
         usr_prompt = str(bundle["user"])
@@ -1619,7 +1620,7 @@ class AIClientRouter:
         attempts: list[AIAttemptRecord] = []
         last_parsed: dict[str, Any] | None = None
 
-        for provider in self.providers:
+        for index, provider in enumerate(self.providers):
             now = self._clock()
             if max_total_seconds is not None and (now - started) >= max_total_seconds:
                 break
@@ -1645,6 +1646,14 @@ class AIClientRouter:
                 remaining = max_total_seconds - (now - started)
                 if remaining <= 0:
                     break
+                if reserve_fallback_time:
+                    # Keep a slice for each later eligible provider. Recompute
+                    # after fast failures so unused time goes to the next one.
+                    eligible = 1 + sum(
+                        self._cooldown_remaining(later.name, now) <= 0
+                        for later in self.providers[index + 1:]
+                    )
+                    remaining /= eligible
                 budget = remaining if budget is None else min(budget, remaining)
 
             try:

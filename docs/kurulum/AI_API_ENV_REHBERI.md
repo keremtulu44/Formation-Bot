@@ -106,3 +106,26 @@ python kanal_acilis.py --komutlar-uygula
 #    /ai THYAO 4s -> Bayat önbellek varsa tazeler, canlı AI + KAP yorumu üretir
 ```
 
+### Eksik mumla canlı alarm
+
+Gönderim kurallarını geçmiş bir alarmın ana zaman dilimi gecikse de AI isteği
+çalışır. Modele yalnız eldeki kapanmış veriyi koşullu yorumlaması, eksik mumdan
+teyit çıkarmaması söylenir. Bu, alarm üretme veya gönderim eşiklerini değiştirmez.
+
+Kartın `Veri durumu (otomatik)` satırını model değil bot yazar. Satır, alarmın
+veri kesiminden önce kapanmış mum bulunan son BIST seansını kapsar. 1 saatlikte
+beklenen etiketin yokluğu; 2 ve 4 saatlikte ise kapanmış bir kovanın bir veya
+daha çok 1 saatlik bileşeninin yokluğu sayılır. Saat fazı veya seans takvimi
+doğrulanamıyorsa sayı uydurulmaz. Ana zaman dilimi eskiyse gecikmesi ayrıca
+belirtilir. Sağlayıcı hatasında, hesaplanmış not formasyonun düz kartında da kalır.
+Kuyruk işi hiç başlatılamazsa veya veri paketi kurulamazsa bu not bulunmayabilir.
+
+Logda `AI alarm kısmi veriyle işleniyor` veri eksik olsa da AI yoluna geçildiğini,
+`AI alarm yorumu hazır` ise yanıtın alınıp kartın biçimlendirildiğini gösterir.
+`AI alarm düz kart` ile sağlayıcı/yanıt hatasının nedeni ayırt edilir.
+
+Canlı alarm zinciri, kalan süreyi o anda kullanılabilir sağlayıcılar arasında
+paylaştırır. Örneğin 420 saniye ve üç sağlayıcıyla ilk deneme en çok 140 saniye
+alır; hızlı hata olursa kullanılmayan süre sonraki denemelere kalır. Soğumadaki
+sağlayıcıya pay ayrılmaz. Tek sağlayıcı varsa kendi üst sınırına kadar tüm kalan
+bütçeyi kullanabilir. Manuel `/ai` bu paylaşım kuralını kullanmaz.

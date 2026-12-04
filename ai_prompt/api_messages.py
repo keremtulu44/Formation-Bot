@@ -343,6 +343,7 @@ def _render_trigger(trigger: Mapping[str, Any], year: int) -> list[str]:
         "bar_open",
         "bar_close",
         "summary",
+        "data_quality",
     ):
         value = trigger.get(key)
         if value is None or value == "":

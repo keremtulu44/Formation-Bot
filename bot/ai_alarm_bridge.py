@@ -568,7 +568,8 @@ def _ai_calistir(job: dict[str, Any]) -> dict[str, Any]:
             # bıraktığı kayıtla birebir aynı alanları taşır.
             return {"ai_mesaj": mesaj, "durum": "ok", "alert": _snapshot(alert),
                     "saglayici": alert.get("ai_yorum_saglayici")}
-        return {"hata": str(alert.get("ai_yorum_durum") or "hata")}
+        return {"hata": str(alert.get("ai_yorum_durum") or "hata"),
+                "data_note": alert.get("ai_veri_notu")}
 
     from ai_prompt.service import build_ai_replacement_text_for_signal
 
@@ -672,7 +673,9 @@ def _teslim_formasyon(job: dict[str, Any], notifier: Any, result: dict[str, Any]
         alert = snapshot_from_json(result["alert"])
     else:
         alert = snapshot_from_json(teslim["alert"])
-        alert["ai_yorum_durum"] = str(hata or "yok")
+        alert["ai_yorum_durum"] = str(hata or result.get("hata") or "yok")
+        if result.get("data_note"):
+            alert["ai_veri_notu"] = result["data_note"]
     delivery = getattr(notifier, "_delivery", None)
     # Public: kendi kuyruk ayırması tekrar sayılmaz; karar public'in kapılarında.
     # Bülten beklenmez: kart AI işi biter bitmez tek mesaj olarak gider.

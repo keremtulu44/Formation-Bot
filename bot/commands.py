@@ -1418,6 +1418,8 @@ def _komut_durum(_arguman: str) -> str:
     )
     if status == "basarisiz":
         veri_satiri = "Son deneme veri durumu:\n" + veri_satiri
+    elif st.get("tarama_suruyor") or _pkg._scan_job_active.is_set():
+        veri_satiri = "Son tamamlanan taramanın veri özeti (aktif tarama değil):\n" + veri_satiri
     satirlar += [
         f"Sonuçtaki formasyon: {len(formations)}" + (
             f" · en yüksek: {en_iyi['stock']} {en_iyi['timeframe']} "

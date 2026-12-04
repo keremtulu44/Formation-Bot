@@ -450,6 +450,8 @@ def _read_live_kap_context(
 def format_ai_alarm_message(
     alert_data: Mapping[str, Any],
     visible_text: str,
+    *,
+    data_note: str | None = None,
 ) -> str:
     """Ana alarm kartının YERİNE gidecek iki başlıklı temiz Telegram AI bildirimini biçimlendirir."""
     stock = str(alert_data.get("stock_name") or "").strip().upper()
@@ -484,6 +486,8 @@ def format_ai_alarm_message(
     lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
 
+    if data_note:
+        lines.extend(("", "📡 " + data_note))
     text = "\n".join(lines).strip()
     if utf16_len(text) > _TELEGRAM_SAFE_MAX:
         raise ValueError("AI alarm mesajı Telegram güvenli uzunluk sınırını aştı")
@@ -544,6 +548,15 @@ def generate_ai_commentary_for_frames(
         logger.warning("AI veri paketi kurulamadı (%s %s): %s", sym, tf, exc)
         return {"ok": False, "reason": "packet_error", "fallback_to_plain_card": True}
 
+    if source_kind == "alarm":
+        from data.quality import alarm_intraday_coverage
+
+        try:
+            packet["alarm_coverage"] = alarm_intraday_coverage(sym, hourly, as_of)
+        except (ValueError, TypeError, OverflowError) as exc:
+            logger.warning("AI alarm mum kapsamı ölçülemedi (%s %s): %s", sym, tf, type(exc).__name__)
+            packet["alarm_coverage"] = None
+
     return _generate_ai_commentary_for_packet(
         packet,
         router=active_router,
@@ -575,8 +588,30 @@ def _generate_ai_commentary_for_packet(
         )
     except (TypeError, ValueError):
         fresh_main = False
-    if source_kind == "alarm" and not fresh_main:
-        return {"ok": False, "reason": "stale_or_unknown_data", "fallback_to_plain_card": True}
+    data_note = None
+    if source_kind == "alarm":
+        coverage = packet.get("alarm_coverage")
+        counts = (coverage or {}).get("counts", {})
+        labels = {"1h": "1 saatlik", "2h": "2 saatlik", "4h": "4 saatlik"}
+        missing = [f"{labels[key]} {counts[key]}" for key in labels if counts.get(key)]
+        notes = []
+        if missing:
+            notes.append(f"{coverage['session']} seansı: " + ", ".join(missing)
+                         + " kapanmış mum eksik veya eksik bileşenli.")
+        if not fresh_main:
+            if main_data.get("status") == "available" and isinstance(delay, (int, float)) and math.isfinite(delay) and delay > 0:
+                notes.append(f"Ana zaman dilimi ({tf}) son beklenen kapanışın {delay:g} dk gerisinde.")
+            else:
+                notes.append(f"Ana zaman dilimi ({tf}) kapanış tazeliği doğrulanamadı.")
+        if "alarm_coverage" in packet and coverage is None:
+            notes.append("Seansın eksik mum sayısı doğrulanamadı.")
+        if notes:
+            data_note = "Veri durumu (otomatik): " + " ".join(notes)
+            trigger = {**(trigger or {}), "data_quality": data_note + (
+                " Yalnız eldeki kapanmış veriyi koşullu yorumla; eksik veya güncelliği "
+                "bilinmeyen mumdan yeni teyit çıkarma. Teknik notu yanıtta tekrar etme."
+            )}
+            logger.info("AI alarm kısmi veriyle işleniyor: %s %s · %s", sym, tf, data_note)
 
     kap_ctx = _read_live_kap_context(sym, packet["as_of"], kap_arsiv_yolu=kap_arsiv_yolu)
     try:
@@ -597,7 +632,7 @@ def _generate_ai_commentary_for_packet(
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("AI prompt derlenemedi (%s %s): %s", sym, tf, exc)
-        return {"ok": False, "reason": "prompt_error", "fallback_to_plain_card": True}
+        return {"ok": False, "reason": "prompt_error", "data_note": data_note, "fallback_to_plain_card": True}
 
     max_wall = config.ai_yorum_max_bekleme_sn()
     budget_args: dict[str, Any] = {}
@@ -620,6 +655,8 @@ def _generate_ai_commentary_for_packet(
     # sohbetinde seçilen modelden bağımsızdır. Operatör fleet'e döndürebilir.
     if isinstance(router, AIClientRouter):
         budget_args["task_model"] = os.getenv("AI_TECHNICAL_TASK_MODEL", "deep").strip() or "deep"
+        if source_kind == "alarm":
+            budget_args["reserve_fallback_time"] = True
     try:
         asked = router.ask_bundle(
             bundle,
@@ -635,7 +672,7 @@ def _generate_ai_commentary_for_packet(
             tf,
             redact_sensitive_text(str(exc), *_current_secret_values())[:160],
         )
-        return {"ok": False, "reason": "client_error", "fallback_to_plain_card": True}
+        return {"ok": False, "reason": "client_error", "data_note": data_note, "fallback_to_plain_card": True}
 
     result = asked["result"]
     parsed = asked["parsed"]
@@ -649,6 +686,7 @@ def _generate_ai_commentary_for_packet(
             "reason": reason_code,
             "result": result,
             "parsed": parsed,
+            "data_note": data_note,
             "fallback_to_plain_card": True,
         }
 
@@ -668,12 +706,14 @@ def _generate_ai_commentary_for_packet(
             "reason": "validation_failed",
             "result": result,
             "parsed": parsed,
+            "data_note": data_note,
             "fallback_to_plain_card": True,
         }
 
     return {
         "ok": True,
         "visible_text": visible,
+        "data_note": data_note,
         "packet": packet,
         "result": result,
         "parsed": parsed,
@@ -762,12 +802,15 @@ def enrich_alarm_with_ai(
         senkron_yedek=senkron_yedek,
     )
     alert_data["ai_yorum_durum"] = "ok" if outcome.get("ok") else outcome.get("reason", "hata")
+    if outcome.get("data_note"):
+        alert_data["ai_veri_notu"] = outcome["data_note"]
     if not outcome.get("ok"):
         _note_alarm_outcome(outcome)
+        logger.info("AI alarm düz kart: %s %s %s (%s)", stock, tf, state, alert_data["ai_yorum_durum"])
         return False
 
     try:
-        message = format_ai_alarm_message(alert_data, outcome["visible_text"])
+        message = format_ai_alarm_message(alert_data, outcome["visible_text"], data_note=outcome.get("data_note"))
     except ValueError as exc:
         alert_data["ai_yorum_durum"] = "format_error"
         _note_alarm_outcome({"reason": "format_error"})

@@ -450,6 +450,7 @@ def main() -> int:
             os.environ["AI_WRAPPER_API_KEY"] = f"'{WRAPPER_SECRET}'"  # tek tırnak!
             os.environ["AI_WRAPPER_PROTOCOL"] = "ask"
             os.environ["AI_WRAPPER_MODEL"] = "fleet"
+            os.environ["AI_TECHNICAL_TASK_MODEL"] = "deep"
             os.environ["GEMINI_BASE_URL"] = gem_url
             os.environ["GEMINI_API_KEY_1"] = GEM1_SECRET
             os.environ["GEMINI_API_KEY_2"] = GEM2_SECRET
@@ -522,7 +523,7 @@ def main() -> int:
             assert state.wrapper_illegal_paths == []
             payload = state.wrapper_calls[0]["body"]
             assert set(payload) == {"prompt", "system", "model"}
-            assert payload["model"] == "fleet"
+            assert payload["model"] == "deep"  # Alarm uses the technical task model.
             assert len(payload["prompt"]) + len(payload["system"]) <= 7_500
             sent_prompt = payload["prompt"]
             sent_system = payload["system"]
@@ -550,7 +551,7 @@ def main() -> int:
             thyao_1h = _load_frame_1h("THYAO")
             _run_synthetic_scan_alarm("THYAO", thyao_1h, notifier, now_dt, "run2")
 
-            assert len(state.wrapper_calls) == 2  # yalnız +1 çağrı (ASLA aynı soruda retry yok!)
+            assert [call["body"]["model"] for call in state.wrapper_calls] == ["deep", "deep", "fleet"]
             assert len(state.gemini_calls) == 2   # Gemini #1 (429) + Gemini #2 (200)
             assert state.gemini_url_key_leaks == []
             assert get_shared_live_router().cooldown_status().get("api_wrapper", 0) > 0
@@ -559,7 +560,7 @@ def main() -> int:
                 txt = m["body"]["text"]
                 assert txt.startswith("🤖 THYAO · 4 saat")
                 assert "INTERNAL_THOUGHT" not in txt
-            print("[OK] Aşama 4: AI API 502 (0 retry + soğuma aktif) -> Gemini #1 429 -> Gemini #2 -> DM+Public AI")
+            print("[OK] Aşama 4: AI API problem (deep → fleet + soğuma) -> Gemini #1 429 -> Gemini #2 -> DM+Public AI")
 
             # --- Aşama 5: Ana AI API cooldown'unda çağrılmaz; Gemini #1+#2 de düşerse -> DÜZ KART ---
             state.telegram_messages.clear()
@@ -568,7 +569,7 @@ def main() -> int:
             asels_1h = _load_frame_1h("ASELS")
             _run_synthetic_scan_alarm("ASELS", asels_1h, notifier, now_dt, "run3")
 
-            assert len(state.wrapper_calls) == 2  # AI API soğumada olduğu için HİÇ çağrılmadı!
+            assert len(state.wrapper_calls) == 3  # Soğumada yeni Wrapper çağrısı yok.
             assert len(state.gemini_calls) == 4   # doğrudan Gemini #1 + #2 denendi
             assert len(state.telegram_messages) == 2
             for m in state.telegram_messages:
@@ -662,7 +663,7 @@ def main() -> int:
                     time.sleep(0.1)
                 assert len(state.telegram_messages) == 1
                 ai_cmd_reply = state.telegram_messages[0]["body"]["text"]
-                assert ai_cmd_reply.startswith("🤖 BIMAS · 4 saat · AI Genel Analiz (ApiWrapper"), ai_cmd_reply
+                assert ai_cmd_reply.startswith("🤖 BIMAS · Ana odak: 4 saat · AI çoklu zaman dilimi analizi (ApiWrapper"), ai_cmd_reply
                 assert "🧭 Genel Tablo" in ai_cmd_reply and "📍 Kritik Denge ve Seviyeler" in ai_cmd_reply
                 assert "\n   " not in ai_cmd_reply, "DM /ai mesajı yapay 3-boşlukla kırılmış!"
             finally:

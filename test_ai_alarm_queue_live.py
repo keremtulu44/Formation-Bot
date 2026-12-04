@@ -162,14 +162,14 @@ def _ai_ayarla(monkeypatch, *, bekle: threading.Event | None = None,
 
 
 def _kuyruga_al(notifier, alert: dict, cerceve, *, senkron_public: bool = False,
-                dm_engel: bool = False) -> dict:
+                dm_engel: bool = False, as_of=None) -> dict:
     """Tarama kancasını taklit et: önce kuyruk, olmazsa düz kart yolu."""
     sonuc: dict = {}
 
     def _kanca(payload):
         sonuc["kuyrukta"] = bridge.formasyon_alarmi_kuyruga_al(
             payload, df_1h=cerceve, df_1d=None,
-            as_of=pd.Timestamp.now(tz="Europe/Istanbul"), notifier=notifier,
+            as_of=as_of or pd.Timestamp.now(tz="Europe/Istanbul"), notifier=notifier,
             dm_gerekli=True, public_gerekli=True, dm_engel=dm_engel,
         )
         if not sonuc["kuyrukta"] and senkron_public:
@@ -702,3 +702,99 @@ def test_formasyon_senkron_cagrisi_kisa_butce_ister():
     ]
     assert bayraklar
     assert all(isinstance(b, ast.Constant) and b.value is True for b in bayraklar)
+
+
+@pytest.mark.parametrize("route, missing, provider_fails, warning", [
+    ("formation", True, False, "1 saatlik 2, 2 saatlik 1 kapanmış mum"),
+    ("formation", False, False, None),
+    ("formation", True, True, "1 saatlik 2, 2 saatlik 1 kapanmış mum"),
+    ("stabil", True, False, "1 saatlik 2, 2 saatlik 1 kapanmış mum"),
+    ("domain", True, False, "1 saatlik 2, 2 saatlik 1 kapanmış mum"),
+    ("timeout", True, False, "1 saatlik 2, 2 saatlik 1 kapanmış mum"),
+])
+def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
+        kuyruk, telegram, monkeypatch, tmp_path, route, missing, provider_fails, warning):
+    """Real packet, prompt, validation, SQLite worker and delivery; mock only HTTP."""
+    import httpx
+    from ai_prompt.client import AIClientRouter, ApiWrapperClient, GeminiFreeClient
+    from test_ai_live_integration import _load_bimas_1h_frame
+
+    cutoff = pd.Timestamp("2026-09-25 15:35", tz="Europe/Istanbul")
+    frame = _load_bimas_1h_frame()
+    day = cutoff.normalize()
+    expected = pd.date_range(day + pd.Timedelta(hours=9, minutes=30), periods=6, freq="h")
+    # The fixture's historical rows aren't guaranteed to cover this session completely.
+    # Assemble its complete session from real OHLCV rows with fixed timestamps.
+    today = frame.iloc[-6:].set_axis(expected)
+    frame = pd.concat([frame.loc[frame.index < day], today.iloc[:4] if missing else today])
+    requests_seen = []
+    reply = ("🧭 Genel Tablo\nBIMAS grafiğinde eldeki kapanışlar fiyatın bir denge alanında "
+             "kaldığını gösteriyor. Hacim bu hareketin devamına tek başına teyit sağlamıyor.\n\n"
+             "📍 Kritik Denge ve Seviyeler\nSon tepe üzerindeki kapanış yapıyı güçlendirebilir; "
+             "son dip altındaki kapanış ise bu görünümü zayıflatır.")
+
+    elapsed = [0.0]
+    budgets = []
+
+    def provider(req):
+        requests_seen.append(json.loads(req.content))
+        if route == "timeout":
+            budget = req.extensions["timeout"]["read"]
+            budgets.append(budget)
+            elapsed[0] += budget
+            raise httpx.ReadTimeout("provider did not send data", request=req)
+        if provider_fails:
+            return httpx.Response(503, text="test provider unavailable")
+        return httpx.Response(200, text="data: " + json.dumps({"status": "done", "text": reply}) + "\n\n")
+
+    providers = [ApiWrapperClient("https://wrap.example.test", "test-key",
+                                  transport=httpx.MockTransport(provider))]
+    if route == "timeout":
+        monkeypatch.setattr(config, "AI_ALARM_TOPLAM_BUTCE_SN", 420)
+        monkeypatch.setattr(config, "AI_ALARM_SAGLAYICI_BUTCE_SN", 420)
+        monkeypatch.setattr(config, "AI_ALARM_OKUMA_SN", 0)
+        def gemini(req):
+            budgets.append(req.extensions["timeout"]["read"])
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": reply}]}}]})
+        providers.append(GeminiFreeClient("test-key", name="gemini_free_1",
+                                          transport=httpx.MockTransport(gemini)))
+    router = AIClientRouter(providers, clock=lambda: elapsed[0])
+    monkeypatch.setattr(ai_service, "get_shared_live_router", lambda: router)
+    if route in {"formation", "timeout"}:
+        notifier = _notifier(monkeypatch)
+        assert kuyruk.baslat(notifier)
+        alert = _alarm()
+        alert["timeframe"] = "2h"
+        assert _kuyruga_al(notifier, alert, frame, as_of=cutoff)["kuyrukta"]
+        assert _bekle(lambda: len(telegram) == 2)
+        assert {row["chat_id"] for row in telegram} == {"1001", "-100999"}
+        public, dm = [next(row["text"] for row in telegram if row["chat_id"] == target)
+                      for target in ("-100999", "1001")]
+    else:
+        notifier = _DummyNotifier()
+        assert kuyruk.baslat(notifier)
+        monkeypatch.setattr(config, "YENI_DOMAIN_ALARM", True)
+        frames = {"BIMAS": (frame, None, cutoff)}
+        dispatch, candidate = ((dispatch_stabil_scan_candidates, _stabil_candi()) if route == "stabil"
+                               else (dispatch_domain_alarm_candidates, _domain_candi()))
+        assert dispatch([candidate], notifier, frames_by_symbol=frames,
+                        state_path=str(tmp_path / "state.json"))["kuyruga_alinan"] == 1
+        assert _bekle(lambda: len(notifier.dm) == len(notifier.pub) == 1)
+        dm, public = notifier.dm[0], notifier.pub[0]
+    assert len(requests_seen) == (2 if provider_fails else 1)
+    if route == "timeout":
+        assert budgets == [210.0, 210.0]
+    if provider_fails:
+        assert all("BIMAS grafiğinde eldeki kapanışlar" not in row["text"] for row in telegram)
+        # Public may wrap a plain card for phone width; verify the footer content.
+        assert all(warning in " ".join(row["text"].split()).split("Veri durumu (otomatik):")[-1]
+                   for row in telegram)
+    else:
+        assert dm == public and "BIMAS grafiğinde eldeki kapanışlar" in dm
+    if warning:
+        assert warning in requests_seen[0]["prompt"] and "yeni teyit çıkarma" in requests_seen[0]["prompt"]
+        assert dm.count("Veri durumu (otomatik)") == 1 and warning in dm.splitlines()[-1]
+        if route in {"formation", "timeout"}:
+            assert "120 dk gerisinde" in dm.splitlines()[-1]
+    else:
+        assert "Veri durumu (otomatik)" not in dm
