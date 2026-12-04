@@ -329,3 +329,17 @@ numpy 2, python-dateutil 4) ayrı değerlendirilmeli.
   bölüm yazılırken henüz koşuyordu; T1–T7 öncesi son tam koşu **5823 passed, 43 skipped**.
 - **Doğrulanamayanlar:** canlı Telegram (getMe, getWebhookInfo, getMyCommands, sendMessage),
   gerçek AI sağlayıcıları, Render deploy davranışı, Python 3.12 CI parity'si, Supabase yazımı.
+
+### 9.7 CI sonucu ve düzeltme (T8)
+
+PR #63, CI sonucu beklenmeden `main`'e birleştirilmişti. Sonuç: `ruff`, **tam pytest paketi** ve
+kurulum doktoru/grafik adımları **yeşil**; **"Zamanlama / ölü formasyon regresyonu"** adımı kırmızı
+(exit 1) olduğu için sonraki iki adım (formasyon regresyon scriptleri, Render duman testi) atlandı.
+
+| # | Bulgu | Kök neden | Düzeltme |
+|---|---|---|---|
+| T8 | `test_tarama_zamani.py` içindeki "heartbeat tarama süresi alanı içeriyor" kontrolü kırmızı (101 geçti, 1 kaldı) | Kontrol kaynak metni birleştirip `split('payload = {')[1]` ile **ilk iki geçiş arasındaki** dilime bakıyordu. Bu dalda eklenen `bot/ai_alarm_bridge.py` üç `payload = {` taşıdığı için dilim heartbeat sözlüğü değildi; alan payload'da duruyordu | Kontrol artık `write_heartbeat()` ile **gerçek** payload'ı geçici dizine yazıp okuyor (`son_tarama_suresi_dk`, `telegram_kap`, `veri_sorunlari`); kaynak metin taraması yalnız ana döngü taban uyku kontrolünde kaldı |
+
+Yerel doğrulama: `test_tarama_zamani.py` **102/102**; CI'da atlanan adımlar elle koşuldu — dört
+formasyon regresyon scripti yeşil, Render duman testi yeşil (`/health` 200, `/ready` 503,
+`/health?ka=1` 200 + commit, `/test` 404, `/webhook/<x>` 404, tarama izi yok).
