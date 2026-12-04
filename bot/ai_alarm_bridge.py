@@ -337,6 +337,14 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
                 logger.warning("AI alarm teslim ayırması yapılamadı (%s); düz kart gönderilecek",
                                type(exc).__name__)
                 return False
+        pub_bekleniyor = bool(public_gerekli)
+        public_kabul = getattr(notifier, "public_kabul_eder_mi", None)
+        if not pub_bekleniyor and callable(public_kabul):
+            try:
+                # Public AI kapalı olsa bile normal kartın teslimini takip et.
+                pub_bekleniyor = bool(public_kabul(snap))
+            except Exception as exc:
+                logger.warning("AI alarm public ön kontrolü okunamadı (%s)", type(exc).__name__)
         pub_ayrildi = False
         if public_gerekli and delivery is not None and getattr(notifier, "public_enabled", False):
             try:
@@ -358,6 +366,7 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
                     "alert": snap_json,
                     "dm_engel": bool(dm_engel),
                     "public_ayrildi": pub_ayrildi,
+                    "public_bekleniyor": pub_bekleniyor,
                 },
             }
         except Exception as exc:  # noqa: BLE001 - payload kurulamadı
@@ -568,7 +577,8 @@ def _ai_calistir(job: dict[str, Any]) -> dict[str, Any]:
             # bıraktığı kayıtla birebir aynı alanları taşır.
             return {"ai_mesaj": mesaj, "durum": "ok", "alert": _snapshot(alert),
                     "saglayici": alert.get("ai_yorum_saglayici")}
-        return {"hata": str(alert.get("ai_yorum_durum") or "hata")}
+        return {"hata": str(alert.get("ai_yorum_durum") or "hata"),
+                "data_note": alert.get("ai_veri_notu")}
 
     from ai_prompt.service import build_ai_replacement_text_for_signal
 
@@ -602,6 +612,8 @@ def _teslime_devret(job: dict[str, Any]) -> str:
         return "review"
     result = job.get("result") or {}
     hata = job.get("error")
+    if isinstance(hata, str) and hata.startswith("handoff:"):
+        hata = None  # Eski worker teslim hatasını AI sonucunun üstüne yazabiliyordu.
     ai_mesaj = result.get("ai_mesaj") if not hata else None
     if int(job.get("attempts") or 0) >= _MAX_TESLIM_DENEME:
         _ayirmayi_birak(job, notifier)
@@ -667,17 +679,19 @@ def _teslim_formasyon(job: dict[str, Any], notifier: Any, result: dict[str, Any]
     from notification_delivery import snapshot_from_json
 
     teslim = job["payload"]["teslim"]
-    ai_mesaj = result.get("ai_mesaj") if not hata else None
     if result.get("alert"):
         alert = snapshot_from_json(result["alert"])
     else:
         alert = snapshot_from_json(teslim["alert"])
-        alert["ai_yorum_durum"] = str(hata or "yok")
+        alert["ai_yorum_durum"] = str(hata or result.get("hata") or "yok")
+        if result.get("data_note"):
+            alert["ai_veri_notu"] = result["data_note"]
     delivery = getattr(notifier, "_delivery", None)
     # Public: kendi kuyruk ayırması tekrar sayılmaz; karar public'in kapılarında.
     # Bülten beklenmez: kart AI işi biter bitmez tek mesaj olarak gider.
+    public_kabul_edildi = False
     try:
-        notifier.public_kuyruk(alert)
+        public_kabul_edildi = bool(notifier.public_kuyruk(dict(alert)))
     except Exception as exc:  # noqa: BLE001 - public hatası DM'i düşürmesin
         logger.warning("AI alarm public kuyruğuna alınamadı (%s): %s", job["id"], type(exc).__name__)
     try:
@@ -695,9 +709,19 @@ def _teslim_formasyon(job: dict[str, Any], notifier: Any, result: dict[str, Any]
         if not ok and engel != "tekrar" and not _dm_kayitli(notifier, alert, delivery):
             # Hiçbir kalıcı yere yazılmadı: ayırma yerinde kalır, işçi yeniden dener.
             return "retry"
-    _birak(delivery, alert)
     if ok:
         _formasyon_teslim_sayaclari(alert)
+    if teslim.get("public_bekleniyor", teslim.get("public_ayrildi")):
+        kayitli = getattr(notifier, "_public_kayitli_mi", None)
+        kaydet = getattr(notifier, "_public_durum_kaydet", None)
+        if callable(kayitli):
+            # Kuyruk kabulü yalnız bellekte kalmış olabilir. Teslim edilmiş
+            # mühür veya kuyruk kaydı diske alınmadan AI işini kapatma.
+            public_kabul_edildi = bool(kayitli(alert)) and (not callable(kaydet) or kaydet() is not False)
+        if not public_kabul_edildi:
+            logger.warning("AI alarm public aktarımı tamamlanmadı (%s); yeniden denenecek", job["id"])
+            return "retry"
+    _birak(delivery, alert)
     return "complete"
 
 

@@ -715,6 +715,8 @@ def dispatch_stabil_scan_candidates(
         metin = format_stabil_reclaim_alert_card(cand)
         dm_metin = metin
         pub_metin = metin
+        if (dm_ai_hedef or pub_ai_hedef) and not (frames_by_symbol and cand.symbol in frames_by_symbol):
+            logger.warning("Stabil AI alarmı denenmedi (%s): mum snapshot'ı yok", cand.symbol)
         if (dm_ai_hedef or pub_ai_hedef) and frames_by_symbol and cand.symbol in frames_by_symbol:
             # Önce kalıcı AI kuyruğu: tarama beklemez, kart AI bitince (ya da
             # bütçe dolunca düz kart olarak) işçi tarafından teslim edilir.

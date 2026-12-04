@@ -1228,6 +1228,8 @@ def dispatch_domain_alarm_candidates(
         duz_metin = format_domain_alarm_card(cand)
         dm_metin = duz_metin
         pub_metin = duz_metin
+        if (dm_ai_hedef or pub_ai_hedef) and not (frames_by_symbol and cand.symbol in frames_by_symbol):
+            logger.warning("Domain AI alarmı denenmedi (%s): mum snapshot'ı yok", cand.symbol)
         if (dm_ai_hedef or pub_ai_hedef) and frames_by_symbol and cand.symbol in frames_by_symbol:
             # Önce kalıcı AI kuyruğu: tarama beklemez, kart AI bitince (ya da
             # bütçe dolunca düz kart olarak) işçi tarafından teslim edilir.

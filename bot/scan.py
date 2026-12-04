@@ -215,6 +215,39 @@ def create_yahoo_pacer() -> YahooRequestPacer:
     return _yahoo_pacer_ref
 
 
+def _repair_intraday_1h(stock, frame, manager, pacer, now, period):
+    from data.quality import missing_intraday_hourly_labels
+
+    if (period != ROUTINE_1H_FETCH_PERIOD or config.sembol_turu(stock) == "makro"
+            or _pkg._shutdown_requested):
+        return frame
+    missing = missing_intraday_hourly_labels(frame, now)
+    if missing.empty or not manager.bosluk_tamir_uygun_mu(stock, now):
+        return frame
+    manager.bosluk_tamir_kaydet(stock, now)
+    _pkg.logger.info("%s: 1H ara onarım, %d eksik etiket; ilk %s", stock, len(missing), missing[0])
+    try:
+        with pacer.request(f"{stock} 1H ara onarım"):
+            if _pkg._shutdown_requested:
+                return frame
+            repair, _, _ = _pkg.fetch_yfinance_1h(stock, period=FULL_1H_FETCH_PERIOD, with_status=True)
+        if repair is not None and isinstance(repair.index, pd.DatetimeIndex):
+            labels = repair.index
+            if labels.tz is None:
+                labels = labels.tz_localize(ISTANBUL_TZ)
+            rows = repair.loc[labels.isin(missing)]
+            if not rows.empty and manager.append_dataframe(stock, rows):
+                updated = manager.to_dataframe(stock)
+                remaining = missing_intraday_hourly_labels(updated, now)
+                updated.attrs.update(frame.attrs)
+                _pkg.logger.info("%s: 1H ara onarım, kalan eksik etiket: %d", stock, len(remaining))
+                return updated
+    except Exception as exc:  # Repair must not interrupt the symbol scan.
+        _pkg.logger.warning("%s: 1H ara onarım hatası (%s)", stock, type(exc).__name__)
+    _pkg.logger.info("%s: 1H ara onarım eksik etiketleri karşılamadı", stock)
+    return frame
+
+
 def fetch_1h_stocks_paced(stocks, pacer: YahooRequestPacer, phase: str, periods=None,
                           *, validate_freshness: bool = False):
     """1H verilerini seri çeker; geçici hatalı sembolleri bir kez tekrar dener.
@@ -819,6 +852,10 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                     flow_problems.append(f"{stock}:cache_rejected")
                     taze = None
                 df_1h = deque_manager.to_dataframe(stock)
+            if taze is not None:
+                df_1h = _repair_intraday_1h(
+                    stock, df_1h, deque_manager, pacer, simdiki_zaman, fetch_periods.get(stock),
+                )
             if taze is None:
                 _pkg.logger.warning(
                     f"{stock}: taze 1H veri yok ({fetch_hatalari.get(stock, 'fetch reddedildi/yapılmadı')}); "
@@ -853,6 +890,11 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                     "fetch_completed_at": fetch_observation.get("completed_at"),
                 })
                 candle_timing_observations.append(timing)
+                if timing["lag_minutes"] > 0.5:
+                    _pkg.logger.info(
+                        "%s: 1H kapanış geride; beklenen=%s gelen=%s kaynak=%s",
+                        stock, timing["expected_close"], timing["actual_close"], timing["source"],
+                    )
             
             # --- VERİ TAZELİĞİ ÖLÇÜMÜ (FAZ 1) ---
             # En yeni 1H mumun yaşı. Yahoo saatlerce kapalıysa bu değer büyür ve
@@ -1626,6 +1668,11 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                 and getattr(notifier, "public_enabled", False)
                                 and (pub_kabul_fn(payload) if callable(pub_kabul_fn) else True)
                             )
+                            if not (dm_ai_gerekli or pub_ai_gerekli):
+                                _pkg.logger.info(
+                                    "AI formasyon alarmı denenmedi: %s %s %s (uygun AI hedefi yok)",
+                                    stock, tf_name, payload.get("state"),
+                                )
                             if dm_ai_gerekli or pub_ai_gerekli:
                                 # Önce kalıcı AI alarm kuyruğu: tarama AI'ı
                                 # beklemez; kart AI bitince (ya da bütçe dolunca
