@@ -70,6 +70,14 @@ MIN_KOMUT_ARALIK_SN = 1.0       # aynı sohbetten saniyede 1 komut
 BACKLOG_SINIR_SN = 15 * 60      # açılışta bundan eski mesajlar yok sayılır
 GORULEN_GUNCELLEME_SINIRI = 10_000
 
+# Teslimi başarısız bir cevap update'i ACK edilmeden tutulur (Telegram aynı
+# güncellemeyi yeniden gönderir). Sınırsız deneme, kalıcı bir hatada (kullanıcı
+# botu engellemiş, sohbet silinmiş, mesaj çok uzun) YOKLAMA DÖNGÜSÜNÜ KİLİTLER:
+# offset ilerlemez, sonraki hiçbir komut işlenmez; webhook ucu da sürekli 503
+# döner. Bu yüzden kalıcı 4xx (429 hariç) anında bırakılır, geçici hatalar ise
+# en fazla MAKS_YENIDEN_DENEME kez denenir.
+MAKS_YENIDEN_DENEME = 6
+
 # Eski komutlar: bot uykudayken (Render Free 15 dk hareketsizlikte uyur) yazılan
 # komutlar Telegram tarafından saatler sonra teslim edilebilir. Durum değiştiren
 # komutlar (tara/panel) eski veriyle yanlış sonuç üretmesin diye ÇALIŞTIRILMAZ;
@@ -82,7 +90,11 @@ BAYAT_GUVENLI_KOMUTLAR = frozenset({
 # Bu özellikler sohbet komut listesi elle/yanlışlıkla genişlese bile DM dışına
 # çıkamaz. bot/commands.py bu adları PUBLIC_COMMAND_EXTRA'dan ayrıca ayıklar;
 # dinleyici son savunma hattı olarak her iki giriş yolunda da uygular.
-DM_ONLY_KOMUTLARI = frozenset({"ai", "yorum", "piyasa", "test", "sohbet"})
+DM_ONLY_KOMUTLARI = frozenset({
+    "ai", "yorum", "piyasa", "test", "sohbet",
+    # Beklenti notu ve piyasa genişliği kişisel araçlardır; gruba açılamaz.
+    "not", "notlar", "not_sonuc", "not_sil", "genislik", "bolgeler",
+})
 
 # Telegram'a "hangi güncelleme türlerini gönder" deriz. `channel_post` BİLİNÇLİ
 # olarak listede: kanal hedefi komut kabul etmez ama kanaldan gelen gönderileri
@@ -98,11 +110,45 @@ IZLENEN_GUNCELLEMELER = (
 IZLENEN_GUNCELLEMELER_JSON = "[" + ", ".join(f'"{t}"' for t in IZLENEN_GUNCELLEMELER) + "]"
 
 
+def kalici_teslim_hatasi(kod) -> bool:
+    """HTTP 4xx (429 hariç) kalıcıdır: aynı istek yeniden denemeyle kabul edilmez."""
+    try:
+        kod = int(kod)
+    except (TypeError, ValueError):
+        return False
+    return 400 <= kod < 500 and kod != 429
+
+
+def utf16_birim(text: str) -> int:
+    """Telegram'ın saydığı uzunluk: UTF-16 birimi (emoji gibi karakterler 2 sayılır)."""
+    return len(str(text or "").encode("utf-16-le")) // 2
+
+
 def kirp(text: str, sinir: int = MAX_MESSAGE_LEN) -> str:
-    """Telegram mesaj sınırına sığdırır (kesildiğini de söyler)."""
-    if len(text) <= sinir:
-        return text
-    return text[: sinir - 40].rstrip() + "\n\n… (mesaj sınırı nedeniyle kesildi)"
+    """Telegram mesaj sınırına sığdırır (kesildiğini de söyler).
+
+    Sınır UTF-16 BİRİMİYLE sayılır: Telegram 4096 UTF-16 birimi kabul eder.
+    Kod noktası sayımı emoji içeren uzun mesajlarda sınırı aşabilir
+    (4000 kod noktası + ~100 emoji > 4096 birim) ve Telegram isteği HTTP 400
+    ile reddeder; mesaj hiç gitmez. BMP dışı karakter yoksa davranış eskisiyle
+    birebir aynıdır.
+    """
+    value = str(text or "")
+    if len(value) * 2 <= sinir:           # en fazla iki birim/karakter
+        return value
+    if utf16_birim(value) <= sinir:
+        return value
+    marker = "\n\n… (mesaj sınırı nedeniyle kesildi)"
+    target = max(0, sinir - 40)           # eski pay ile aynı
+    parts: list[str] = []
+    units = 0
+    for char in value:
+        width = len(char.encode("utf-16-le")) // 2
+        if units + width > target:
+            break
+        parts.append(char)
+        units += width
+    return "".join(parts).rstrip() + marker
 
 
 def komut_coz(text: str) -> Tuple[str, str]:
@@ -332,6 +378,9 @@ class TelegramCommandListener:
         # update_id -> (metin/yanıt nesnesi, hedef_sohbet, reply_to): teslim
         # edilemeyen normal veya akış cevabı aynı hedefe yeniden denenir.
         self._pending_reply: Dict[int, tuple] = {}
+        # update_id -> yeniden deneme sayısı (teslim / yetki doğrulaması ayrı).
+        self._teslim_denemeleri: Dict[int, int] = {}
+        self._yetki_denemeleri: Dict[int, int] = {}
         self._stream_threads: list[threading.Thread] = []
         self._stream_threads_lock = threading.Lock()
         # Tek sahip DM akışı; eski butonların yeni bir isteği çalıştırmaması için nonce.
@@ -359,6 +408,10 @@ class TelegramCommandListener:
             # yazamaz, admin gönderisinde `from` yok). Sayaç, "hiçbir şey olmuyor"
             # yerine "hedef kanal" cevabını verir.
             "kanal_gonderisi": 0,
+            # Kalıcı hatada ya da deneme sınırında BIRAKILAN cevaplar: update
+            # onaylanır, sıradaki güncelleme işlenir (kilitlenme olmaz).
+            "teslim_edilemedi": 0,
+            "yetki_hatasi_bitti": 0,
         }
         self._son_komut_adi: Optional[str] = None
         self._son_komut_ts: Optional[float] = None
@@ -437,6 +490,9 @@ class TelegramCommandListener:
             "admin_kontrol_hatasi": self._sayac["admin_kontrol_hatasi"],
             "public_kapali_komut": self._sayac["public_kapali_komut"],
             "kanal_gonderisi": self._sayac["kanal_gonderisi"],
+            "teslim_edilemedi": self._sayac["teslim_edilemedi"],
+            "yetki_hatasi_bitti": self._sayac["yetki_hatasi_bitti"],
+            "bekleyen_cevap": len(self._pending_reply),
             "son_public_sohbet": self._maskele(self._son_public_sohbet),
             # Hangi YOLDAN işlendi: "dm" ise public komut hiç çalışmadı demektir.
             # "grup komutlarım çalışmıyor" şikâyetinde ilk bakılacak alan.
@@ -537,6 +593,11 @@ class TelegramCommandListener:
                 return
             if self._stop.is_set():
                 return
+            # Cevap/‌yetki yeniden denenmeyi bekliyorsa hemen tekrar yoklama yapma:
+            # geçici ağ hatasında denemeler milisaniyeler içinde tükenirdi.
+            bekle = self._bekleyen_geri_cekilme_sn()
+            if bekle > 0:
+                self._stop.wait(bekle)
         logger.info("Telegram komut dinleyicisi kapandı")
 
     def _backlog_atla(self, azami_tur: int = 20):
@@ -698,6 +759,71 @@ class TelegramCommandListener:
                 pass
         return None
 
+    # --- yeniden deneme yönetimi (kilitlenme koruması) ----------------------
+    def _tekrar_sayaci_artir(self, sayaclar: Dict[int, int], update_id: int) -> bool:
+        """Update için deneme sayacını artırır; sınır aşılmadıysa True döner."""
+        deneme = int(sayaclar.get(update_id, 0)) + 1
+        # Toplam deneme sayısı MAKS_YENIDEN_DENEME ile sınırlıdır (ilk gönderim
+        # denemesi de sayılır): sınıra ulaşan update bir daha denenmez.
+        if deneme >= MAKS_YENIDEN_DENEME:
+            sayaclar.pop(update_id, None)
+            return False
+        sayaclar[update_id] = deneme
+        while len(sayaclar) > GORULEN_GUNCELLEME_SINIRI:
+            sayaclar.pop(next(iter(sayaclar)), None)
+        return True
+
+    def _teslimi_beklet(self, update_id, kayit, kod=0) -> bool:
+        """Başarısız cevabı yeniden deneme için saklar; bırakıldıysa False döner."""
+        if kalici_teslim_hatasi(kod):
+            self._teslimi_birak(update_id, f"kalıcı HTTP {kod}")
+            return False
+        if not self._tekrar_sayaci_artir(self._teslim_denemeleri, update_id):
+            self._teslimi_birak(update_id, f"{MAKS_YENIDEN_DENEME} deneme başarısız")
+            return False
+        self._pending_reply[update_id] = kayit
+        return True
+
+    def _teslimi_birak(self, update_id, sebep: str) -> None:
+        """Cevabı bırak: update ACK edilir, yoklama/webhook sıradaki güncellemeye geçer."""
+        self._pending_reply.pop(update_id, None)
+        self._teslim_denemeleri.pop(update_id, None)
+        self._sayac["teslim_edilemedi"] += 1
+        logger.error(
+            "Telegram cevabı bırakıldı (update %s): %s — yeniden denenmez; "
+            "sıradaki güncelleme işlenir", update_id, sebep)
+
+    def _teslimi_tamamla(self, update_id) -> None:
+        self._pending_reply.pop(update_id, None)
+        self._teslim_denemeleri.pop(update_id, None)
+
+    def _yetki_tekrarini_kaydet(self, update_id) -> bool:
+        """Geçici yetki hatasında update'i ACK etmeden tutar; sınır aşılırsa bırakır."""
+        if not self._tekrar_sayaci_artir(self._yetki_denemeleri, update_id):
+            self._sayac["yetki_hatasi_bitti"] += 1
+            logger.warning(
+                "Telegram update %s için yetki doğrulaması %s denemede başarısız; "
+                "update onaylanır ve atlanır", update_id, MAKS_YENIDEN_DENEME)
+            return False
+        self._retryable_updates[update_id] = time.monotonic()
+        while len(self._retryable_updates) > GORULEN_GUNCELLEME_SINIRI:
+            self._retryable_updates.popitem(last=False)
+        return True
+
+    def _yetki_tekrarini_bitir(self, update_id) -> None:
+        self._retryable_updates.pop(update_id, None)
+        self._yetki_denemeleri.pop(update_id, None)
+
+    def _bekleyen_geri_cekilme_sn(self) -> float:
+        """Yeniden deneme bekleyen update varsa yoklama aralığı (üstel, en çok 30 sn)."""
+        if not (self._pending_reply or self._retryable_updates):
+            return 0.0
+        deneme = max(
+            max(self._teslim_denemeleri.values(), default=0),
+            max(self._yetki_denemeleri.values(), default=0),
+        )
+        return min(30.0, 2.0 ** max(0, deneme - 1))
+
     def update_waiting_for_delivery(self, update_id) -> bool:
         """Webhook/polling ACK'ini bekletmesi gereken, outbox'ta cevabi bekleyen update."""
         return isinstance(update_id, int) and (
@@ -749,9 +875,9 @@ class TelegramCommandListener:
                         "Komut cevap kaydı sorgulanamadı; update tekrar denenecek: %s",
                         redact_sensitive_text(exc, self.token, self.allowed_chat_id),
                     )
-                    self._retryable_updates[update_id] = time.monotonic()
-                    while len(self._retryable_updates) > GORULEN_GUNCELLEME_SINIRI:
-                        self._retryable_updates.popitem(last=False)
+                    if not self._yetki_tekrarini_kaydet(update_id):
+                        # Sınır aşıldı: update onaylanır, komut yeniden çalışmaz.
+                        self._gorulen[update_id] = time.time()
                     return None
                 if reply_exists:
                     # Restart sonrası: cevap outbox'ta kayıtlı, komut tekrar çalışmaz.
@@ -916,11 +1042,12 @@ class TelegramCommandListener:
             if yonetici is None:
                 if isinstance(update_id, int):
                     self._gorulen.pop(update_id, None)
-                    self._retryable_updates[update_id] = time.monotonic()
-                    while len(self._retryable_updates) > GORULEN_GUNCELLEME_SINIRI:
-                        self._retryable_updates.popitem(last=False)
+                    if not self._yetki_tekrarini_kaydet(update_id):
+                        self._gorulen[update_id] = time.time()
                 self._sayac["yetkisiz_kullanici"] += 1
                 return None
+            if isinstance(update_id, int):
+                self._yetki_denemeleri.pop(update_id, None)
             if not yonetici:
                 self._sayac["yetkisiz_kullanici"] += 1
                 logger.info(
@@ -1171,11 +1298,12 @@ class TelegramCommandListener:
                     # update'i yeniden gönderdiğinde geçici Telegram API hatası
                     # yeniden doğrulanabilsin (mesaj komutuyla aynı ACK kuralı).
                     self._gorulen.pop(update_id, None)
-                    self._retryable_updates[update_id] = time.monotonic()
-                    while len(self._retryable_updates) > GORULEN_GUNCELLEME_SINIRI:
-                        self._retryable_updates.popitem(last=False)
+                    if not self._yetki_tekrarini_kaydet(update_id):
+                        self._gorulen[update_id] = time.time()
                 self._sayac["admin_kontrol_hatasi"] += 1
                 return None
+            if isinstance(update_id, int):
+                self._yetki_denemeleri.pop(update_id, None)
             if not yonetici:
                 self._sayac["yetkisiz_kullanici"] += 1
                 return None
@@ -1416,7 +1544,8 @@ class TelegramCommandListener:
             )
             if getattr(response, "status_code", 0) != 200:
                 if isinstance(update_id, int):
-                    self._pending_reply[update_id] = (reply, chat_id, reply_to)
+                    self._teslimi_beklet(update_id, (reply, chat_id, reply_to),
+                                         getattr(response, "status_code", 0))
                 logger.warning("Telegram sohbet başlangıç mesajı gönderilemedi: HTTP %s",
                                getattr(response, "status_code", "?"))
                 return None
@@ -1428,7 +1557,8 @@ class TelegramCommandListener:
             message_id = result.get("message_id") if isinstance(result, dict) else None
             if isinstance(body, dict) and body.get("ok") is False:
                 if isinstance(update_id, int):
-                    self._pending_reply[update_id] = (reply, chat_id, reply_to)
+                    self._teslimi_beklet(update_id, (reply, chat_id, reply_to),
+                                         getattr(response, "status_code", 0))
                 return None
             try:
                 message_id = int(message_id)
@@ -1437,16 +1567,16 @@ class TelegramCommandListener:
                 # duplicate yanıt oluşturmadan bu mesajı başlangıç notunda bırak.
                 logger.warning("Telegram sohbet mesajı gönderildi ancak message_id alınamadı")
                 if isinstance(update_id, int):
-                    self._pending_reply.pop(update_id, None)
+                    self._teslimi_tamamla(update_id)
                 return initial
         except Exception as exc:  # noqa: BLE001 - hata metni bot token'ı içerebilir
             if isinstance(update_id, int):
-                self._pending_reply[update_id] = (reply, chat_id, reply_to)
+                self._teslimi_beklet(update_id, (reply, chat_id, reply_to))
             logger.warning("Telegram sohbet başlangıcı başarısız (%s)", type(exc).__name__)
             return None
 
         if isinstance(update_id, int):
-            self._pending_reply.pop(update_id, None)
+            self._teslimi_tamamla(update_id)
         with self._stream_threads_lock:
             self._stream_threads = [thread for thread in self._stream_threads if thread.is_alive()]
             worker = threading.Thread(
@@ -1560,11 +1690,11 @@ class TelegramCommandListener:
                 )
                 queued = False
             if queued:
-                self._pending_reply.pop(update_id, None)
+                self._teslimi_tamamla(update_id)
                 if isinstance(text, ArkaPlanYaniti):
                     text.baslat()
                 return govde
-            self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
+            self._teslimi_beklet(update_id, (text, hedef_sohbet, reply_to, reply_markup))
             logger.error("Telegram update %s cevabı dayanıklı kuyruğa yazılamadı", update_id)
             return None
 
@@ -1587,7 +1717,8 @@ class TelegramCommandListener:
                     getattr(yanit, "status_code", "?"),
                 )
                 if isinstance(update_id, int):
-                    self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
+                    self._teslimi_beklet(update_id, (text, hedef_sohbet, reply_to, reply_markup),
+                                         getattr(yanit, "status_code", 0))
                 return None
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -1595,10 +1726,10 @@ class TelegramCommandListener:
                 redact_sensitive_text(exc, self.token, self.allowed_chat_id),
             )
             if isinstance(update_id, int):
-                self._pending_reply[update_id] = (text, hedef_sohbet, reply_to, reply_markup)
+                self._teslimi_beklet(update_id, (text, hedef_sohbet, reply_to, reply_markup))
             return None
         if isinstance(update_id, int):
-            self._pending_reply.pop(update_id, None)
+            self._teslimi_tamamla(update_id)
         if isinstance(text, ArkaPlanYaniti):
             text.baslat()
         return govde

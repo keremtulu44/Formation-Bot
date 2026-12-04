@@ -8,9 +8,10 @@ Butonlar komutlara bağlanır — yeni komut eklenirken menüye de eklenmeli.
 
 Güvenlik: butonlar yetki vermez. Callback, yazıldığı komutla AYNI
 yetki kapısından geçer (DM / public yönetici / public komut listesi).
-DM'e özel komutlar (`ai`, `piyasa`, `sohbet`, `test`) public menüde YOKTUR ve public
-callback'te reddedilir; menüde görünmemek tek başına koruma değildir,
-kapı `TelegramCommandListener._callback_isle` içindedir.
+DM'e özel komutlar (`ai`, `piyasa`, `sohbet`, `test`, `notlar`, `genislik`,
+`bolgeler`) public menüde YOKTUR ve public callback'te reddedilir; menüde
+görünmemek tek başına koruma değildir, kapı
+`TelegramCommandListener._callback_isle` içindedir.
 
 Telegram sınırları:
   * `callback_data`: en fazla 64 bayt (UTF-8).
@@ -43,6 +44,10 @@ MENU_BUTONLARI_DM = (
     ("🌊 Akış", "akis"),
     ("📈 Karne", "karne"),
     ("📐 Ölçüm", "olcum"),
+    # Kişisel araçlar (DM_ONLY_KOMUTLARI): yalnız DM menüsünde görünür.
+    ("📝 Notlarım", "notlar"),
+    ("📏 Genişlik", "genislik"),
+    ("🗺 Bölgeler", "bolgeler"),
     ("🔧 Teşhis", "teshis"),
     ("❓ Yardım", "yardim"),
 )
@@ -75,14 +80,16 @@ MENU_BOLUMLERI = {
     "piyasa": ("📊 Piyasa ve formasyonlar", ("panel", "formasyonlar", "canli", "ozet", "sikisanlar", "kirilim", "retest", "stabil")),
     "hisse": ("🔎 Hisse incele", ("grafik", "ai", "tara")),
     "asistan": ("🤖 AI ve alıştırma", ("piyasa", "sohbet", "test")),
-    "bilgi": ("📈 Performans ve durum", ("karne", "olcum", "durum", "akis", "teshis", "yardim")),
+    "bilgi": ("📈 Performans ve durum", ("karne", "olcum", "notlar", "genislik", "bolgeler",
+                                         "durum", "akis", "teshis", "yardim")),
 }
 
 MENU_METNI_DM = (
     "🧭 Formation-Bot ana menü\n"
     "Ne yapmak istersin? Bir bölüm seç.\n"
     "Hisse incele bölümünde grafik, AI yorum veya tarama için yönlendirilirsin.\n"
-    "Doğrudan komutlar da çalışır: /ai THYAO · /grafik THYAO 4s · /yardim"
+    "Doğrudan komutlar da çalışır: /ai THYAO · /grafik THYAO 4s · /yardim\n"
+    "Beklenti notu: /not THYAO 3 gün yükselir · sonuç: /not_sonuc 1 oldu"
 )
 MENU_METNI_PUBLIC = (
     "🧭 Grup menüsü\nBir bölüm seç. Komutlar bu grupta yetkili yöneticilere açıktır; "

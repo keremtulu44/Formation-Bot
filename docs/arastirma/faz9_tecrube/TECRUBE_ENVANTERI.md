@@ -104,7 +104,7 @@ KT=KIRILIM_TEYIT_REPLAY… · SS=STOP_SERMAYE_REPLAY · GZ=golge faz raporları)
 | E12 | **Domain izin formatı KAZANCI AYRIŞTIRMAZ** | stop'ların %83'ü ↔ hedeflerin %82'si aynı kaynak kümesi (stabil/blok/formasyon); zemin412/412 ACTIVE | 412 | ZARAR_TESHISI §3–4 | **ders:** ayrım izinlerde değil giriş zamanlamasında |
 | E13 | **Erken giriş her şeyi açıklamaz ama teşhisi taşır** | erken_girdi133 →112 stop (%84), küme net −99A; iyi_zamanlama233 →9 stop, **+257A** | 412 | ZARAR_TESHISI §2 | teşhis; ama ön-gözlem filtreleri kesilemez (I1) |
 | E14 | **Tepeden yaklaşan (990 plan) ham bırakılan +2215,8A** — trailing/tampon/H20 RED; **ana50 öncelikli** | — | 990 | TEPEDEN_KLASIK | evren kararı |
-| E15 | **Evren dersi:**70 sorunun3 kaynağı: kronik düşük likidite7, erken %39, doğrulama −0,07 | ana50:39 kârlı/11 zararlı sembol | 990+70 | DIGER70_TEŞHIS | G0 evren kapısı: ciro-top50 |
+| E15 | **Evren dersi:**70 sorunun3 kaynağı: kronik düşük likidite7, erken %39, doğrulama −0,07 | ana50:39 kârlı/11 zararlı sembol | 990+70 | `DIGER70_TESHIS_2026-11-11.md` | G0 evren kapısı: ciro-top50 |
 
 ## F) HACİM — güvenilirlik ve koşullu kullanımdaki tecrübesi
 

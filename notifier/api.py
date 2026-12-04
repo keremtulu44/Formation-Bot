@@ -104,6 +104,7 @@ from notifier.util import (
     _yuzde,
     telegram_hata_ipucu,
     token_bicimi_uygun_mu,
+    utf16_birim,
 )
 from notifier.format_kart import (
     _format_lifecycle_alert,
@@ -882,7 +883,10 @@ class TelegramNotifier:
             self._public_reddi_say("hata")
             logger.warning("Public filtre hatası: %s", type(exc).__name__)
             return False
-        if self._delivery.public_duplicate(data):
+        # AI alarm kuyruğu bu olay için public geçmişinde yer ayırdıysa kendi
+        # ayırması tekrar sayılmaz; başka bir olayın hikâyesi hâlâ engeller.
+        kendi_ayirmasi = self._delivery.public_reserved(data)
+        if self._delivery.public_duplicate(data, exclude_id=kendi_ayirmasi):
             self._public_reddi_say("tekrar")
             return False
         # Grup mesajı DM kartının BİREBİR aynısıdır (2026-10-22, akşam):
@@ -2039,6 +2043,15 @@ class TelegramNotifier:
         self._son_engel = None
         return True
 
+    def _ai_alarm_kuyruk_durumu(self) -> Dict:
+        """AI alarm kuyruğu/işçisi özeti (okuma hatası gönderimi etkilemez)."""
+        try:
+            from bot.ai_alarm_bridge import durum
+
+            return durum()
+        except Exception as exc:  # noqa: BLE001 - görünürlük botu düşürmesin
+            return {"aktif": False, "hata": type(exc).__name__}
+
     def gonderim_durumu(self) -> Dict:
         """Bugünün gönderim/engel özeti (/durum ve heartbeat için)."""
         return {
@@ -2099,6 +2112,8 @@ class TelegramNotifier:
             "public_state_writable": self._public_state_writable,
             "public_kuyruk_tasmasi": self.public_kuyruk_tasmasi,
             "son_public_gonderim": self.son_public_gonderim,
+            # AI alarm kuyruğu: bekleyen/çalışan/teslim bekleyen/inceleme.
+            "ai_alarm_kuyrugu": self._ai_alarm_kuyruk_durumu(),
         }
 
     def format_message(self, data: Dict) -> str:
@@ -2380,6 +2395,20 @@ class TelegramNotifier:
                 logger.warning("Bildirim bağlamı hazırlanamadı (%s %s): %s",
                                stock, timeframe, exc)
 
+        def _ai_kuyruguna_devredildi() -> bool:
+            """`before_send` olayı kalıcı AI alarm kuyruğuna aldıysa DM teslimi ertelenir.
+
+            Kuyruktaki iş AI sonucunu (ya da düz kartı) teslim katmanına kendisi
+            aktarır; burada ne gönderim ne de acil kuyruğa alma yapılır. İşaret
+            teslim kaydına girmez (kuyruk kaydı işaretsiz snapshot alır).
+            """
+            if not data.get("_ai_kuyrukta"):
+                return False
+            self._son_engel = "ai_kuyruk"
+            logger.info("%s %s %s %s - AI alarm kuyruğuna alındı; DM teslimi işçiye devredildi",
+                        stock, pattern, timeframe, state)
+            return True
+
         if self.enabled and (self._delivery.already_done(data)
                              or self._delivery.is_cross_duplicate(data)
                              or self._delivery.is_story_duplicate(data)):
@@ -2405,6 +2434,8 @@ class TelegramNotifier:
             # hazırlanır — yani motor bedeli yalnız gerçek boşlukta ödenir.
             if kuyrukla and self.enabled and engel != "tekrar":
                 prepare_context()
+                if _ai_kuyruguna_devredildi():
+                    return False
                 self._kuyruga_ekle(data, engel)
             elif engel == "tekrar":
                 self._public_kurtar(data, prepare_context)
@@ -2413,6 +2444,8 @@ class TelegramNotifier:
             return False
 
         prepare_context()
+        if _ai_kuyruguna_devredildi():
+            return False
         # İçerik kapısı: bağlam ve kapanış önceki mesajla birebir aynıysa kopya
         # gitmez; yalnız kapanış/marj değiştiyse kısa güncelleme gider.
         if TELEGRAM_DM_DEGISIM_KAPISI and state in ALERT_STATES:
@@ -2596,7 +2629,8 @@ class TelegramNotifier:
         if not hedef or not getattr(self, "public_enabled", False):
             return 0
         try:
-            from transport.telegram import foto_gonder, medya_grubu_gonder, medya_kesin_reddedildi
+            from transport.telegram import (baslik_kirp, foto_gonder, medya_grubu_gonder,
+                                            medya_kesin_reddedildi)
         except Exception:  # pragma: no cover - taşıma yoksa görsel de yok
             return 0
         tf = TF_KISA.get(str(kayit.get("timeframe") or "").lower(),
@@ -2626,7 +2660,7 @@ class TelegramNotifier:
             etiket = "alt zaman dilimi" if rol == "alt" else "üst zaman dilimi"
             caption = (f"{bas} · {desen}" if sira == 0 and desen
                        else f"{bas} · {kare_tf} {etiket}")
-            paketler.append((yol, caption[:1024]))
+            paketler.append((yol, baslik_kirp(caption)))
         if not paketler:
             return 0
 
@@ -3071,8 +3105,11 @@ class TelegramNotifier:
         )
         # Güvenlik: 4096 kr üzeri istek Telegram'da 400 döner ve mesaj tamamen
         # kaybolurdu. Artık sınırına kırpılır ve logda iz bırakır.
-        if len(message) > _PUBLIC_MAX_METIN:
-            logger.warning("Alarm mesajı Telegram sınırını aştı (%d kr) → kırpıldı", len(message))
+        # Telegram sınırı UTF-16 birimidir (emoji 2 sayılır); kod noktası sayımı
+        # emoji yoğun kartta 4096'yı aşıp HTTP 400 ile mesajı tamamen kaybettirir.
+        if utf16_birim(message) > _PUBLIC_MAX_METIN:
+            logger.warning("Alarm mesajı Telegram sınırını aştı (%d birim) → kırpıldı",
+                           utf16_birim(message))
             message = _kirp(message)
         elif not ai_mesaji_mi and TELEGRAM_ALERT_MAX_KARAKTER and len(message) > TELEGRAM_ALERT_MAX_KARAKTER:
             logger.warning("Alarm kartı hedefin üstünde: %s %s %s · %d kr (hedef %d)",

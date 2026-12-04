@@ -76,11 +76,17 @@ AI paketinin kaynak satırı artık canlı tarama/manuel önbellek ayrımını v
 
 ### API zinciri bütçesi
 
+> **Güncelleme (2026-12-03):** Alarmlar artık kalıcı AI kuyruğundan işlenir; tarama AI'ı beklemez. Varsayılan bütçe 45 sn/20 sn'den **420 sn**'ye çıkarıldı (kuyruk yolu). Kuyruk kapalıysa ya da olay kuyruğa alınamazsa tarama kısa **senkron yedek** bütçesiyle (45 sn/20 sn) bekler. Aşağıdaki tablo güncel değerleri gösterir.
+
 | Ayar | Varsayılan | Anlamı |
 |---|---:|---|
-| `AI_ALARM_TOPLAM_BUTCE_SN` | 45 | Canlı alarm API zincirinin ortak süre bütçesi |
-| `AI_ALARM_SAGLAYICI_BUTCE_SN` | 20 | Tek sağlayıcıya ayrılan üst bütçe; kalan toplam daha azsa kalan kullanılır |
-| `AI_YORUM_MAX_BEKLEME_SN` | Mevcut ayar | Pozitifse alarm sağlayıcı bütçesini daha da daraltabilir; manuel yolun mevcut davranışı korunur |
+| `AI_ALARM_TOPLAM_BUTCE_SN` | 420 | Kuyruk işçisinin çalıştırdığı alarm API zincirinin ortak süre bütçesi |
+| `AI_ALARM_SAGLAYICI_BUTCE_SN` | 420 | Tek sağlayıcıya ayrılan üst bütçe; kalan toplam daha azsa kalan kullanılır |
+| `AI_ALARM_OKUMA_SN` | 0 | 0 ise okuma sessizliği toplam bütçeye eşittir (eski 45 sn okuma sınırı uzun yanıtları erken kesiyordu) |
+| `AI_ALARM_IS_PAY_SN` | 30 | İşçinin tek işe tanıdığı üst süre = toplam bütçe + pay |
+| `AI_ALARM_SENKRON_TOPLAM_SN` | 45 | Kuyruk yoksa/kapalıysa taramanın bekleyeceği kısa zincir bütçesi |
+| `AI_ALARM_SENKRON_SAGLAYICI_SN` | 20 | Aynı yolda sağlayıcı başına üst bütçe |
+| `AI_YORUM_MAX_BEKLEME_SN` | Mevcut ayar | Yalnız manuel `/ai` yolunu sınırlar; alarm bütçesini daraltmaz |
 
 - Toplam bütçe her yedek sağlayıcıda sıfırlanmaz.
 - Connect/read/write/pool timeout'ları sağlayıcıya verilen bütçeyi aşmayacak şekilde daraltılır.
@@ -88,7 +94,26 @@ AI paketinin kaynak satırı artık canlı tarama/manuel önbellek ayrımını v
 - Wrapper wait akışı süre kontrolünden geçer; Gemini'nin geç kalan tamamlanmış yanıtı reddedilir.
 - AI sağlık özetinde etkin bütçeler ve oturum içi alarm sonucu sayaçları görünür. Bunlar teslim sayaçları değil, AI hazırlama sonuçlarıdır.
 
-**Sınır:** Bu değerler senkron HTTP istemcisine verilen süre bütçeleridir; süreç izolasyonuyla zorla iptal sağlayan katı gerçek-zaman garantisi değildir. HTTP aşamaları/okuma kontrol noktaları nedeniyle hedef aşılabilir. Prompt/motor/çizim paketinin hazırlanma süresi ve shadow yazımı bu API zinciri bütçesine dahil değildir. Toplam tarama gecikmesini yalnız “AI 45 saniye” diye okumayın. Daha kısa sınırın AI başarı oranına etkisi canlıda ölçülmeli; gerekirse bu iki ayar gözleme göre değiştirilir.
+### AI alarm kuyruğu (2026-12-03)
+
+Tarama AI'ı beklemez. Formasyon, Stabil 4s ve teknik tetikleme alarmları SQLite kuyruğuna (`ai_alarm_kuyrugu.sqlite`) alınır; işçi AI'ı çalıştırır ve kartı teslim katmanına devreder (AI'lı ya da düz kart, tek mesaj). Kuyruğa alınamazsa (depo hatası, kuyruk dolu, serileştirilemeyen kayıt) düz kart **hemen** gönderilir; alarm kaybolmaz.
+
+| Ayar | Varsayılan | Anlamı |
+|---|---:|---|
+| `AI_ALARM_KUYRUK_AKTIF` | 1 | 0 ise kuyruk kurulmaz, alarmlar senkron yedek bütçesiyle gider |
+| `AI_ALARM_ESZAMANLI` | 3 | Aynı anda çalışan AI işi |
+| `AI_ALARM_KUYRUK_BEKLEME_SN` | 600 | Sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kartla teslim edilir |
+| `AI_ALARM_KUYRUK_DERINLIK` | 50 | Kuyruk doluysa yeni olay düz kartla hemen gider |
+| `AI_ALARM_TESLIM_TEKRAR_SN` | 15 | Teslim outbox'a aktarılamazsa yeniden deneme aralığı (20 deneme sonra inceleme) |
+| `AI_ALARM_KUYRUK_DIZINI` | *(boş)* | Boş = `DATA_DIR`. Render'da bu dizin **geçicidir**: redeploy bekleyen işleri siler |
+
+- Süre bütçesi dolan iş düz karta çevrilir; **geç gelen AI yanıtı düşürülür** (ikinci kart gitmez), yalnız sayılır.
+- Kuyrukta bekleyen iş teslim defterinde yer ayırır; aynı hikâyenin başka TF/desen olayı bu sürede ikinci kart üretmez.
+- Teslim idempotent outbox'lara devredilir. Telegram'ın kesin bir kez garantisi yoktur: belirsiz gönderim otomatik tekrarlanmaz, defterde bekler.
+- Hedef (DM/public sohbeti) kuyruğa alındıktan sonra değişirse iş `inceleme` durumuna geçer, otomatik gönderilmez.
+- Görünürlük: `/health` (`bildirim.ai_alarm_kuyrugu`), `/durum` ve `gonderim_durumu()`; bekleyen/çalışan/teslim sırası/inceleme sayıları ve süre aşımı sayaçları.
+
+**Sınır:** Bu değerler senkron HTTP istemcisine verilen süre bütçeleridir; süreç izolasyonuyla zorla iptal sağlayan katı gerçek-zaman garantisi değildir. HTTP aşamaları/okuma kontrol noktaları nedeniyle hedef aşılabilir. Prompt/motor/çizim paketinin hazırlanma süresi ve shadow yazımı bu API zinciri bütçesine dahil değildir. Kuyruk yolu tarama süresini uzatmaz; yalnız kartın teslimi AI bitene kadar gecikir.
 
 ## 5. `/akis`: sayılar neden azaldı sorusu için yeni kanıt
 

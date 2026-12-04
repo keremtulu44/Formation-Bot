@@ -391,10 +391,19 @@ def _normalize_extra_sections(
     return out
 
 
+# Sistem istemi bütçesi dar (hedef 3500, üst sınır 4000): yönerge bilerek kısa.
+ITIRAZ_INSTRUCTION = """EK BÖLÜM — İTİRAZ
+İki başlıktan sonra üçüncü başlık olarak tek satırda yaz:
+⚖️ En Güçlü İtiraz
+- Kurulumun tutmaması için verideki en güçlü nedeni yaz (hacim teyidi, OB/FVG yakınlığı, yapı, stabil).
+- En fazla 2 cümle ve 32 kelime; seviye uydurma. Gerçek itiraz yoksa bölümü yazma."""
+
+
 def _build_system_prompt(
     modality: str,
     *,
     include_kap_rules: bool = False,
+    include_itiraz: bool = True,
 ) -> str:
     if modality not in _MODALITY_NOTES:
         raise ValueError(f"Desteklenmeyen modalite: {modality!r} ('text_only' veya 'multimodal' olmalı)")
@@ -402,6 +411,8 @@ def _build_system_prompt(
     parts = [base, _MODALITY_NOTES[modality]]
     if include_kap_rules:
         parts.append(KAP_SYNTHESIS_INSTRUCTION)
+    if include_itiraz:
+        parts.append(ITIRAZ_INSTRUCTION)
     return "\n\n".join(parts)
 
 
@@ -618,6 +629,7 @@ def build_api_prompt(
     budget: str | PromptBudget = "standard",
     max_user_chars: int | None = None,
     compact_context: bool = False,
+    include_itiraz: bool = True,
 ) -> dict[str, Any]:
     """Sağlayıcıdan bağımsız, önbelleklenebilir ve bütçe-denetimli `system` + `user` paketi üret."""
     budget_profile = resolve_budget(budget)
@@ -641,6 +653,7 @@ def build_api_prompt(
     system_text = _build_system_prompt(
         modality,
         include_kap_rules=bool(kap_info["include_kap_rules"]),
+        include_itiraz=include_itiraz,
     )
     if budget_profile.system_hard_max > 0 and utf16_len(system_text) > budget_profile.system_hard_max:
         raise ValueError(
@@ -728,7 +741,11 @@ def build_api_prompt(
         "user": user_text,
         "user_size": utf16_len(user_text),
         "budget": budget_report,
-        "expected_sections": ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler"),
+        "expected_sections": (
+            ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler", "⚖️ En Güçlü İtiraz")
+            if include_itiraz
+            else ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler")
+        ),
         "metadata": {
             "symbol": packet.get("symbol"),
             "as_of": packet.get("as_of"),

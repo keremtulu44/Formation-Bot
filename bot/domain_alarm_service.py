@@ -15,10 +15,12 @@ Kural:
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import math
 import os
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping, Sequence
@@ -42,6 +44,19 @@ from notifier.util import TF_KISA, _KART_MAKS_SATIR, _satir
 from state.paths import yeni_domain_alarm_state_yolu
 
 logger = logging.getLogger(__name__)
+
+# Tarama dispatch'i ile AI kuyruğu işçisi aynı state dosyasını okur/yazar.
+# Kilit ikisini sıraya koyar; aksi halde biri diğerinin işaretini ezebilir.
+_STATE_LOCK = threading.RLock()
+
+
+def _state_kilitli(fn):
+    @functools.wraps(fn)
+    def sar(*args, **kwargs):
+        with _STATE_LOCK:
+            return fn(*args, **kwargs)
+    return sar
+
 
 YENI_KART_ISARETI = "🆕 YENİ"
 _UST_TF = {"1h": "4h", "2h": "4h", "4h": "1d"}
@@ -1095,6 +1110,48 @@ def _deliver_charts(notifier: Any, cand: DomainAlarmCandidate,
                 logger.warning("Yeni domain public grafiği gönderilemedi: %s", exc)
 
 
+def domain_kuyruk_teslimi(notifier: Any, teslim: Mapping[str, Any], *,
+                          ai_mesaj: str | None = None) -> str:
+    """AI kuyruğundaki teknik tetikleme işi bittiğinde kartı teslim eder.
+
+    Dönen: 'complete' (teslim edildi ya da outbox'a kaydedildi) / 'retry'
+    (hiçbir kalıcı yere yazılamadı). Outbox'lar olay kimliğiyle idempotent
+    olduğundan yeniden deneme ikinci kart üretmez.
+    """
+    from notification_delivery import snapshot_from_json
+
+    aday_veri = snapshot_from_json(teslim.get("aday") or {})
+    aday_veri["reasons"] = tuple(aday_veri.get("reasons") or ())
+    aday_veri["card_lines"] = tuple(aday_veri.get("card_lines") or ())
+    aday_veri["recent_bar_opens"] = tuple(aday_veri.get("recent_bar_opens") or ())
+    cand = DomainAlarmCandidate(**aday_veri)
+    duz = str(teslim.get("duz_metin") or "")
+    dm_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_dm_enabled()) else duz
+    pub_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_public_enabled()) else duz
+    kimlik = snapshot_from_json(teslim.get("identity") or {})
+    with _STATE_LOCK:
+        sonuc = _deliver_message(
+            notifier, duz, dm_text=dm_metin, public_text=pub_metin,
+            public_event_id=teslim.get("event_id"), public_identity=kimlik,
+            public_graphics=cand.grafik_verisi_public, dm_graphics=cand.grafik_verisi,
+        )
+        if not sonuc["recorded"]:
+            return "retry"
+        if sonuc["any"]:
+            _deliver_charts(notifier, cand, sonuc)
+        state = _load_state(teslim.get("state_path"))
+        _isaretle(state.setdefault("slots", {}), cand)
+        _save_state(state, teslim.get("state_path"))
+    try:
+        from bot.ai_alarm_bridge import gunluk_sayac_artir
+
+        gunluk_sayac_artir("yeni_domain_alerts_sent")
+    except Exception as exc:  # noqa: BLE001 - sayaç hatası teslimi bozmasın
+        logger.debug("Yeni domain günlük sayacı yazılamadı: %s", type(exc).__name__)
+    return "complete"
+
+
+@_state_kilitli
 def dispatch_domain_alarm_candidates(
     candidates: Sequence[DomainAlarmCandidate],
     notifier: Any,
@@ -1105,7 +1162,7 @@ def dispatch_domain_alarm_candidates(
 ) -> dict[str, int]:
     """Adayları tekilleştir, burst kuralıyla gönder, state'e işaretle."""
     ozet = {"aday": len(candidates), "tekil_gonderilen": 0,
-            "toplu_ozet": 0, "filtrelendi": 0}
+            "toplu_ozet": 0, "filtrelendi": 0, "kuyruga_alinan": 0}
     if not candidates or not bool(getattr(config, "YENI_DOMAIN_ALARM", True)):
         return ozet
 
@@ -1129,8 +1186,16 @@ def dispatch_domain_alarm_candidates(
     # sembol/TF'nin cooldown içindeki ikinci barı da elenir.
     gecici_slots: dict[str, Any] = dict(slots)
     yeni_adaylar: list[DomainAlarmCandidate] = []
+    try:
+        from bot.ai_alarm_bridge import kuyrukta_anahtar
+    except Exception:  # noqa: BLE001 - köprü yoksa mevcut davranış
+        kuyrukta_anahtar = None
     for cand in sirali:
         if _zaten_gonderildi(gecici_slots.get(cand.dedup_key), cand):
+            continue
+        if kuyrukta_anahtar is not None and kuyrukta_anahtar(cand.dedup_key):
+            # Önceki barın kartı AI kuyruğunda teslim bekliyor; state henüz
+            # işaretlenmediği için cooldown'un bekleyen işi de kapsaması gerekir.
             continue
         yeni_adaylar.append(cand)
         _isaretle(gecici_slots, cand)
@@ -1164,6 +1229,22 @@ def dispatch_domain_alarm_candidates(
         dm_metin = duz_metin
         pub_metin = duz_metin
         if (dm_ai_hedef or pub_ai_hedef) and frames_by_symbol and cand.symbol in frames_by_symbol:
+            # Önce kalıcı AI kuyruğu: tarama beklemez, kart AI bitince (ya da
+            # bütçe dolunca düz kart olarak) işçi tarafından teslim edilir.
+            # Kuyruğa alınamazsa aşağıdaki senkron yol aynen sürer.
+            try:
+                from bot.ai_alarm_bridge import domain_alarmi_kuyruga_al
+
+                if domain_alarmi_kuyruga_al(
+                    cand, frames=frames_by_symbol[cand.symbol], notifier=notifier,
+                    state_path=state_path, duz_metin=duz_metin,
+                    dm_ai=dm_ai_hedef, pub_ai=pub_ai_hedef,
+                ):
+                    ozet["kuyruga_alinan"] += 1
+                    continue
+            except Exception as kuyruk_hata:  # noqa: BLE001 - kuyruk hatası kartı düşürmesin
+                logger.warning("Yeni domain AI kuyruğu kullanılamadı (%s %s): %s",
+                               cand.symbol, cand.timeframe, type(kuyruk_hata).__name__)
             try:
                 from ai_prompt.service import build_ai_replacement_text_for_signal
 
@@ -1185,6 +1266,7 @@ def dispatch_domain_alarm_candidates(
                     reasons=tuple(cand.card_lines) if cand.card_lines else cand.reasons,
                     summary=cand.relation,
                     router=router,
+                    senkron_yedek=True,
                 )
                 if ai_text:
                     if config.ai_yorum_dm_enabled():

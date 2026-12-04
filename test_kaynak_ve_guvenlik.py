@@ -810,3 +810,35 @@ def test_health_ucu_main_uzerinden_canli_veri_dondurur(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_webhook_kimlikli_istek_hiz_sinirina_takilmaz():
+    """Doğrulanmış Telegram güncellemesi IP kovasını tüketmez (vekil arkası)."""
+    server = _SahteSunucu(webhook_secret="s3cr3t", rate_limit=2, handler=lambda u: 200)
+    govde = json.dumps({"update_id": 1}).encode()
+    basliklar = {"Content-Length": str(len(govde)),
+                 "X-Telegram-Bot-Api-Secret-Token": "s3cr3t"}
+    kodlar = [_istek(server, "/webhook", method="POST", headers=basliklar, govde=govde)[0]
+              for _ in range(5)]
+    assert kodlar == [200] * 5
+    assert server.rate_kayitlari == {}
+
+
+def test_webhook_kimliksiz_istek_hiz_sinirina_takiliyor():
+    """Kimliksiz istekler hem reddedilir hem sayılır; flood 429'a düşer."""
+    server = _SahteSunucu(webhook_secret="s3cr3t", rate_limit=2, handler=lambda u: 200)
+    govde = json.dumps({"update_id": 1}).encode()
+    basliklar = {"Content-Length": str(len(govde))}
+    kodlar = [_istek(server, "/webhook", method="POST", headers=basliklar, govde=govde)[0]
+              for _ in range(3)]
+    assert kodlar == [403, 403, 429]
+    assert len(server.rate_kayitlari["203.0.113.5"]) == 2
+
+
+def test_webhook_yanlis_baslik_hiz_sinirina_takiliyor():
+    server = _SahteSunucu(webhook_secret="s3cr3t", rate_limit=1, handler=lambda u: 200)
+    govde = json.dumps({"update_id": 1}).encode()
+    basliklar = {"Content-Length": str(len(govde)),
+                 "X-Telegram-Bot-Api-Secret-Token": "yanlis"}
+    assert _istek(server, "/webhook", method="POST", headers=basliklar, govde=govde)[0] == 403
+    assert _istek(server, "/webhook", method="POST", headers=basliklar, govde=govde)[0] == 429

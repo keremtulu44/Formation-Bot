@@ -528,3 +528,24 @@ def test_metin_sigdir_bilgi_dusurmez():
     assert "DOHOL" in kelimeler and "21,28" in kelimeler
     assert "formasyon kalitesi" not in kelimeler
     assert "Devamlılık" not in kelimeler
+
+
+# --- Telegram sınırı UTF-16 birimidir (emoji iki birim) -------------------
+def test_kirp_utf16_birimini_asmaz():
+    from notifier.util import _kirp, utf16_birim
+    satir = "🔹🔹🔹🔹 " + "x" * 30          # 4000 kod noktasında ~450 emoji
+    uzun = "\n".join([satir] * 120)
+    kirpilmis = _kirp(uzun)
+    assert utf16_birim(kirpilmis) <= 4000
+    assert "kesildi" in kirpilmis
+    assert utf16_birim(uzun[:4000]) > 4096   # eski kırpma Telegram'ı 400'e düşürürdü
+    assert _kirp("🔹 kısa") == "🔹 kısa"
+    assert _kirp("x" * 3999) == "x" * 3999
+
+
+def test_baslik_kirp_utf16_birimini_asmaz():
+    from transport.telegram import baslik_kirp
+    from notifier.util import utf16_birim
+    baslik = "📐 " * 700
+    assert utf16_birim(baslik_kirp(baslik)) <= 1024
+    assert baslik_kirp("THYAO 4s") == "THYAO 4s"

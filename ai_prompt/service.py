@@ -63,6 +63,13 @@ def _note_alarm_outcome(outcome: Mapping[str, Any]) -> None:
         "validation_failed",
         "packet_error",
         "client_error",
+        "prompt_error",
+        "no_providers",
+        "insufficient_1h",
+        "disabled",
+        "no_target",
+        "not_configured",
+        "format_error",
     }:
         reason = "other"
     with _AI_ALARM_LOCK:
@@ -350,6 +357,11 @@ def ai_health_summary(env: Mapping[str, str] | None = None) -> dict[str, Any]:
         "alarm_sonuclari_oturum": alarm_counts,
         "alarm_toplam_butce_sn": config.AI_ALARM_TOPLAM_BUTCE_SN,
         "alarm_saglayici_butce_sn": config.AI_ALARM_SAGLAYICI_BUTCE_SN,
+        "alarm_okuma_sn": int(config.ai_alarm_okuma_sn()),
+        "alarm_is_butce_sn": int(config.ai_alarm_is_butce_sn()),
+        "alarm_senkron_toplam_sn": int(config.ai_alarm_senkron_toplam_sn()),
+        "alarm_senkron_saglayici_sn": int(config.ai_alarm_senkron_saglayici_sn()),
+        "alarm_kuyrug_aktif": bool(getattr(config, "AI_ALARM_KUYRUK_AKTIF", True)),
     }
 
 
@@ -490,6 +502,7 @@ def generate_ai_commentary_for_frames(
     trigger: Mapping[str, Any] | None = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
+    senkron_yedek: bool = False,
 ) -> dict[str, Any]:
     """OHLCV çerçevelerinden sıfır-PNG veri paketi + KAP bağlamı kurup AI zincirini çalıştırır."""
     del trigger_kind  # tetikleyici bilgisi doğrudan `trigger` içinde taşınır
@@ -537,6 +550,7 @@ def generate_ai_commentary_for_frames(
         source_kind=source_kind,
         trigger=trigger,
         kap_arsiv_yolu=kap_arsiv_yolu,
+        senkron_yedek=senkron_yedek,
     )
 
 
@@ -547,6 +561,7 @@ def _generate_ai_commentary_for_packet(
     source_kind: str,
     trigger: Mapping[str, Any] | None = None,
     kap_arsiv_yolu: str | None = None,
+    senkron_yedek: bool = False,
 ) -> dict[str, Any]:
     """Canlı ve yerel veri aynı hata, taze veri ve doğrulama kapılarından geçer."""
     sym, tf = str(packet["symbol"]), str(packet["main_tf"])
@@ -578,6 +593,7 @@ def _generate_ai_commentary_for_packet(
             kap_context=kap_ctx,
             trigger=trigger,
             compact_context=(source_kind == "alarm"),
+            include_itiraz=bool(getattr(config, "AI_ITIRAZ", True)),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("AI prompt derlenemedi (%s %s): %s", sym, tf, exc)
@@ -586,11 +602,19 @@ def _generate_ai_commentary_for_packet(
     max_wall = config.ai_yorum_max_bekleme_sn()
     budget_args: dict[str, Any] = {}
     if source_kind == "alarm":
-        max_wall = min(
-            max_wall or config.AI_ALARM_SAGLAYICI_BUTCE_SN,
-            config.AI_ALARM_SAGLAYICI_BUTCE_SN,
-        )
-        budget_args["max_total_seconds"] = config.AI_ALARM_TOPLAM_BUTCE_SN
+        if senkron_yedek:
+            # Kuyruk yok/kapalı: tarama AI'ı kısa bütçeyle bekler, bloklanmaz.
+            max_wall = config.ai_alarm_senkron_saglayici_sn()
+            budget_args["max_total_seconds"] = config.ai_alarm_senkron_toplam_sn()
+            budget_args["read_timeout"] = config.ai_alarm_senkron_saglayici_sn()
+        else:
+            # Alarm bütçesi ayrıdır ve varsayılanı en az 7 dakikadır: zincir ve
+            # sağlayıcı üst bütçesi AI'a gerçekten çalışma süresi verir. Manuel
+            # `/ai` için konan isteğe bağlı üst sınır alarmı kısaltmaz; okuma
+            # sessizliği sınırı da bütçeye eşitlenir (45 sn'de erken kesilmesin).
+            max_wall = config.ai_alarm_saglayici_butce_sn()
+            budget_args["max_total_seconds"] = config.ai_alarm_toplam_butce_sn()
+            budget_args["read_timeout"] = config.ai_alarm_okuma_sn()
 
     # Karmaşık çoklu zaman dilimi yorumlarında görev profili; kullanıcı
     # sohbetinde seçilen modelden bağımsızdır. Operatör fleet'e döndürebilir.
@@ -600,6 +624,7 @@ def _generate_ai_commentary_for_packet(
         asked = router.ask_bundle(
             bundle,
             parse_response=True,
+            itiraz_izinli=bool(getattr(config, "AI_ITIRAZ", True)),
             max_wall_seconds_per_provider=max_wall,
             **budget_args,
         )
@@ -664,17 +689,27 @@ def enrich_alarm_with_ai(
     as_of: Any = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
+    senkron_yedek: bool = False,
 ) -> bool:
-    """Alarm sözlüğüne AI yorum mesajını ekler; hata hâlinde dokunmaz (alarmı asla engellemez)."""
+    """Alarm sözlüğüne AI yorum mesajını ekler; hata hâlinde dokunmaz (alarmı asla engellemez).
+
+    `senkron_yedek=True`: olay kalıcı kuyruğa alınamadı ve tarama AI'ı bekliyor;
+    kısa bütçe kullanılır (tarama bloklanmasın). Varsayılan uzun bütçe kuyruk
+    işçisinin yoludur.
+    """
     if not isinstance(alert_data, dict):
         return False
     if not config.ai_yorum_enabled():
+        _note_alarm_outcome({"reason": "disabled"})
         return False
     if not (config.ai_yorum_dm_enabled() or config.ai_yorum_public_enabled()):
+        _note_alarm_outcome({"reason": "no_target"})
         return False
     if router is None and not is_ai_configured():
+        _note_alarm_outcome({"reason": "not_configured"})
         return False
     if df_1h is None or not isinstance(df_1h, pd.DataFrame) or df_1h.empty:
+        _note_alarm_outcome({"reason": "insufficient_1h"})
         return False
 
     stock = str(alert_data.get("stock_name") or "").strip().upper()
@@ -724,17 +759,21 @@ def enrich_alarm_with_ai(
         trigger=trigger_dict,
         router=router,
         kap_arsiv_yolu=kap_arsiv_yolu,
+        senkron_yedek=senkron_yedek,
     )
-    _note_alarm_outcome(outcome)
     alert_data["ai_yorum_durum"] = "ok" if outcome.get("ok") else outcome.get("reason", "hata")
     if not outcome.get("ok"):
+        _note_alarm_outcome(outcome)
         return False
 
     try:
         message = format_ai_alarm_message(alert_data, outcome["visible_text"])
     except ValueError as exc:
+        alert_data["ai_yorum_durum"] = "format_error"
+        _note_alarm_outcome({"reason": "format_error"})
         logger.warning("AI alarm biçimlenemedi (%s %s): %s -> düz kart", stock, tf, exc)
         return False
+    _note_alarm_outcome(outcome)
     alert_data["ai_yorum_mesaji"] = message
     res = outcome.get("result")
     if res is not None:
@@ -772,6 +811,7 @@ def build_ai_replacement_text_for_signal(
     summary: str | None = None,
     router: AIClientRouter | None = None,
     kap_arsiv_yolu: str | None = None,
+    senkron_yedek: bool = False,
 ) -> str | None:
     """Stabil 4s ve Yeni Domain tekil kartları için AI yorum metni üretir (hata -> None)."""
     payload: dict[str, Any] = {
@@ -800,6 +840,7 @@ def build_ai_replacement_text_for_signal(
         as_of=as_of,
         router=router,
         kap_arsiv_yolu=kap_arsiv_yolu,
+        senkron_yedek=senkron_yedek,
     ):
         return None
     return payload.get("ai_yorum_mesaji")

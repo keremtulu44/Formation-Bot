@@ -220,11 +220,11 @@ gerçek alarmda motor çıktısı (OB/FVG/yapı) bu kutuların yerine geçer.
 
 **Ana kare — 4s:**
 
-![Örnek ana kare: THYAO 4s, OB kutuları ve yapı etiketleri](ornekler/ornek_ana_thyao_4h.png)
+_Örnek ana kare (THYAO 4s, OB kutuları ve yapı etiketleri) — görsel depoda yok (2026-12-03 bağlantı denetimi)._
 
 **Üst zaman dilimi — 1g (public'te ikinci kare):**
 
-![Örnek üst TF karesi: THYAO 1g](ornekler/ornek_ust_thyao_1d.png)
+_Örnek üst TF karesi (THYAO 1g) — görsel depoda yok (2026-12-03 bağlantı denetimi)._
 
 Karenin taşıdığı bilgi kartta **tekrarlanmaz**: bölge kutuları, kırılan seviye,
 temas işaretleri görselde; kart yalnız kararı ve sınırı yazar.

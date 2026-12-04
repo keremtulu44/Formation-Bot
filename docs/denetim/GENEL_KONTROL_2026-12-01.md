@@ -1,5 +1,10 @@
 # Genel Kontrol — Repo / API / Alarmlar / Menü (2026-12-01)
 
+> **Sonraki değişiklik (2026-12-03):** Varsayılan komut menüsü `/start` ile 4 komuta çıktı;
+> mesaj kutusu yanındaki menü düğmesi `setChatMenuButton` ile açıkça `commands` yapıldı;
+> AI alarm kuyruğu eklendi (alarm bütçesi artık 420 sn, senkron yedek 45/20 sn). Ağaç/test
+> sayıları ve §4 menü anlatımı o günün kaydıdır. Güncel durum:
+> [DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md](DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md).
 > **Durum:** Kayıt (tarihli başlangıç denetimi; §2.2'deki OpenAI-compatible geçiş anlatımı daha sonraki fixed ApiWrapper `/v1/ask` uygulamasıyla superseded edilmiştir).
 > **Sonraki değişiklik (2026-12-01):** Kullanıcının ApiWrapper sözleşmesine göre canlı router varsayılanı `POST /v1/ask` SSE oldu; sabit host `https://apiwrapper.onrender.com`, varsayılan model `fleet` ve yalnız public sanal alias'lar kullanılır. Yalnız API anahtarı gizlidir ve environment'tan alınır. Önceki chat-completions yolu yalnız `AI_WRAPPER_PROTOCOL=chat` ile açıkça seçilebilir. Bu değişikliğin canlı API'ye doğrulama isteği gönderilmedi.
 > **Güncel çalışma yolu (2026-12-01):** Piyasa haber araması için tek web-search sağlayıcısı Exa'dır (`EXA_API_KEY`, server-side `x-api-key`). Eski/aşağıdaki sağlayıcı-protokol anlatımları denetim anının kaydıdır, current config'in yerine geçmez. Kaynak eşlemesi için [DEPLOYMENT_PATH.md](../kurulum/DEPLOYMENT_PATH.md), paket haritası için [YAPI.md](../YAPI.md) kullanın. Canlı deploy veya Exa/ApiWrapper API isteği bu turda yapılmadı.

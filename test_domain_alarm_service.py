@@ -588,7 +588,8 @@ def test_burst_sayimi_onceden_gonderilenleri_dislar_ve_yeni_gorseller_korunur(tm
     notifier.grafik_kuyruk.clear()
     notifier.public_grafik.clear()
     ozet = dispatch_domain_alarm_candidates(cands, notifier, state_path=state_path)
-    assert ozet == {"aday": 4, "tekil_gonderilen": 2, "toplu_ozet": 0, "filtrelendi": 2}
+    assert ozet == {"aday": 4, "tekil_gonderilen": 2, "toplu_ozet": 0, "filtrelendi": 2,
+                    "kuyruga_alinan": 0}
     assert "BIMAS" in notifier.dm[0] and "THYAO" in notifier.dm[1]
     assert len(notifier.public) == len(notifier.grafik_kuyruk) == len(notifier.public_grafik) == 2
 

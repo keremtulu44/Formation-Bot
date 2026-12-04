@@ -16,6 +16,9 @@ SON_TARAMA_SUPABASE_KEY = "state:son_tarama"
 DIGEST_PENDING_SUPABASE_KEY = "state:digest_pending"
 DIGEST_PENDING_DOSYA = "telegram_digest_pending.json"
 
+# Beklenti notları aynası (Render'da kalıcı disk yok: ayna ŞARTTIR).
+NOTLAR_SUPABASE_KEY = "state:beklenti_notlari"
+
 
 def son_tarama_data_dir(data_dir=None):
     if data_dir is None:

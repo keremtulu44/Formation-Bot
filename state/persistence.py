@@ -21,6 +21,7 @@ from state.paths import (
     DIGEST_PENDING_SUPABASE_KEY,
     GONDERIM_DURUMU_DOSYA,
     KARNE_DEFTERI_SUPABASE_KEY,
+    NOTLAR_SUPABASE_KEY,
     SON_TARAMA_SUPABASE_KEY,
     digest_pending_yolu,
     gonderim_durumu_yolu,
@@ -225,6 +226,43 @@ def karne_defteri_kaydet(defter, store=None) -> bool:
         return bool(store.upsert(KARNE_DEFTERI_SUPABASE_KEY, defter.snapshot()))
     except Exception as exc:  # noqa: BLE001
         logger.debug("Karne defteri uzak yedeğe yazılamadı: %s", exc)
+        return False
+
+
+# --- Beklenti notları (2026-12-03) -------------------------------------------
+# Notlar yerel dosyada tutulur; Supabase `bot_store` aynası deploy'da silinmeyi
+# önler. Ayna okunamazsa/yazılamazsa notlar yerelle çalışmaya devam eder.
+
+def not_defteri_yukle(defter, store=None) -> int:
+    """Uzak ayna varsa yerel defterle birleştirir. Eklenen kayıt sayısını döner."""
+    if store is None:
+        return 0
+    try:
+        satirlar = store.get_many([NOTLAR_SUPABASE_KEY])
+        uzak = satirlar.get(NOTLAR_SUPABASE_KEY) if isinstance(satirlar, dict) else None
+    except Exception as exc:  # noqa: BLE001 - ayna okunamazsa notlar yerelle çalışır
+        logger.debug("Not defteri uzak aynası okunamadı: %s", exc)
+        return 0
+    if not isinstance(uzak, dict):
+        return 0
+    try:
+        eklenen = defter.birlestir(uzak)
+        if eklenen:
+            logger.info("Not defteri uzak aynadan birleştirildi: +%d kayıt", eklenen)
+        return eklenen
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Not defteri birleştirilemedi: %s", exc)
+        return 0
+
+
+def not_defteri_kaydet(defter, store=None) -> bool:
+    """Not defterini uzak aynaya yazar."""
+    if store is None or not getattr(store, "writable", True):
+        return False
+    try:
+        return bool(store.upsert(NOTLAR_SUPABASE_KEY, defter.snapshot()))
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Not defteri uzak aynaya yazılamadı: %s", exc)
         return False
 
 

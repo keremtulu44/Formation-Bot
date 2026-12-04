@@ -310,6 +310,24 @@ def main_loop():
         "yerel geçici disk silinirse yeni durum kaybolabilir."
     )
     setattr(_pkg, "_supabase_store_ref", supabase_store)
+    if config.NOT_AKTIF:
+        # Beklenti notu aynası: genel store SALT OKUNUR kalır; notlar için
+        # yalnız `state:beklenti_notlari` anahtarını yazan dar cephe kullanılır.
+        try:
+            from state.notes_mirror import not_yazici
+
+            _not_ayna = not_yazici()
+            if _not_ayna is not None:
+                _pkg.logger.info(
+                    "Beklenti notu aynası AÇIK: yalnız %s yazılır",
+                    "state:beklenti_notlari")
+            elif supabase_store is not None:
+                _pkg.logger.warning(
+                    "Beklenti notu aynası KAPALI: notlar yalnız geçici diskte; "
+                    "deploy/uyku sonrası silinebilir (NOT_UZAK_YAZMA=0 ya da "
+                    "yazılabilir Supabase anahtarı yok)")
+        except Exception as exc:  # noqa: BLE001 - ayna sorunu açılışı durdurmasın
+            _pkg.logger.debug("Beklenti notu aynası kurulamadı: %s", exc)
     if supabase_store is not None:
         # Ortam değişkenleri yanlışsa teşhis loga düşsün; hata halinde bot durmaz.
         supabase_store.ping()
@@ -413,6 +431,36 @@ def main_loop():
     # ilk gönderimde 403 almak yerine AÇILIŞTA net uyarı verilir.
     if not _pkg._shutdown_requested and notifier.public_enabled:
         notifier.check_public_connection()
+
+    # AI alarm kuyruğu: tarama AI'ı beklemez; işçi AI'ı çalıştırıp kartı teslim
+    # eder. Başlatılamazsa alarmlar düz kartla gider (kuyruk olmadan da çalışır).
+    if not _pkg._shutdown_requested:
+        try:
+            from bot.ai_alarm_bridge import baslat as ai_alarm_kuyrugunu_baslat
+
+            if not ai_alarm_kuyrugunu_baslat(notifier):
+                _pkg.logger.warning(
+                    "AI alarm kuyruğu devre dışı/başlatılamadı; alarmlar düz kartla gönderilecek"
+                )
+        except Exception as exc:  # noqa: BLE001 - açılışı bozmasın
+            _pkg.logger.warning("AI alarm kuyruğu başlatılamadı (%s); düz kart yolu", type(exc).__name__)
+
+    # Telegram komut menüsü + mesaj kutusu yanındaki menü düğmesi: tanım
+    # acilis_metinleri.py'dedir; açılışta fark varsa yazılır. Arka planda ve
+    # hata yutularak çalışır (TELEGRAM_KOMUT_MENUSU_OTO=0 ile kapatılır).
+    if not _pkg._shutdown_requested:
+        try:
+            from telegram_komut_menusu import acilista_senkronize_et
+
+            threading.Thread(
+                target=acilista_senkronize_et,
+                kwargs={"token": getattr(notifier, "token", ""),
+                        "dm_chat_id": getattr(notifier, "chat_id", "")},
+                name="telegram-komut-menusu",
+                daemon=True,
+            ).start()
+        except Exception as exc:  # noqa: BLE001 - açılışı bozmasın
+            _pkg.logger.warning("Telegram komut menüsü eşitlenemedi (%s)", type(exc).__name__)
 
     # İki yönlü Telegram: komutları (panel/canli/formasyonlar/durum/tara/yardim)
     # dinleyen katman. İki mod var, AYNI ANDA YALNIZCA BİRİ açılır:
@@ -557,6 +605,7 @@ def main_loop():
     deferred_alert_digest_time = _pkg._parse_deferred_alert_digest_time()
     post_close_analysis_time = _pkg._parse_post_close_analysis_time()
     last_summary_sent = {}  # DM özeti: "09:55" -> date
+    not_kontrol_gun = None  # beklenti notu hatırlatması günde bir kez çalışır
     last_summary_public_sent = {}  # public (grup) özeti ayrı izlenir; DM retry gruba kopya üretmesin
     # Özet işaretleri ilk preload'dan önce yüklenmişti; aynı gün restartında aynı
     # slot tekrarlanmaz ve açılış kuyruğu politikası da bu kaydı kullanır.
@@ -764,7 +813,6 @@ def main_loop():
                         _movers = movers_snapshot(deque_manager)
                     except Exception:
                         _piyasa, _movers = {}, {"yukselen": [], "dusen": []}
-                    ozet = notifier.format_daily_summary(aktif, summary_payload, piyasa=_piyasa, movers=_movers)
                     bekleyen = (
                         _pkg._deferred_alert_buffer.items(now, limit=DEFERRED_ALERT_DIGEST_LIMIT)
                         if sh == deferred_alert_digest_time else []
@@ -774,19 +822,43 @@ def main_loop():
                     bekleyen_toplam = len(_pkg._deferred_alert_buffer) if bekleyen else 0
                     if bekleyen and bekleyen_toplam > len(bekleyen):
                         _pkg.daily_stats['alerts_digest_overflow'] = bekleyen_toplam - len(bekleyen)
-                    watch_summary = _format_deferred_alert_summary(bekleyen, bekleyen_toplam)
                     sessiz_iptal = (
                         _pkg.daily_stats.get("sessiz_gecersizlesme_sayisi", 0)
                         if sh == deferred_alert_digest_time else 0
                     )
-                    acil_kuyruk_ozeti = _format_urgent_queue_summary(
-                        acil_bekleyen, sessiz_gecersizlesme=sessiz_iptal
-                    )
-                    dm_ozet = f"📋 Günlük Özet\n{ozet}"
-                    if watch_summary:
-                        dm_ozet += "\n\n" + watch_summary
-                    if acil_kuyruk_ozeti:
-                        dm_ozet += "\n\n" + acil_kuyruk_ozeti
+                    if config.OZET_SAKIN:
+                        # Sakin biçim: sayılar + en önemli üçer madde + komut
+                        # işaretleri. İzleme listesi ve teşhis satırları yazılmaz;
+                        # /formasyonlar, /panel, /durum ve /akis komutlarında kalır.
+                        from reporting.sakin import gunluk_ozet_sakin
+
+                        _genislik = ""
+                        if config.GENISLIK_AKTIF:
+                            try:
+                                from reporting.genislik import genislik_satiri as _genislik_satiri
+
+                                _genislik = _genislik_satiri(deque_manager, _pkg.ACTIVE_STOCKS)
+                            except Exception as _genislik_hata:  # noqa: BLE001 - satır yoksa özet yine gider
+                                _pkg.logger.debug("Genişlik satırı üretilemedi: %s", _genislik_hata)
+                        dm_ozet = gunluk_ozet_sakin(
+                            aktif, summary_payload, piyasa=_piyasa, movers=_movers,
+                            izleme=bekleyen, izleme_toplam=bekleyen_toplam,
+                            acil=acil_bekleyen, sessiz_iptal=sessiz_iptal,
+                            sikisma_min=getattr(notifier, "public_sikisma_min", 0.0),
+                            madde_siniri=config.OZET_SAKIN_MADDE,
+                            genislik=_genislik,
+                        )
+                    else:
+                        ozet = notifier.format_daily_summary(aktif, summary_payload, piyasa=_piyasa, movers=_movers)
+                        watch_summary = _format_deferred_alert_summary(bekleyen, bekleyen_toplam)
+                        acil_kuyruk_ozeti = _format_urgent_queue_summary(
+                            acil_bekleyen, sessiz_gecersizlesme=sessiz_iptal
+                        )
+                        dm_ozet = f"📋 Günlük Özet\n{ozet}"
+                        if watch_summary:
+                            dm_ozet += "\n\n" + watch_summary
+                        if acil_kuyruk_ozeti:
+                            dm_ozet += "\n\n" + acil_kuyruk_ozeti
 
                     # --- HAFTALIK DOĞRULUK KARNESİ (gün sonu mesajının ALTINA) ---
                     # Cuma günü 18:45 kapanış özetinin altına eklenir; haftada bir
@@ -840,6 +912,29 @@ def main_loop():
                             if sh == deferred_alert_digest_time:
                                 setattr(_pkg, "_digest_son_gonderim_gun", now.date().isoformat())
                                 _pkg._capture_digest_lifecycle_baseline()
+
+                    # --- BEKLENTİ NOTU HATIRLATMALARI (18:45, ayrı kısa mesaj) ---
+                    # Ufuk günü gelen notlar ve seviye koşulu erken tutan notlar
+                    # burada işlenir; her not en fazla bir kez mesaj üretir.
+                    if (sh == deferred_alert_digest_time and ozet_zamani and dm_hedefi
+                            and notifier.enabled and config.NOT_AKTIF
+                            and not_kontrol_gun != now.date()):
+                        try:
+                            from bot.notes_service import gunluk_not_kontrolu
+
+                            for _not_mesaji in gunluk_not_kontrolu(
+                                    now=now, deque_manager=deque_manager):
+                                _not_ok, _not_hata = notifier.send_text(_not_mesaji)
+                                if not _not_ok:
+                                    _pkg.logger.warning(
+                                        "Beklenti notu mesajı gönderilemedi (%s): %s",
+                                        _not_mesaji.splitlines()[0] if _not_mesaji else "—",
+                                        _not_hata)
+                            # Günü yalnız kontrol tamamlandıysa işaretle: hata olursa
+                            # aynı gün sonraki döngüde yeniden denenir.
+                            not_kontrol_gun = now.date()
+                        except Exception as _not_hata:  # noqa: BLE001 - not kontrolü özeti engellemez
+                            _pkg.logger.warning("Beklenti notu kontrolü yapılamadı: %s", _not_hata)
 
                     # --- PUBLIC GRUP: sade kapanış özeti (DM'den bağımsız) ---
                     # DM kapalıyken de çalışır; iç izleme notu/dosya yolu taşımaz.
@@ -937,8 +1032,13 @@ def main_loop():
                                         "teyit/geçersizleşme yok, 20:00 mesajı atlandı"
                                     )
                             else:
-                                rapor = _pkg._panel_raporu("", tamamlandi=True)
-                                mesaj = "🌙 GÜN SONU ANALİZİ\n" + rapor
+                                if config.OZET_SAKIN:
+                                    # Sakin biçim: sayılar + en iyi adaylar; tam
+                                    # slot ızgarası ve teşhis `/panel` ve `/durum`da.
+                                    mesaj = _pkg._gun_sonu_sakin_mesaji()
+                                else:
+                                    rapor = _pkg._panel_raporu("", tamamlandi=True)
+                                    mesaj = "🌙 GÜN SONU ANALİZİ\n" + rapor
                                 # Cuma karnesi 18:45 özetiyle gidemediyse (bot kapalıydı /
                                 # gönderim hatası) burada gün sonu analizinin altına eklenir.
                                 ana_ok, karne_ok, _hata = _pkg._karneyle_gonder(notifier, mesaj, karne_ek)
@@ -1213,6 +1313,12 @@ def main_loop():
         _pkg.logger.warning(f"KAP arka plan toplayıcısı kapatılamadı: {e}")
     finally:
         setattr(_pkg, "_kap_runner_ref", None)
+    try:
+        from bot.ai_alarm_bridge import durdur as ai_alarm_kuyrugunu_durdur
+
+        ai_alarm_kuyrugunu_durdur()
+    except Exception as e:
+        _pkg.logger.warning("AI alarm kuyruğu kapatılamadı: %s", e)
     try:
         from ai_prompt.service import reset_shared_live_router
 

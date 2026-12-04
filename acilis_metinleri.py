@@ -39,19 +39,21 @@ Komutlar: /formasyonlar /panel /stabil /ozet /tara /grafik /durum /karne /olcum 
 Al/sat sinyali vermez. Yatırım tavsiyesi değildir."""
 
 # --- Telegram Slash (`/`) Komut Menüleri (setMyCommands kapsamları) ----------
-# Kural: komut 1-32 karakter [a-z0-9_], açıklama 3-256 karakter.
+# Kural: komut 1-32 karakter [a-z0-9_], açıklama 1-256 karakter.
 # Özel sahip DM menüsü `/ai`, `/sohbet` ve `/test` dahil tüm araçları içerir;
 # public grup yöneticisi menüsü yalnızca gruba açık okuma komutlarını taşır.
 # Default kapsamı tüm sohbetlerde görünür; burada yalnız güvenli giriş
 # noktaları bulunur. Public grup yöneticilerinin ayrıntılı okuma listesi
 # `PUBLIC_ADMIN_KOMUT_MENUSU`, sahip araçları ise `DM_KOMUT_MENUSU` içindir.
 VARSAYILAN_KOMUT_MENUSU = (
+    ("start", "Botu başlat ve kısa tanıtım"),
     ("menu", "Ana komutlar butonlu yan menü"),
     ("durum", "Bot, piyasa ve servis durumu"),
     ("yardim", "Komut listesi ve kullanım"),
 )
 
 PUBLIC_ADMIN_KOMUT_MENUSU = (
+    ("start", "Botu başlat ve kısa tanıtım"),
     ("menu", "Ana komutlar butonlu yan menü"),
     ("panel", "4 zaman dilimi evren özeti"),
     ("formasyonlar", "Aktif formasyon adayları listesi"),
@@ -69,6 +71,7 @@ PUBLIC_ADMIN_KOMUT_MENUSU = (
 )
 
 DM_KOMUT_MENUSU = (
+    ("start", "Botu başlat ve kısa tanıtım"),
     ("menu", "Ana menü ve yönlendirme"),
     ("iptal", "Devam eden hisse seçimini iptal et"),
     ("ai", "Canlı çoklu-TF AI ve KAP teknik özeti (DM)"),
@@ -81,12 +84,21 @@ DM_KOMUT_MENUSU = (
     ("stabil", "Yapısal destek durumu"),
     ("tara", "Hisseyi veya evreni yeniden analiz et"),
     ("ozet", "Günlük tarama özeti"),
+    ("sikisanlar", "Sıkışan formasyonlar"),
+    ("kirilim", "Kırılım adayı veya teyitli olanlar"),
+    ("retest", "Retest bekleyen veya başarılı olanlar"),
     ("durum", "Bot, veri, AI ve KAP durumu"),
     ("akis", "Mum çekme ve alarm eleme sicili"),
     ("karne", "Geçmiş sinyal doğruluk karnesi"),
     ("olcum", "Karttaki arşiv ölçümlerinin kaynağı"),
     ("teshis", "Grup, webhook ve servis teşhisi"),
     ("test", "Arşivle kör grafik alıştırması (DM)"),
+    ("not", "Beklenti notu ekle (DM)"),
+    ("notlar", "Beklenti notlarım ve sonuçları (DM)"),
+    ("not_sonuc", "Not sonucunu oldu/olmadı yap (DM)"),
+    ("not_sil", "Beklenti notunu sil (DM)"),
+    ("genislik", "Piyasa genişliği 20/100/200 gün (DM)"),
+    ("bolgeler", "Sektör haritası: 20 günlük ortalamanın üstü (DM)"),
     ("yardim", "Tüm komutlar ve kısayollar"),
 )
 

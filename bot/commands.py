@@ -163,6 +163,7 @@ def _bildirim_sagligi() -> dict:
         "son_public_gonderim": None,
         "son_gonderme_hatasi": None,
         "public_hatasi": None,
+        "ai_alarm_kuyrugu": None,
     }
     notifier = getattr(_pkg, "_notifier_ref", None)
     if notifier is None:
@@ -204,6 +205,7 @@ def _bildirim_sagligi() -> dict:
         "son_public_gonderim": gd.get("son_public_gonderim"),
         "son_gonderme_hatasi": gd.get("son_gonderme_hatasi"),
         "public_hatasi": gd.get("public_hatasi"),
+        "ai_alarm_kuyrugu": gd.get("ai_alarm_kuyrugu"),
     })
     nedenler: list = []
     if not enabled and not public_enabled:
@@ -236,6 +238,16 @@ def _bildirim_sagligi() -> dict:
             nedenler.append("public ana kuyruk taştı")
         if gd.get("public_state_writable") is False:
             nedenler.append("public durum dosyası yazılamıyor")
+        ai_kuyruk = ozet.get("ai_alarm_kuyrugu")
+        if isinstance(ai_kuyruk, dict) and ai_kuyruk.get("aktif"):
+            depo = ai_kuyruk.get("depo")
+            if isinstance(depo, dict) and _tam(depo.get("inceleme")):
+                nedenler.append(f"AI alarm kuyruğu inceleme: {_tam(depo['inceleme'])}")
+            if ai_kuyruk.get("calisiyor") is False:
+                nedenler.append("AI alarm işçisi durdu")
+            sayac = ai_kuyruk.get("sayaclar")
+            if isinstance(sayac, dict) and _tam(sayac.get("zaman_asimi")):
+                nedenler.append(f"AI alarm süre bütçesi aşımı: {_tam(sayac['zaman_asimi'])}")
         ozet["durum"] = "inceleme" if nedenler else "tamam"
     ozet["nedenler"] = nedenler
     return ozet
@@ -373,6 +385,11 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /sohbet [mesaj] — özel DM'de /models listesinden model seç; açıkken normal mesaj yaz, yanıt aynı mesajda akar. /sohbet model <id> ile alias da seçilebilir; /sohbet kapat ile durur.
 /test [HISSE] — yalnız özel DM'de arşivle alıştırma. 4 kareden TF ve yön tahmin edin (ör. 1s aşağı). Tarih gizlidir; skor tutulmaz. Örnek: /test ASTOR
 
+✍️ BEKLENTİ NOTU VE PİYASA (yalnız özel DM)
+/not SEMBOL [süre] beklenti — AI veriyle karşılaştırır, ufuk günü 18:45'te hatırlatır. Örn: /not THYAO 3 gün 312,40 üstü
+/notlar · /not_sonuc N oldu|olmadı · /not_sil N — listele, düzelt/kapat, sil
+/genislik · /bolgeler — 20/100/200 günlük genişlik ve sektör haritası
+
 📊 BİLGİ VE DİĞER KOMUTLAR
 /durum — bot, piyasa, veri sağlığı, AI/KAP durumu ve tarama ilerlemesi
 /akis · /akış — mum çekme, kurtarma ve alarm eleme sicili
@@ -385,7 +402,7 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /yardim · /help · /start — bu liste
 
 🔐 YETKİ VE TESLİM
-• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum), /piyasa, /sohbet ve /test yalnız bu DM'dedir; gruba açılamaz. Ayrıntılı AI piyasa/haber yorumu public özete eklenmez.
+• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum), /piyasa, /sohbet, /test ve not/genişlik komutları yalnız bu DM'dedir; gruba açılamaz. Ayrıntılı AI piyasa/haber yorumu public özete eklenmez.
 • TELEGRAM_GROUP_ID / PUBLIC_COMMAND_CHATS gruplarında yalnız YÖNETİCİ ve varsayılan okuma komutları yetkilidir. /tara, /grafik, /evet ve /hayir varsayılan kapalıdır; PUBLIC_COMMAND_EXTRA ile açılabilir. Yanıtlar geldiği sohbete gider. Grafik sonuç metni gruba ulaşamazsa DM'e hata notuyla düşebilir.
 • Kanal hedefleri komut KABUL ETMEZ; grup kurulumu için /teshis.
 
@@ -430,6 +447,64 @@ def _komut_stabil(arguman: str) -> str:
         now=_pkg.datetime.now(ISTANBUL_TZ),
         formations=_pkg._live_state.formations(),
     )
+
+
+def _komut_not(arguman: str) -> str:
+    """DM'e özel beklenti notu: `/not SEMBOL [süre] beklenti`."""
+    if not getattr(config, "NOT_AKTIF", True):
+        return "ℹ️ Beklenti notu kapalı (NOT_AKTIF=0)."
+    from bot.notes_service import not_olustur
+
+    return not_olustur(arguman, now=datetime.now(ISTANBUL_TZ),
+                       deque_manager=_pkg._deque_manager_ref)
+
+
+def _komut_notlar(_arguman: str) -> str:
+    """DM'e özel: beklenti notları ve sonuçları."""
+    from bot.notes_service import notlari_listele
+
+    return notlari_listele()
+
+
+def _komut_not_sonuc(arguman: str) -> str:
+    """DM'e özel: `/not_sonuc N oldu|olmadı`."""
+    from bot.notes_service import not_sonuc_ayarla
+
+    return not_sonuc_ayarla(arguman, now=datetime.now(ISTANBUL_TZ))
+
+
+def _komut_not_sil(arguman: str) -> str:
+    """DM'e özel: `/not_sil N`."""
+    from bot.notes_service import not_sil
+
+    return not_sil(arguman)
+
+
+def _komut_genislik(_arguman: str) -> str:
+    """DM'e özel: 20/100/200 günlük ortalamaların üstündeki hisse oranı."""
+    if not getattr(config, "GENISLIK_AKTIF", True):
+        return "ℹ️ Piyasa genişliği kapalı (GENISLIK_AKTIF=0)."
+    from reporting.genislik import genislik_hesapla, genislik_ozeti, hisse_sembolleri
+
+    dm = _pkg._deque_manager_ref
+    cerceveler = []
+    for sembol in hisse_sembolleri(_pkg.ACTIVE_STOCKS):
+        try:
+            cerceveler.append(dm.to_gunluk_dataframe(sembol))
+        except Exception:  # noqa: BLE001 - tek sembol hatası komutu bozmaz
+            continue
+    return genislik_ozeti(genislik_hesapla(cerceveler)) or "ℹ️ Günlük kapanış verisi henüz yok."
+
+
+def _komut_bolgeler(_arguman: str) -> str:
+    """DM'e özel: sektör bazında 20 günlük ortalamanın üstündeki hisse payı."""
+    if not getattr(config, "GENISLIK_AKTIF", True):
+        return "ℹ️ Piyasa genişliği kapalı (GENISLIK_AKTIF=0)."
+    from reporting.bolgeler import bolge_satiri
+    from reporting.genislik import hisse_sembolleri
+
+    metin = bolge_satiri(_pkg._deque_manager_ref, hisse_sembolleri(_pkg.ACTIVE_STOCKS))
+    return metin or "ℹ️ Günlük kapanış verisi henüz yok."
 
 
 def _komut_piyasa(arguman: str):
@@ -1362,6 +1437,8 @@ def _komut_durum(_arguman: str) -> str:
         huni += f" · {_pkg.daily_stats['alerts_digest_overflow']} digest taşması"
     if _pkg.daily_stats.get('alerts_kuyruk'):
         huni += f" · {_pkg.daily_stats['alerts_kuyruk']} kuyruğa alındı"
+    if _pkg.daily_stats.get('ai_kuyruk_alinan'):
+        huni += f" · {_pkg.daily_stats['ai_kuyruk_alinan']} AI kuyruğunda"
     if _pkg.daily_stats.get('alerts_bar_kapanmadi'):
         # Güvenlik kapısı: kapanmamış bar ile push denenmedi, sonraki tura bırakıldı.
         huni += f" · {_pkg.daily_stats['alerts_bar_kapanmadi']} kapanmamış bar (ertelendi)"
@@ -1411,6 +1488,27 @@ def _komut_durum(_arguman: str) -> str:
                     gosterim += f" · {dm_ozel['paused']} duraklatıldı"
                 if dm_ozel.get("available") is False:
                     gosterim += " · ⚠️ kuyruk okunamadı"
+            ai_kuyruk = gd.get("ai_alarm_kuyrugu")
+            if isinstance(ai_kuyruk, dict):
+                if ai_kuyruk.get("aktif"):
+                    depo = ai_kuyruk.get("depo") if isinstance(ai_kuyruk.get("depo"), dict) else {}
+                    sayac = ai_kuyruk.get("sayaclar") if isinstance(ai_kuyruk.get("sayaclar"), dict) else {}
+                    kopru = (ai_kuyruk.get("kopru_sayaclari")
+                             if isinstance(ai_kuyruk.get("kopru_sayaclari"), dict) else {})
+                    gosterim += (
+                        f"\n   🤖 AI alarm kuyruğu: {depo.get('bekleyen', 0)} bekliyor · "
+                        f"{depo.get('calisan', 0)} çalışıyor · "
+                        f"{depo.get('teslim_bekleyen', 0)} teslim sırası · "
+                        f"{depo.get('inceleme', 0)} inceleme"
+                        f"\n   AI ile teslim {kopru.get('ai_ile_teslim', 0)} · "
+                        f"düz kart {kopru.get('duz_kart_teslim', 0)} · "
+                        f"süre aşımı {sayac.get('zaman_asimi', 0)} · "
+                        f"kuyruk bekleme aşımı {sayac.get('kuyruk_bekleme_asimi', 0)}"
+                    )
+                    if ai_kuyruk.get("gecici_disk"):
+                        gosterim += "\n   ⚠️ kuyruk geçici diskte: redeploy bekleyen işleri siler"
+                else:
+                    gosterim += f"\n   🤖 AI alarm kuyruğu kapalı ({ai_kuyruk.get('neden') or '—'})"
             if gd.get("public_enabled"):
                 gosterim_public = (f"📣 Public: {gd.get('public_gonderilen', 0)} gönderim · "
                                    f"{gd.get('public_hatasi', 0)} hata · "
@@ -1541,6 +1639,15 @@ def _komut_durum(_arguman: str) -> str:
                 ok_n = int(oturum.get("ok") or 0)
                 yedek_n = sum(int(v or 0) for k, v in oturum.items() if k != "ok")
                 ai_parcalar.append(f"oturum {ok_n} ok / {yedek_n} düz kart")
+                nedenler = {"stale_or_unknown_data": "veri tazeliği", "all_providers_failed": "sağlayıcı",
+                            "validation_failed": "yanıt doğrulama", "packet_error": "veri paketi",
+                            "client_error": "istemci", "prompt_error": "prompt", "no_providers": "sağlayıcı yok",
+                            "insufficient_1h": "1s veri eksik", "disabled": "kapalı", "no_target": "hedef kapalı",
+                            "not_configured": "yapılandırma", "format_error": "kart biçimi", "other": "diğer"}
+                detay = [f"{nedenler[k]} {int(v)}" for k, v in oturum.items()
+                         if k in nedenler and int(v or 0) > 0]
+                if detay:
+                    ai_parcalar.append("neden: " + ", ".join(detay))
             satirlar.append(" · ".join(ai_parcalar))
         else:
             satirlar.append("🤖 AI yorum: kapalı")
@@ -2014,6 +2121,22 @@ def _panel_raporu(arguman: str = "", tamamlandi: bool = False) -> str:
         kapsam_notu=_pkg._kismi_kapsam_notu(),
         bos_analiz_mesaji=_pkg._bos_analiz_mesaji(tamamlandi=tamamlandi),
         daily_stats=getattr(_pkg, "daily_stats", None),
+    )
+
+
+def _gun_sonu_sakin_mesaji() -> str:
+    """20:00 gün sonu mesajının kısa biçimi (OZET_SAKIN=1).
+
+    Aynı kaynaktan beslenir; slot ızgarası ve teşhis satırları yazılmaz.
+    """
+    from reporting.sakin import gun_sonu_sakin
+
+    return gun_sonu_sakin(
+        _pkg._live_state.status(),
+        _pkg._live_state.formations(),
+        list(_pkg.ACTIVE_STOCKS),
+        # `_pkg` (main) yalnız `import config` yapar; ayar doğrudan config'ten okunur.
+        adet=int(getattr(config, "OZET_SAKIN_ADAY", 5)),
     )
 
 
@@ -2898,6 +3021,13 @@ TELEGRAM_KOMUTLARI = {
     "grafik": _komut_grafik,
     "g": _komut_grafik,
     "stabil": _komut_stabil,
+    # Beklenti notu ve piyasa genişliği: yalnız özel DM.
+    "not": _komut_not,
+    "notlar": _komut_notlar,
+    "not_sonuc": _komut_not_sonuc,
+    "not_sil": _komut_not_sil,
+    "genislik": _komut_genislik,
+    "bolgeler": _komut_bolgeler,
     "piyasa": _komut_piyasa,
     "ai": _komut_ai,
     "yorum": _komut_ai,
@@ -2932,7 +3062,11 @@ PUBLIC_KOMUT_ISLEYICILERI = (
 )
 
 
-_DM_ONLY_KOMUT_ISLEYICILERI = (_komut_ai, _komut_test, _komut_sohbet, _komut_piyasa)
+_DM_ONLY_KOMUT_ISLEYICILERI = (
+    _komut_ai, _komut_test, _komut_sohbet, _komut_piyasa,
+    _komut_not, _komut_notlar, _komut_not_sonuc, _komut_not_sil, _komut_genislik,
+    _komut_bolgeler,
+)
 
 
 def _public_komut_adlari() -> set:

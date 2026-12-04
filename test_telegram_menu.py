@@ -197,18 +197,22 @@ def test_public_kapali_komut_butonu_calismaz():
     assert session.send_message_govdeleri() == []
 
 
-@pytest.mark.parametrize("komut", ["ai", "yorum", "piyasa", "test", "sohbet"])
+_DM_OZEL = ["ai", "yorum", "piyasa", "test", "sohbet",
+            "not", "notlar", "not_sonuc", "not_sil", "genislik", "bolgeler"]
+
+
+@pytest.mark.parametrize("komut", _DM_OZEL)
 def test_public_dm_ozel_komut_butonu_reddedilir(komut):
     session = SahteSession()
     dinleyici = _public_dinleyici(session, yonetici=True,
-                                  public_komutlar=("ai", "yorum", "piyasa", "test", "sohbet", "menu"))
+                                  public_komutlar=tuple(_DM_OZEL) + ("menu",))
     guncelleme = _callback_guncelleme(8, f"menu:{komut}", chat_id=GRUP_ID,
                                       chat_tipi="supergroup", kullanici_id=42)
     assert dinleyici.handle_update(guncelleme) is None
     assert session.send_message_govdeleri() == []
 
 
-@pytest.mark.parametrize("komut", ["ai", "yorum", "piyasa", "test", "sohbet"])
+@pytest.mark.parametrize("komut", _DM_OZEL)
 def test_public_dm_ozel_slash_komutu_reddedilir(komut):
     session = SahteSession()
     dinleyici = _public_dinleyici(session, yonetici=True,
@@ -348,7 +352,8 @@ def test_slash_menuleri_menu_icerir():
     dm_adlar = {k for k, _ in metinler.DM_KOMUT_MENUSU}
     assert {"ai", "piyasa", "sohbet", "test"} <= dm_adlar
     varsayilan = {k for k, _ in metinler.VARSAYILAN_KOMUT_MENUSU}
-    assert varsayilan == {"menu", "durum", "yardim"}
+    # Varsayılan menü bilerek kısa: /start (yeni gelen) + /menu + /durum + /yardim.
+    assert varsayilan == {"start", "menu", "durum", "yardim"}
     assert not varsayilan & {"ai", "yorum", "piyasa", "sohbet", "test", "tara", "grafik"}
 
 
@@ -485,3 +490,24 @@ def test_retry_preserves_wizard_keyboard():
     assert listener.handle_update(update) is None
     listener.handle_update(update)
     assert session.send_message_govdeleri()[-1]["reply_markup"]["inline_keyboard"][0][0]["text"] == "1 saat"
+
+
+# --- Kişisel araçlar (notlar / genişlik / bölgeler) yalnız DM menüsünde ------
+def test_kisisel_araclar_dm_menusunde_public_menusunde_yok():
+    dm = {b["callback_data"] for s in M.bolum_klavyesi("bilgi")["inline_keyboard"] for b in s}
+    pub = {b["callback_data"] for s in M.bolum_klavyesi("bilgi", public=True,
+                                                        allowed=("karne", "olcum", "durum"))["inline_keyboard"]
+           for b in s}
+    for komut in ("notlar", "genislik", "bolgeler"):
+        assert f"menu:{komut}" in dm
+        assert f"menu:{komut}" not in pub
+    assert "menu:karne" in pub and "menu:karne" in dm
+
+
+@pytest.mark.parametrize("komut", ["notlar", "genislik", "bolgeler"])
+def test_dm_kisisel_arac_butonu_calisir(komut):
+    session = SahteSession()
+    dinleyici = _dinleyici(session, handlers={komut: lambda _a, k=komut: f"{k} cevabi"})
+    assert dinleyici.handle_update(_callback_guncelleme(90, f"menu:{komut}")) == f"{komut} cevabi"
+    govdeler = session.send_message_govdeleri()
+    assert len(govdeler) == 1 and govdeler[0]["text"] == f"{komut} cevabi"

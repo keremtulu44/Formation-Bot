@@ -445,7 +445,7 @@ def test_stabil_standalone_4h_alert_dedup_cooldown_and_burst_summary(tmp_path, m
         _mk_cand("AKBNK", 1.25),
     ]
     ozet = dispatch_stabil_scan_candidates(cands, notifier, state_path=state_file)
-    assert ozet == {"aday": 5, "tekil_gonderilen": 2, "toplu_ozet": 1}
+    assert ozet == {"aday": 5, "tekil_gonderilen": 2, "toplu_ozet": 1, "kuyruga_alinan": 0}
     assert len(dm_msgs) == 3
     assert len(pub_msgs) == 3
     assert "THYAO" in dm_msgs[0]

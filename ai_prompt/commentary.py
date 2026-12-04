@@ -16,14 +16,20 @@ HEADINGS = (
             "izlenecek bolgeler",
         ),
     ),
+    # Üçüncü bölüm İSTEĞE BAĞLIDIR (AI_ITIRAZ): "normal alarm" kartına eklenen,
+    # en fazla 2 cümlelik en güçlü itiraz. İki başlıklı yanıtlar aynen geçerli kalır.
+    ("⚖️ En Güçlü İtiraz", ("en güçlü itiraz", "itiraz", "karşı itiraz", "en güçlü karşı argüman")),
 )
 
 API_MIN_WORDS = 25
 API_TARGET_MIN_WORDS = 90
 API_TARGET_MAX_WORDS = 100
 API_MAX_WORDS = 120
+# İtiraz bölümü "çoook kısa" olmalı: en fazla 2 cümle ve en fazla 32 kelime.
+ITIRAZ_MAX_CUMLE = 2
+ITIRAZ_MAX_KELIME = 32
 
-_HEADING_DECORATION = re.compile(r"^[#>*\-\s🧭🔎🕯️📍📊📌]+|[*:：\-\s]+$")
+_HEADING_DECORATION = re.compile(r"^[#>*\-\s🧭🔎🕯️📍📊📌⚖️]+|[*:：\-\s]+$")
 _WORD_RE = re.compile(r"\S+")
 _MARKDOWN_TABLE_RE = re.compile(r"(?m)^\s*\|.+\|\s*$")
 _DISCLAIMER_RE = re.compile(
@@ -73,7 +79,7 @@ def _match_heading(line: str) -> int | None:
 
 
 def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
-    """İki ana başlığı (`🧭 Genel Tablo`, `📍 Kritik Denge ve Seviyeler`) ayrıştır."""
+    """Başlıkları ayrıştır: iki ana başlık + isteğe bağlı `⚖️ En Güçlü İtiraz`."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     lines = normalized.split("\n")
     positions: list[tuple[int, int]] = []
@@ -82,11 +88,12 @@ def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
         if matched is not None:
             positions.append((line_no, matched))
 
-    expected = list(range(len(HEADINGS)))
-    if [idx for _, idx in positions] != expected:
+    # İki ana başlık zorunlu; üçüncü (itiraz) isteğe bağlıdır ve yalnız SONDA olabilir.
+    sirali = [idx for _, idx in positions]
+    if sirali not in ([0, 1], [0, 1, 2]):
         raise ValueError(
-            "AI yorumu beklenen iki başlığı sırayla içermiyor "
-            "(🧭 Genel Tablo / 📍 Kritik Denge ve Seviyeler)"
+            "AI yorumu beklenen başlıkları sırayla içermiyor "
+            "(🧭 Genel Tablo / 📍 Kritik Denge ve Seviyeler [/ ⚖️ En Güçlü İtiraz])"
         )
     if any(lines[ i ].strip() for i in range(positions[0][0])):
         raise ValueError("İlk başlıktan önce beklenmeyen metin var")
@@ -107,7 +114,7 @@ def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
 
 
 def format_ai_commentary(text: str) -> str:
-    """Başlık satırlarını kanonik iki başlığa dönüştürür; gövde metnine dokunmaz."""
+    """Başlık satırlarını kanonik başlıklara dönüştürür; gövde metnine dokunmaz."""
     sections = parse_commentary_sections(text)
     return "\n\n".join(f"{heading}\n{body}" for heading, body in sections)
 
@@ -130,19 +137,43 @@ def format_telegram_ai_body(text: str) -> str:
     )
 
 
+def _cumlelere_bol(body: str) -> list[str]:
+    """Gövdeyi cümlelere ayırır; ondalık (`1.5x`) ve kısaltmalar bölünmez."""
+    duz = " ".join(body.split())
+    parcalar = re.split(r"(?<=[.!?…])\s+", duz)
+    return [p.strip() for p in parcalar if p.strip()]
+
+
+def _itiraz_kisalt(body: str) -> tuple[str, bool]:
+    """İtirazı en fazla `ITIRAZ_MAX_CUMLE` cümleye indirir; kısaltma olduysa True."""
+    cumleler = _cumlelere_bol(body)
+    if len(cumleler) <= ITIRAZ_MAX_CUMLE:
+        return " ".join(cumleler), False
+    return " ".join(cumleler[:ITIRAZ_MAX_CUMLE]), True
+
+
+def _birlestir(sections: list[tuple[str, str]]) -> str:
+    return "\n\n".join(f"{heading}\n{body}" for heading, body in sections)
+
+
 def validate_ai_commentary(
     text: str,
     *,
     min_words: int = API_MIN_WORDS,
     max_words: int = API_MAX_WORDS,
+    itiraz_izinli: bool = True,
 ) -> dict[str, Any]:
-    """AI çıktısının başlık yapısını, kelime sınırını ve güvenlik kurallarını doğrular."""
+    """AI çıktısının başlık yapısını, kelime sınırını ve güvenlik kurallarını doğrular.
+
+    İtiraz bölümü kartı uzatmamalıdır: 2 cümleye kısaltılır, yine de 32 kelimeyi
+    aşarsa veya toplam kelime sınırı aşılıyorsa bölüm düşürülür (kart geçerli kalır).
+    """
     raw = text or ""
     word_count = len(_WORD_RE.findall(raw))
     warnings: list[str] = []
 
     try:
-        formatted = format_ai_commentary(raw)
+        sections = parse_commentary_sections(raw)
     except ValueError as exc:
         return {
             "valid_structure": False,
@@ -154,8 +185,30 @@ def validate_ai_commentary(
             "error": str(exc),
         }
 
+    if len(sections) == 3:
+        if not itiraz_izinli:
+            sections = sections[:2]
+            warnings.append("itiraz_atildi")
+        else:
+            govde, kisaltildi = _itiraz_kisalt(sections[2][1])
+            if kisaltildi:
+                warnings.append("itiraz_kisaltildi")
+            if len(_WORD_RE.findall(govde)) > ITIRAZ_MAX_KELIME:
+                sections = sections[:2]
+                warnings.append("itiraz_atildi")
+            else:
+                sections[2] = (sections[2][0], govde)
+
+    formatted = _birlestir(sections)
     # Kelime sayısını kanonik başlıklar hariç mi dahil mi? Tutarlılık için biçimlenmiş metin üzerinden ölç.
     formatted_words = len(_WORD_RE.findall(formatted))
+    if formatted_words > max_words and len(sections) == 3:
+        # Toplam sınır aşılıyorsa önce EK bölüm düşer; ana metin eski kuralla denetlenir.
+        sections = sections[:2]
+        formatted = _birlestir(sections)
+        formatted_words = len(_WORD_RE.findall(formatted))
+        if "itiraz_atildi" not in warnings:
+            warnings.append("itiraz_atildi")
     if formatted_words < min_words:
         warnings.append("cok_kisa")
     if formatted_words > max_words:
@@ -196,10 +249,13 @@ def parse_ai_response(
     *,
     min_words: int = API_MIN_WORDS,
     max_words: int = API_MAX_WORDS,
+    itiraz_izinli: bool = True,
 ) -> dict[str, Any]:
     """Ham AI çıktısını doğrular ve Telegram teslimine hazır metni döndürür."""
     cleaned = (raw_text or "").strip()
-    validation = validate_ai_commentary(cleaned, min_words=min_words, max_words=max_words)
+    validation = validate_ai_commentary(
+        cleaned, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli
+    )
     visible = validation["formatted"] if validation["formatted"] is not None else cleaned
     return {
         "visible_text": visible,

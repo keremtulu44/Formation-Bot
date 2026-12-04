@@ -19,6 +19,11 @@ import time
 # ederek sahte TV istemcisiyle zinciri sınar.
 os.environ["TV_YEDEK_AKTIF"] = "0"
 
+# Üretimde açılış, Telegram komut menüsünü ve menü düğmesini eşitler
+# (TELEGRAM_KOMUT_MENUSU_OTO). Testler ağa çıkmamalı: varsayılanı kapat;
+# menü testleri sahte API ile kendi ortamını kurar.
+os.environ["TELEGRAM_KOMUT_MENUSU_OTO"] = "0"
+
 import pytest
 
 import config as config_mod

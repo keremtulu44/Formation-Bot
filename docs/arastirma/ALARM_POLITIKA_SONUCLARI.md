@@ -291,7 +291,7 @@ aralık var. Kart metninde "teyit/onay/güçlü sinyal" kelimeleri **yok**.
 
 | ASELS 4h | THYAO 1d |
 |---|---|
-| ![ASELS 4h](koni_ornek_asels_4h.png) | ![THYAO 1d](koni_ornek_thyao_1d.png) |
+| _ASELS 4h koni örneği — görsel depoda yok_ | _THYAO 1d koni örneği — görsel depoda yok_ |
 
 İki örnekte de koni **referanstan başlıyor** ve iki yöne açılıyor. Sol üstteki
 kutu sıfat değil **ölçü** yazıyor (ATR, sıkışma, koşu, ATR yüzdelik). Grafikte

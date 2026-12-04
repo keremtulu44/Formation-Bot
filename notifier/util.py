@@ -312,13 +312,34 @@ def _istanbul(dt: datetime) -> datetime:
     return dt.astimezone(ISTANBUL_TZ)
 
 
+def utf16_birim(text: str) -> int:
+    """Telegram'ın saydığı uzunluk: UTF-16 birimi (emoji gibi karakterler 2 sayılır)."""
+    return len(str(text or "").encode("utf-16-le")) // 2
+
+
 def _kirp(metin: str, sinir: int = _PUBLIC_MAX_METIN) -> str:
     """Public gönderim için Telegram sınırına sığdırır (eskiden kırpma yoktu →
-    uzun özet 400 alabiliyordu)."""
+    uzun özet 400 alabiliyordu).
+
+    Sınır UTF-16 birimiyle sayılır: Telegram 4096 UTF-16 birimi kabul eder;
+    kod noktası sayımı emoji yoğun uzun metinde sınırı aşar (HTTP 400).
+    """
     metin = str(metin or "")
-    if len(metin) <= sinir:
+    if len(metin) * 2 <= sinir:
         return metin
-    return metin[: sinir - 40].rstrip() + "\n\n… (mesaj sınırı nedeniyle kesildi)"
+    if utf16_birim(metin) <= sinir:
+        return metin
+    marker = "\n\n… (mesaj sınırı nedeniyle kesildi)"
+    target = max(0, sinir - 40)
+    parcalar: list[str] = []
+    birim = 0
+    for karakter in metin:
+        karakter_birimi = len(karakter.encode("utf-16-le")) // 2
+        if birim + karakter_birimi > target:
+            break
+        parcalar.append(karakter)
+        birim += karakter_birimi
+    return "".join(parcalar).rstrip() + marker
 
 
 def _kuyruk_verisi(data: Dict) -> Dict:

@@ -279,7 +279,8 @@ def test_domain_real_choch_candidate_sends_private_and_public_albums(monkeypatch
     assert "CHoCH ↑" in candidates[0].reasons  # actual structure-engine event, no injected pattern
     path = str(tmp_path / "domain-state.json")
     result = dispatch_domain_alarm_candidates(candidates, _notifier(monkeypatch), state_path=path)
-    assert result == {"aday": 1, "tekil_gonderilen": 1, "toplu_ozet": 0, "filtrelendi": 0}
+    assert result == {"aday": 1, "tekil_gonderilen": 1, "toplu_ozet": 0, "filtrelendi": 0,
+                      "kuyruga_alinan": 0}
     assert [row["chat_id"] for row in offline.messages] == [DM, GROUP]
     assert offline.messages[0]["text"] == offline.messages[1]["text"]
     assert [(x["chat_id"], len(x["images"])) for x in offline.albums] == [(DM, 4), (GROUP, 2)]
@@ -588,7 +589,8 @@ def test_four_actual_4h_domain_candidates_use_two_individual_albums_and_text_sum
     n = _notifier(monkeypatch)
     path = str(tmp_path / "burst.json")
     result = dispatch_domain_alarm_candidates(candidates, n, state_path=path)
-    assert result == {"aday": 4, "tekil_gonderilen": 2, "toplu_ozet": 1, "filtrelendi": 0}
+    assert result == {"aday": 4, "tekil_gonderilen": 2, "toplu_ozet": 1, "filtrelendi": 0,
+                      "kuyruga_alinan": 0}
     dm = [m["text"] for m in offline.messages if m["chat_id"] == DM]
     group = [m["text"] for m in offline.messages if m["chat_id"] == GROUP]
     assert len(dm) == len(group) == 3 and dm == group
@@ -600,7 +602,8 @@ def test_four_actual_4h_domain_candidates_use_two_individual_albums_and_text_sum
     assert [r["tf"] for r in offline.renders] == ["4h", "4h", "1d", "4h", "4h", "1d"]
     assert all(r["resistance"]["hazir"] for r in offline.renders)
     again = dispatch_domain_alarm_candidates(candidates, n, state_path=path)
-    assert again == {"aday": 4, "tekil_gonderilen": 0, "toplu_ozet": 0, "filtrelendi": 4}
+    assert again == {"aday": 4, "tekil_gonderilen": 0, "toplu_ozet": 0, "filtrelendi": 4,
+                     "kuyruga_alinan": 0}
     assert len(offline.messages) == 6 and len(offline.albums) == 4
 
 

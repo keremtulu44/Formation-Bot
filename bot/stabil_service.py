@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+import functools
 import json
 import logging
 import math
 import os
+import threading
 from typing import Any, Mapping, Sequence
 
 import pandas as pd
@@ -30,6 +32,18 @@ from domain_engines.stabil import (
 from telegram_measure import metni_sigdir
 
 logger = logging.getLogger(__name__)
+
+# Tarama dispatch'i ile AI kuyruğu işçisi aynı state dosyasını okur/yazar.
+# Kilit ikisini sıraya koyar; aksi halde biri diğerinin işaretini ezebilir.
+_STATE_LOCK = threading.RLock()
+
+
+def _state_kilitli(fn):
+    @functools.wraps(fn)
+    def sar(*args, **kwargs):
+        with _STATE_LOCK:
+            return fn(*args, **kwargs)
+    return sar
 
 
 def _tr_sayi(deger: float | None, ondalik: int = 2) -> str:
@@ -320,6 +334,16 @@ def evaluate_stabil_4h_candidate(
     if bars_elapsed is not None and bars_elapsed < cooldown_bars:
         return None
 
+    # AI alarm kuyruğunda bu sembolün teslimi bekleyen işi varsa state henüz
+    # işaretlenmemiştir; cooldown'un bekleyen işi de kapsaması için burada kesilir.
+    try:
+        from bot.ai_alarm_bridge import kuyrukta_anahtar
+
+        if kuyrukta_anahtar(stock):
+            return None
+    except Exception as exc:  # noqa: BLE001 - köprü okunamadıysa mevcut davranış sürer
+        logger.debug("Stabil AI kuyruğu okunamadı (%s): %s", stock, type(exc).__name__)
+
     # Reuse domain result if already computed in this scan turn; otherwise run isolated Stabil 4H
     stabil_res = None
     if domain_results_by_stock and stock in domain_results_by_stock:
@@ -567,12 +591,17 @@ def _stabil_public_identity(cand: StabilAlarmCandidate) -> dict[str, str]:
 
 def _deliver_stabil_public_graphic(
     notifier: Any,
-    cand: StabilAlarmCandidate,
+    cand: StabilAlarmCandidate | None = None,
     *,
     public_text_sent: bool,
+    identity: Mapping[str, Any] | None = None,
+    veri: Any = None,
 ) -> int:
     """Metni başarılı public tesliminden sonra kareleri mevcut albüm yoluna bağla."""
-    veri = cand.grafik_verisi_public
+    if veri is None and cand is not None:
+        veri = cand.grafik_verisi_public
+    if identity is None and cand is not None:
+        identity = _stabil_public_identity(cand)
     if notifier is None or not public_text_sent or not isinstance(veri, dict):
         return 0
     if not (veri.get("goruntular") or []):
@@ -582,12 +611,61 @@ def _deliver_stabil_public_graphic(
         return 0
 
     try:
-        return int(bagla(_stabil_public_identity(cand), veri) or 0)
+        return int(bagla(dict(identity or {}), veri) or 0)
     except Exception as exc:  # noqa: BLE001 - grafik metin alarmını engellemesin
-        logger.warning("Stabil public grafiği gönderilemedi (%s): %s", cand.symbol, exc)
+        logger.warning("Stabil public grafiği gönderilemedi (%s): %s",
+                       (identity or {}).get("stock_name"), exc)
         return 0
 
 
+def stabil_kuyruk_teslimi(notifier: Any, teslim: Mapping[str, Any], *,
+                          ai_mesaj: str | None = None) -> str:
+    """AI kuyruğundaki Stabil işi bittiğinde kartı teslim eder ve state'i işaretler.
+
+    Dönen: 'complete' (teslim edildi ya da outbox'a kaydedildi) / 'retry'
+    (hiçbir kalıcı yere yazılamadı). AI metni yoksa düz kart gider; DM ve public
+    metni aynı AI sonucundan beslenir. Outbox'lar olay kimliğiyle idempotent
+    olduğundan yeniden deneme ikinci kart üretmez.
+    """
+    from notification_delivery import snapshot_from_json
+
+    duz = str(teslim.get("duz_metin") or "")
+    dm_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_dm_enabled()) else duz
+    pub_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_public_enabled()) else duz
+    kimlik = snapshot_from_json(teslim.get("identity") or {})
+    grafik = snapshot_from_json(teslim["graphics_public"]) if teslim.get("graphics_public") else None
+    with _STATE_LOCK:
+        sonuc = _deliver_stabil_message_result(
+            notifier, duz, dm_text=dm_metin, public_text=pub_metin,
+            public_event_id=teslim.get("event_id"), public_identity=kimlik,
+            public_graphics=grafik,
+        )
+        if not sonuc["recorded"]:
+            return "retry"
+        if sonuc["public"] and not sonuc["public_managed"]:
+            _deliver_stabil_public_graphic(notifier, None, public_text_sent=True,
+                                           identity=kimlik, veri=grafik)
+        isaret = teslim.get("isaret") or {}
+        symbol = str(isaret.get("symbol") or "")
+        if symbol:
+            state = _load_alarm_state(teslim.get("state_path"))
+            state.setdefault("symbols", {})[symbol] = {
+                "last_bar_open": isaret.get("last_bar_open"),
+                "last_bar_close": isaret.get("last_bar_close"),
+                "kind": isaret.get("kind"),
+                "signal_status": isaret.get("signal_status") or "active",
+            }
+            _save_alarm_state(state, teslim.get("state_path"))
+    try:
+        from bot.ai_alarm_bridge import gunluk_sayac_artir
+
+        gunluk_sayac_artir("stabil_alerts_sent")
+    except Exception as exc:  # noqa: BLE001 - sayaç hatası teslimi bozmasın
+        logger.debug("Stabil günlük sayacı yazılamadı: %s", type(exc).__name__)
+    return "complete"
+
+
+@_state_kilitli
 def dispatch_stabil_scan_candidates(
     candidates: Sequence[StabilAlarmCandidate],
     notifier: Any,
@@ -601,7 +679,8 @@ def dispatch_stabil_scan_candidates(
     # evaluation. Never dispatch the retired support close_reclaim path.
     candidates = [c for c in candidates if c.behavior.reclaim_kind in
                   {"intrabar_sweep_reclaim", "multi_bar_recovery"}]
-    ozet = {"aday": len(candidates), "tekil_gonderilen": 0, "toplu_ozet": 0}
+    ozet = {"aday": len(candidates), "tekil_gonderilen": 0, "toplu_ozet": 0,
+            "kuyruga_alinan": 0}
     if not candidates:
         return ozet
 
@@ -637,6 +716,22 @@ def dispatch_stabil_scan_candidates(
         dm_metin = metin
         pub_metin = metin
         if (dm_ai_hedef or pub_ai_hedef) and frames_by_symbol and cand.symbol in frames_by_symbol:
+            # Önce kalıcı AI kuyruğu: tarama beklemez, kart AI bitince (ya da
+            # bütçe dolunca düz kart olarak) işçi tarafından teslim edilir.
+            # Kuyruğa alınamazsa aşağıdaki senkron yol aynen sürer.
+            try:
+                from bot.ai_alarm_bridge import stabil_alarmi_kuyruga_al
+
+                if stabil_alarmi_kuyruga_al(
+                    cand, frames=frames_by_symbol[cand.symbol], notifier=notifier,
+                    state_path=state_path, duz_metin=metin,
+                    dm_ai=dm_ai_hedef, pub_ai=pub_ai_hedef,
+                ):
+                    ozet["kuyruga_alinan"] += 1
+                    continue
+            except Exception as kuyruk_hata:  # noqa: BLE001 - kuyruk hatası kartı düşürmesin
+                logger.warning("Stabil AI kuyruğu kullanılamadı (%s): %s",
+                               cand.symbol, type(kuyruk_hata).__name__)
             try:
                 from ai_prompt.service import build_ai_replacement_text_for_signal
 
@@ -659,6 +754,7 @@ def dispatch_stabil_scan_candidates(
                     bar_close=cand.bar_close_ts,
                     reasons=cand.card_lines,
                     router=router,
+                    senkron_yedek=True,
                 )
                 if ai_text:
                     if config.ai_yorum_dm_enabled():

@@ -398,10 +398,58 @@ def _haftalik_karne_ekle(now: _pkg.datetime, deque_manager, zorla: bool = False)
         if not _pkg._karne_dolu(defter, now):
             # Hiç kayıt yoksa boş karne gönderme (hafta başı / yeni kurulum).
             return ""
-        return karne_uret(defter, _pkg._karne_seri_saglayici(deque_manager), now=now)
+        metin = karne_uret(defter, _pkg._karne_seri_saglayici(deque_manager), now=now)
+        return metin + _karne_ekleri(defter, now, deque_manager)
     except Exception as exc:  # noqa: BLE001 - karne hatası özeti engellemesin
         _pkg.logger.warning("Haftalık karne üretilemedi: %s", exc)
         return ""
+
+
+def _karne_ekleri(defter, now, deque_manager) -> str:
+    """Karne altına eklenen bloklar: beklenti notları, kırılım sicili, haftalık ders.
+
+    Her blok kendi try'ında: biri patlarsa karne yine gider. AI dersi yalnız
+    istatistik ya da not varsa sorulur; üretilemezse satır yazılmaz.
+    """
+    import config as _config
+
+    parcalar = []
+    not_ozeti = ""
+    try:
+        from bot.notes_service import haftalik_not_ozeti, not_ozeti_metni
+
+        notlar = haftalik_not_ozeti(now)
+        if notlar:
+            parcalar.append(notlar)
+        not_ozeti = not_ozeti_metni(now)
+    except Exception as exc:  # noqa: BLE001
+        _pkg.logger.debug("Karne not bloğu üretilemedi: %s", exc)
+
+    istatistik_metni = ""
+    if getattr(_config, "SICIL_AKTIF", True):
+        try:
+            from reporting.sicil import kirilim_sicili, sicil_metni, sicil_ozeti
+
+            istatistik = kirilim_sicili(
+                defter.kayitlar(), _pkg._karne_seri_saglayici(deque_manager), now=now)
+            sicil = sicil_metni(istatistik)
+            if sicil:
+                parcalar.append(sicil)
+            istatistik_metni = sicil_ozeti(istatistik)
+        except Exception as exc:  # noqa: BLE001
+            _pkg.logger.debug("Kırılım sicili üretilemedi: %s", exc)
+
+    if getattr(_config, "HAFTALIK_DERS_AI", True) and (istatistik_metni or not_ozeti):
+        try:
+            from ai_prompt.not_yorumu import haftalik_ders
+
+            ders = haftalik_ders(istatistik=istatistik_metni, not_ozeti=not_ozeti)
+            if ders:
+                parcalar.append("🤖 Haftanın dersi: " + ders)
+        except Exception as exc:  # noqa: BLE001
+            _pkg.logger.debug("Haftalık ders üretilemedi: %s", exc)
+
+    return ("\n\n" + "\n\n".join(parcalar)) if parcalar else ""
 
 
 def _haftalik_karne_kisa(now: _pkg.datetime, deque_manager) -> str:

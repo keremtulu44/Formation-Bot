@@ -163,6 +163,16 @@ def _build_timeout(
     )
 
 
+def _validated_read_timeout(override: float | None, default: float) -> float:
+    """Çağrı başına okuma sessizliği sınırı; verilmezse istemci varsayılanı."""
+    if override is None:
+        return float(default)
+    value = float(override)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("read_timeout pozitif sonlu olmalı")
+    return value
+
+
 class ApiWrapperClient:
     """ApiWrapper `/v1/ask` SSE istemcisi (kurallara birebir uyumlu)."""
 
@@ -245,6 +255,7 @@ class ApiWrapperClient:
         system: str | None = None,
         model: str | None = None,
         max_wall_seconds: float | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[str | None, AIAttemptRecord]:
         """Uygun özel model hatasında, kalan süre içinde fleet'i bir kez dene."""
         from dataclasses import replace
@@ -252,7 +263,8 @@ class ApiWrapperClient:
         chosen = _validate_api_wrapper_model(model or self.model)
         started = self._clock()
         text, first = self._ask_once(prompt, system=system, model=chosen,
-                                     max_wall_seconds=max_wall_seconds)
+                                     max_wall_seconds=max_wall_seconds,
+                                     read_timeout=read_timeout)
         retryable = first.http_status in (400, 404) or (
             chosen in {"web", "deep", "code", "vision"} and (
                 first.outcome == "problem" or
@@ -265,7 +277,7 @@ class ApiWrapperClient:
         if remaining is not None and remaining <= 0:
             return text, first
         text, second = self._ask_once(prompt, system=system, model="fleet",
-                                      max_wall_seconds=remaining)
+                                      max_wall_seconds=remaining, read_timeout=read_timeout)
         detail = f"{chosen}={first.outcome}"
         if first.http_status is not None:
             detail += f" (HTTP {first.http_status})"
@@ -282,11 +294,13 @@ class ApiWrapperClient:
         system: str | None = None,
         model: str | None = None,
         max_wall_seconds: float | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[str | None, AIAttemptRecord]:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
         if max_wall_seconds is not None and float(max_wall_seconds) <= 0:
             raise ValueError("max_wall_seconds pozitif olmalı")
+        base_read = _validated_read_timeout(read_timeout, self.read_timeout)
 
         chosen_model = _validate_api_wrapper_model(model or self.model)
         prompt_text, system_text = _fit_api_wrapper_input(prompt, system)
@@ -323,9 +337,9 @@ class ApiWrapperClient:
             )
 
         effective_read = (
-            min(self.read_timeout, float(max_wall_seconds))
+            min(base_read, float(max_wall_seconds))
             if max_wall_seconds is not None
-            else self.read_timeout
+            else base_read
         )
         req_timeout = _build_timeout(
             connect_timeout=min(self.connect_timeout, max_wall_seconds) if max_wall_seconds else self.connect_timeout,
@@ -391,7 +405,7 @@ class ApiWrapperClient:
                 return _fail("stream_closed", "akış done/problem olmadan kapandı")
 
         except httpx.ReadTimeout:
-            return _fail("read_timeout", f"{int(self.read_timeout)}s okuma sessizliği")
+            return _fail("read_timeout", f"{int(base_read)}s okuma sessizliği")
         except httpx.ConnectTimeout:
             return _fail("connect_timeout", f"{int(self.connect_timeout)}s bağlanma zaman aşımı")
         except httpx.HTTPError as exc:
@@ -702,11 +716,13 @@ class ChatCompletionsClient:
                 self._shared_client.close()
             self._shared_client = None
 
-    def _timeout_for(self, max_wall_seconds: float | None, elapsed: float = 0.0) -> httpx.Timeout:
+    def _timeout_for(self, max_wall_seconds: float | None, elapsed: float = 0.0,
+                     read_timeout: float | None = None) -> httpx.Timeout:
         remaining = None if max_wall_seconds is None else max(0.001, float(max_wall_seconds) - elapsed)
+        base_read = _validated_read_timeout(read_timeout, self.read_timeout)
         return _build_timeout(
             connect_timeout=min(self.connect_timeout, remaining) if remaining is not None else self.connect_timeout,
-            read_timeout=min(self.read_timeout, remaining) if remaining is not None else self.read_timeout,
+            read_timeout=min(base_read, remaining) if remaining is not None else base_read,
             write_timeout=min(DEFAULT_WRITE_TIMEOUT_S, remaining) if remaining is not None else DEFAULT_WRITE_TIMEOUT_S,
             pool_timeout=min(DEFAULT_POOL_TIMEOUT_S, remaining) if remaining is not None else DEFAULT_POOL_TIMEOUT_S,
         )
@@ -790,10 +806,12 @@ class ChatCompletionsClient:
         on_delta: Callable[[str], None] | None = None,
         max_tokens: int = DEFAULT_CHAT_COMPLETION_TOKENS,
         max_wall_seconds: float | None = None,
+        read_timeout: float | None = None,
         _use_default_model: bool = False,
     ) -> tuple[str | None, AIAttemptRecord]:
         if max_wall_seconds is not None and (not math.isfinite(max_wall_seconds) or max_wall_seconds <= 0):
             raise ValueError("max_wall_seconds pozitif sonlu olmalı")
+        base_read = _validated_read_timeout(read_timeout, self.read_timeout)
         started = self._clock()
         http_status: int | None = None
         wait_events = 0
@@ -864,7 +882,7 @@ class ChatCompletionsClient:
             elapsed = self._clock() - started
             if max_wall_seconds is not None and elapsed >= max_wall_seconds:
                 return _record("wall_timeout", "AI istek bütçesi doldu")
-            req_timeout = self._timeout_for(max_wall_seconds, elapsed)
+            req_timeout = self._timeout_for(max_wall_seconds, elapsed, read_timeout=base_read)
             client, should_close = self._acquire_client(req_timeout)
             try:
                 with client.stream(
@@ -928,7 +946,7 @@ class ChatCompletionsClient:
                 if should_close:
                     client.close()
         except httpx.ReadTimeout:
-            return _record("read_timeout", f"{int(self.read_timeout)}s okuma zaman aşımı")
+            return _record("read_timeout", f"{int(base_read)}s okuma zaman aşımı")
         except httpx.ConnectTimeout:
             return _record("connect_timeout", f"{int(self.connect_timeout)}s bağlanma zaman aşımı")
         except httpx.HTTPError as exc:
@@ -941,6 +959,7 @@ class ChatCompletionsClient:
         system: str | None = None,
         model: str | None = None,
         max_wall_seconds: float | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[str | None, AIAttemptRecord]:
         messages: list[dict[str, str]] = []
         if system and str(system).strip():
@@ -951,6 +970,7 @@ class ChatCompletionsClient:
             model=model,
             max_tokens=1_024,
             max_wall_seconds=max_wall_seconds,
+            read_timeout=read_timeout,
             _use_default_model=model is None,
         )
 
@@ -1047,11 +1067,13 @@ class GeminiFreeClient:
         system: str | None = None,
         model: str | None = None,
         max_wall_seconds: float | None = None,
+        read_timeout: float | None = None,
     ) -> tuple[str | None, AIAttemptRecord]:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
         if max_wall_seconds is not None and float(max_wall_seconds) <= 0:
             raise ValueError("max_wall_seconds pozitif olmalı")
+        base_read = _validated_read_timeout(read_timeout, self.read_timeout)
 
         chosen_model = str(model).strip() if model and str(model).strip() else self.model
         url = (
@@ -1072,9 +1094,9 @@ class GeminiFreeClient:
             "Content-Type": "application/json",
         }
         effective_read = (
-            min(self.read_timeout, float(max_wall_seconds))
+            min(base_read, float(max_wall_seconds))
             if max_wall_seconds is not None
-            else self.read_timeout
+            else base_read
         )
         req_timeout = _build_timeout(
             connect_timeout=min(self.connect_timeout, max_wall_seconds) if max_wall_seconds else self.connect_timeout,
@@ -1342,6 +1364,7 @@ class AIClientRouter:
         max_wall_seconds_per_provider: float | None = None,
         max_total_seconds: float | None = None,
         task_model: str | None = None,
+        read_timeout: float | None = None,
     ) -> AIAskResult:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
@@ -1351,6 +1374,7 @@ class AIClientRouter:
             not math.isfinite(max_wall_seconds_per_provider) or max_wall_seconds_per_provider <= 0
         ):
             raise ValueError("max_wall_seconds_per_provider sonlu ve pozitif olmalı")
+        _validated_read_timeout(read_timeout, 1.0)
 
         started = self._clock()
         attempts: list[AIAttemptRecord] = []
@@ -1384,7 +1408,12 @@ class AIClientRouter:
                 budget = remaining if budget is None else min(budget, remaining)
 
             try:
-                options = {"model": task_model} if task_model and isinstance(provider, ApiWrapperClient) else {}
+                options: dict[str, Any] = {}
+                if task_model and isinstance(provider, ApiWrapperClient):
+                    options["model"] = task_model
+                if read_timeout is not None and isinstance(
+                        provider, (ApiWrapperClient, ChatCompletionsClient, GeminiFreeClient)):
+                    options["read_timeout"] = read_timeout
                 text, rec = provider.ask(
                     prompt,
                     system=system,
@@ -1550,9 +1579,11 @@ class AIClientRouter:
         parse_response: bool = True,
         min_words: int = API_MIN_WORDS,
         max_words: int = API_MAX_WORDS,
+        itiraz_izinli: bool = True,
         max_wall_seconds_per_provider: float | None = None,
         max_total_seconds: float | None = None,
         task_model: str | None = None,
+        read_timeout: float | None = None,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
         usr_prompt = str(bundle["user"])
@@ -1565,6 +1596,7 @@ class AIClientRouter:
             not math.isfinite(max_wall_seconds_per_provider) or max_wall_seconds_per_provider <= 0
         ):
             raise ValueError("max_wall_seconds_per_provider sonlu ve pozitif olmalı")
+        _validated_read_timeout(read_timeout, 1.0)
 
         if not parse_response:
             result = self.ask(
@@ -1573,6 +1605,7 @@ class AIClientRouter:
                 max_wall_seconds_per_provider=max_wall_seconds_per_provider,
                 max_total_seconds=max_total_seconds,
                 task_model=task_model,
+                read_timeout=read_timeout,
             )
             return {
                 "ok": result.ok,
@@ -1615,7 +1648,12 @@ class AIClientRouter:
                 budget = remaining if budget is None else min(budget, remaining)
 
             try:
-                options = {"model": task_model} if task_model and isinstance(provider, ApiWrapperClient) else {}
+                options: dict[str, Any] = {}
+                if task_model and isinstance(provider, ApiWrapperClient):
+                    options["model"] = task_model
+                if read_timeout is not None and isinstance(
+                        provider, (ApiWrapperClient, ChatCompletionsClient, GeminiFreeClient)):
+                    options["read_timeout"] = read_timeout
                 text, rec = provider.ask(
                     usr_prompt,
                     system=sys_prompt,
@@ -1647,7 +1685,9 @@ class AIClientRouter:
                 continue
 
             self._clear_cooldown(provider)
-            parsed = parse_ai_response(text, min_words=min_words, max_words=max_words)
+            parsed = parse_ai_response(
+                text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli
+            )
             last_parsed = parsed
 
             if parsed["ok_for_telegram"]:

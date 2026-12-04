@@ -258,9 +258,11 @@ def test_delivery_only_store_read_only_underlying_yazmaz(tmp_path):
     assert (tmp_path / "notification_delivery.json").exists()
 
 
-def test_bot_startup_opt_in_delivery_writer_yalniz_dar_store_gecirir(monkeypatch):
+def _startup_ortami(monkeypatch, teslim_bekle: bool = True):
+    """`main_loop` açılışını notifier kurulurken durduran sahte ortam."""
     import bot.app as app
     from state import formation_mirror as mirror
+    from state import notes_mirror
 
     class StopStartup(Exception):
         pass
@@ -302,14 +304,55 @@ def test_bot_startup_opt_in_delivery_writer_yalniz_dar_store_gecirir(monkeypatch
 
     def fake_notifier(**kwargs):
         assert kwargs["persistent_store"] is None
-        assert isinstance(kwargs["remote_delivery_store"], DeliveryOnlyStore)
+        if teslim_bekle:
+            assert isinstance(kwargs["remote_delivery_store"], DeliveryOnlyStore)
+        else:
+            assert kwargs.get("remote_delivery_store") is None
         raise StopStartup
 
     monkeypatch.setattr(app, "TelegramNotifier", fake_notifier)
+    # Not aynası önbelleği süreç genelinde tutulur; test sırasına bağlı kalmamalı.
+    notes_mirror.sifirla()
+    return app, mirror, notes_mirror, from_calls, StopStartup
+
+
+def test_bot_startup_opt_in_delivery_writer_yalniz_dar_store_gecirir(monkeypatch):
+    """Açılışta iki DAR yazıcı kurulur: not aynası ve teslim yedeği (genel store salt okunur)."""
+    app, mirror, notes_mirror, from_calls, StopStartup = _startup_ortami(monkeypatch)
+    with pytest.raises(StopStartup):
+        app.main_loop()
+    assert from_calls == [True, False, False]     # okuyucu, not aynası, teslim yazıcısı
+    assert isinstance(notes_mirror.not_yazici(), notes_mirror.NotesOnlyStore)
+    assert not mirror._MIRROR_WRITES_ENABLED
+    notes_mirror.sifirla()
+
+
+def test_bot_startup_not_ayna_kapaliysa_yazici_kurulmaz(monkeypatch):
+    app, mirror, notes_mirror, from_calls, StopStartup = _startup_ortami(monkeypatch)
+    monkeypatch.setattr(app.config, "NOT_AKTIF", False)
+    with pytest.raises(StopStartup):
+        app.main_loop()
+    assert from_calls == [True, False]      # not aynası hiç denenmedi
+    notes_mirror.sifirla()
+
+
+def test_bot_startup_not_aynasi_salt_okunur_anahtarla_kurulmaz(monkeypatch):
+    """Yazılabilir store yoksa not aynası kurulmaz; notlar yerel dosyada kalır."""
+    app, mirror, notes_mirror, from_calls, StopStartup = _startup_ortami(
+        monkeypatch, teslim_bekle=False)
+
+    def from_env(*, read_only=False):
+        from_calls.append(read_only)
+        return SimpleNamespace(writable=False, ping=lambda: True,
+                               get_many=lambda keys: {}, ornek_bildir=lambda *a, **k: None)
+
+    monkeypatch.setattr(app.SupabaseStore, "from_env", from_env)
+    monkeypatch.setattr(app.config, "supabase_delivery_writes_enabled", lambda: False)
     with pytest.raises(StopStartup):
         app.main_loop()
     assert from_calls == [True, False]
-    assert not mirror._MIRROR_WRITES_ENABLED
+    assert notes_mirror._YAZICI is None      # yazılabilir store yok -> ayna kurulmadı
+    notes_mirror.sifirla()
 
 
 # --- 5) Blueprint + CI parity -------------------------------------------------

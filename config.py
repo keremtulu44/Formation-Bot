@@ -1045,8 +1045,95 @@ AI_YORUM_PUBLIC = os.getenv("AI_YORUM_PUBLIC", "1").strip().lower() in {
 # isteğe bağlı pozitif saniye (örn. 240) sağlayıcı başına üst sınır koyar.
 AI_YORUM_MAX_BEKLEME_SN = _env_int("AI_YORUM_MAX_BEKLEME_SN", 0, minimum=0)
 # Sadece canlı alarm API zinciri; manuel /ai ve offline deneyler ayrı kalır.
-AI_ALARM_TOPLAM_BUTCE_SN = _env_int("AI_ALARM_TOPLAM_BUTCE_SN", 45, minimum=1)
-AI_ALARM_SAGLAYICI_BUTCE_SN = _env_int("AI_ALARM_SAGLAYICI_BUTCE_SN", 20, minimum=1)
+# Varsayılan 7 dakika: alarmda AI sağlayıcısına en az 420 sn çalışma süresi
+# verilir (eski 45 sn zincir / 20 sn sağlayıcı bütçesi normal kart ürettiriyordu).
+AI_ALARM_TOPLAM_BUTCE_SN = _env_int("AI_ALARM_TOPLAM_BUTCE_SN", 420, minimum=1)
+AI_ALARM_SAGLAYICI_BUTCE_SN = _env_int("AI_ALARM_SAGLAYICI_BUTCE_SN", 420, minimum=1)
+# 0 = toplam bütçeye eşit; alarm yolunda okuma sessizliği yalnız üst bütçeyle
+# sınırlanır (varsayılan 45 sn okuma sınırı uzun yanıtları erken kesiyordu).
+AI_ALARM_OKUMA_SN = _env_int("AI_ALARM_OKUMA_SN", 0, minimum=0)
+# İşçi üst sınırı = zincir bütçesi + bu pay. Zincir bütçeyi aşmadan döner;
+# ağ iş parçacığı yine de takılırsa işçi bu sürede düz karta çevirir.
+AI_ALARM_IS_PAY_SN = _env_int("AI_ALARM_IS_PAY_SN", 30, minimum=5)
+# Kuyruk kapalıysa ya da olay kuyruğa alınamazsa tarama AI'ı kısa bütçeyle
+# bekler: tarama 7 dakika bloklanmasın, düz kart gerekirse hemen gitsin.
+AI_ALARM_SENKRON_TOPLAM_SN = _env_int("AI_ALARM_SENKRON_TOPLAM_SN", 45, minimum=1)
+AI_ALARM_SENKRON_SAGLAYICI_SN = _env_int("AI_ALARM_SENKRON_SAGLAYICI_SN", 20, minimum=1)
+# AI alarm kuyruğu (SQLite): tarama AI'ı beklemez, işçi çalıştırır. Kapatılırsa
+# (ya da olay kuyruğa alınamazsa) tarama AI'ı yukarıdaki kısa senkron bütçeyle
+# bekler ve gerekirse düz kartı kendisi gönderir.
+AI_ALARM_KUYRUK_AKTIF = os.getenv("AI_ALARM_KUYRUK_AKTIF", "1").strip().lower() in {
+    "1", "true", "yes", "on", "acik", "açık", "evet",
+}
+AI_ALARM_ESZAMANLI = _env_int("AI_ALARM_ESZAMANLI", 3, minimum=1)
+# Kuyrukta sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kartla teslim
+# edilir (0 = sınırsız bekleme).
+AI_ALARM_KUYRUK_BEKLEME_SN = _env_int("AI_ALARM_KUYRUK_BEKLEME_SN", 600, minimum=0)
+AI_ALARM_KUYRUK_DERINLIK = _env_int("AI_ALARM_KUYRUK_DERINLIK", 50, minimum=1)
+# Teslim aktarımı (outbox'a devretme) başarısızsa yeniden deneme aralığı. İş
+# `ready` kalır; 20 denemeden sonra incelemeye alınır (bkz. ai_alarm_bridge).
+AI_ALARM_TESLIM_TEKRAR_SN = _env_int("AI_ALARM_TESLIM_TEKRAR_SN", 15, minimum=1)
+# Boş = DATA_DIR (geçici disk). Kalıcı disk bağlanırsa buradan verilir.
+AI_ALARM_KUYRUK_DIZINI = os.getenv("AI_ALARM_KUYRUK_DIZINI", "").strip()
+
+# --- SAKİN (KISA) ÖZET MESAJLARI (2026-12-03) --------------------------------
+# 18:45 "Günlük Özet" ve 20:00 "Gün Sonu Analizi" DM mesajları varsayılan olarak
+# kısa biçimde gider: sayılar + en iyi adaylar + komut işaretleri. Slot ızgarası,
+# cache/fetch teşhisi ve huni satırları `/panel`, `/durum`, `/akis` komutlarında
+# kalır. 0 = eski uzun biçim (davranış birebir korunur).
+# AI alarm kartındaki "⚖️ En Güçlü İtiraz" bölümü (en fazla 2 cümle). 0 = kapalı.
+AI_ITIRAZ = _env_bayrak("AI_ITIRAZ", "1")
+OZET_SAKIN = _env_bayrak("OZET_SAKIN", "1")
+# Sakin özette bölüm başına gösterilecek en fazla madde (teyit/retest/sıkışma).
+OZET_SAKIN_MADDE = _env_int("OZET_SAKIN_MADDE", 3, minimum=1)
+# Gün sonu mesajında listelenecek en iyi aday sayısı (eski biçimde 12).
+OZET_SAKIN_ADAY = _env_int("OZET_SAKIN_ADAY", 5, minimum=1)
+
+# --- Beklenti notu (2026-12-03) ------------------------------------------------
+# /not ile girilen beklentiler; hatırlatma ufuk günü 18:45'te ayrı mesajla gider.
+NOT_AKTIF = _env_bayrak("NOT_AKTIF", "1")
+NOT_AI = _env_bayrak("NOT_AI", "1")                 # giriş özeti + sonuç kararı (AI)
+NOT_AI_TOPLAM_SN = _env_int("NOT_AI_TOPLAM_SN", 45, minimum=5)
+NOT_AI_SAGLAYICI_SN = _env_int("NOT_AI_SAGLAYICI_SN", 30, minimum=5)
+NOT_MAKS_ACIK = _env_int("NOT_MAKS_ACIK", 10, minimum=1)
+# Notların Supabase aynası: bot genel olarak SALT OKUNUR açılır; bu bayrak
+# yalnız `state:beklenti_notlari` anahtarını yazan dar cepheyi açar
+# (state/notes_mirror.py). 0 = notlar yalnız geçici diskte kalır.
+NOT_UZAK_YAZMA = _env_bayrak("NOT_UZAK_YAZMA", "1")
+NOT_VARSAYILAN_UFUK_GUN = _env_int("NOT_VARSAYILAN_UFUK_GUN", 3, minimum=1)
+# Haftalık karne ekleri: "sonra ne oldu" sicili ve AI ders cümlesi.
+SICIL_AKTIF = _env_bayrak("SICIL_AKTIF", "1")
+HAFTALIK_DERS_AI = _env_bayrak("HAFTALIK_DERS_AI", "1")
+# Piyasa genişliği (20/100/200 günlük ortalamaların üstündeki hisse oranı).
+GENISLIK_AKTIF = _env_bayrak("GENISLIK_AKTIF", "1")
+
+
+def ai_alarm_toplam_butce_sn() -> float:
+    return float(AI_ALARM_TOPLAM_BUTCE_SN)
+
+
+def ai_alarm_saglayici_butce_sn() -> float:
+    return float(AI_ALARM_SAGLAYICI_BUTCE_SN)
+
+
+def ai_alarm_okuma_sn() -> float:
+    """Alarm yolunda okuma sessizliği sınırı; 0 ise toplam bütçeye eşittir."""
+    return float(AI_ALARM_OKUMA_SN or AI_ALARM_TOPLAM_BUTCE_SN)
+
+
+def ai_alarm_is_butce_sn() -> float:
+    """İşçinin tek işe tanıdığı üst süre (zincir bütçesi + pay)."""
+    return float(AI_ALARM_TOPLAM_BUTCE_SN + AI_ALARM_IS_PAY_SN)
+
+
+def ai_alarm_senkron_toplam_sn() -> float:
+    """Kuyruksuz (senkron yedek) alarm yolunda zincir toplam bütçesi."""
+    return float(AI_ALARM_SENKRON_TOPLAM_SN)
+
+
+def ai_alarm_senkron_saglayici_sn() -> float:
+    """Kuyruksuz (senkron yedek) alarm yolunda sağlayıcı başına üst bütçe."""
+    return float(AI_ALARM_SENKRON_SAGLAYICI_SN)
 
 
 def ai_yorum_enabled() -> bool:

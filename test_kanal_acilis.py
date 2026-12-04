@@ -248,5 +248,14 @@ def test_komut_menuleri_dm_ve_public_kapsamlarini_ayirir():
     api = _api()
     sonuc = K.komut_menuleri_uygula(api, dm_chat_id="12345678", yazdir=False)
     assert sonuc["dm_yazildi"] is True
-    assert api._oturum.metotlar() == ["setMyCommands", "setMyCommands", "setMyCommands"]
+    # Sahte oturum getMyCommands için liste döndürmez: okunamayan kapsam yine yazılır.
+    assert sonuc["komutlar"] == {"varsayilan": "okunamadi_yazildi",
+                                 "grup_yoneticileri": "okunamadi_yazildi",
+                                 "sahip_dm": "okunamadi_yazildi"}
+    metotlar = api._oturum.metotlar()
+    assert metotlar.count("setMyCommands") == 3
+    assert metotlar.count("setChatMenuButton") == 2
+    kapsamlar = [p["scope"] for m, p in api._oturum.cagrilar if m == "setMyCommands"]
+    assert kapsamlar == [{"type": "default"}, {"type": "all_chat_administrators"},
+                         {"type": "chat", "chat_id": 12345678}]
 
