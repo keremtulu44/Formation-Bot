@@ -1,0 +1,100 @@
+{
+  "schema": "weekend-comparison-research-v1",
+  "as_of": "2026-11-06",
+  "window_first": "2026-11-02",
+  "timeframe": "1d",
+  "stocks": [
+    {
+      "symbol": "KCHOL",
+      "close": 206.1000061035156,
+      "return_5_pct": 6.89834172263335,
+      "volume_ratio_vs_prior_20": 1.4811534964565969,
+      "prior_20_top": 216.8000030517578,
+      "prior_20_bottom": 188.6000061035156,
+      "week_top": 206.6000061035156,
+      "week_bottom": 189.6000061035156,
+      "domain_observations": [],
+      "ob_observations": [],
+      "domain_flags": [],
+      "structure_flags": [
+        "Formasyon kırılım adayı durum başlangıcı"
+      ],
+      "support_eligible": true
+    },
+    {
+      "symbol": "SAHOL",
+      "close": 87.30000305175781,
+      "return_5_pct": 7.644888648937687,
+      "volume_ratio_vs_prior_20": 0.8584293768673268,
+      "prior_20_top": 89.69999694824219,
+      "prior_20_bottom": 80.69999694824219,
+      "week_top": 87.9000015258789,
+      "week_bottom": 80.19999694824219,
+      "domain_observations": [
+        {
+          "close_time": "2026-11-02T18:30:00+03:00",
+          "reasons": [
+            "BOS ↓"
+          ]
+        },
+        {
+          "close_time": "2026-11-03T18:30:00+03:00",
+          "reasons": [
+            "FVG ayı reaksiyon"
+          ]
+        }
+      ],
+      "ob_observations": [
+        {
+          "close_time": "2026-11-06T18:30:00+03:00",
+          "reasons": [
+            "OB boğa bölge tepkisi"
+          ],
+          "observations": [
+            {
+              "side": "bull",
+              "source_index": 467,
+              "top_before": 83.4000015258789,
+              "bottom_before": 80.19999694824219,
+              "touched": true,
+              "closed_back_outside": true
+            },
+            {
+              "side": "bear",
+              "source_index": 460,
+              "top_before": 89.69999694824219,
+              "bottom_before": 88.0999984741211,
+              "touched": false,
+              "closed_back_outside": true
+            }
+          ]
+        }
+      ],
+      "domain_flags": [
+        "bos_asagi",
+        "fvg_ayi_reaksiyon",
+        "ob_boga_tepki"
+      ],
+      "structure_flags": [
+        "Sabit destek geri alımı",
+        "Fiyatın destek çizgisi üzerine geçişi",
+        "Formasyon başarılı retest durum başlangıcı"
+      ],
+      "support_eligible": true
+    }
+  ],
+  "news": {
+    "status": "not_searched",
+    "sources": []
+  },
+  "kap": {
+    "status": "not_searched",
+    "sources": []
+  },
+  "limits": [
+    "Günlük replay; canlı motor paritesi değil",
+    "Yapı durumları yalnız pencere bayrağı, seviye ve kimlik verilmedi",
+    "BOS/CHoCH aday görünürlüğü; teyit iddiası yok",
+    "Veri arşivi ve kurumsal işlem doğrulaması sınırlı"
+  ]
+}

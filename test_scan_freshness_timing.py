@@ -72,3 +72,25 @@ def test_macro_candles_are_not_compared_with_bist_close_schedule():
         _frame("2026-10-12 17:30:00+03:00"),
         "2026-10-12T18:35:00+03:00",
     ) is None
+
+
+def test_closed_session_known_fresh_close_does_not_emit_age_warning():
+    from bot.scan import _stale_age_warning_required
+    fresh = _latest_completed_1h_timing(
+        "THYAO", _frame("2026-12-04 17:30:00+03:00"), "2026-12-04T20:10:00+03:00")
+    assert fresh["lag_minutes"] == 0
+    assert not _stale_age_warning_required(160, 120, False, False, fresh)
+    missing = _latest_completed_1h_timing(
+        "THYAO", _frame("2026-12-04 16:30:00+03:00"), "2026-12-04T20:10:00+03:00")
+    assert _stale_age_warning_required(220, 120, False, False, missing)
+    assert _stale_age_warning_required(160, 120, False, False, None)
+    assert _stale_age_warning_required(160, 120, False, True, fresh)
+
+
+def test_dm_policy_blocks_are_not_counted_as_transport_failures():
+    from bot.scan import _dm_sonuc_turu
+    assert _dm_sonuc_turu("tekrar") == "tekrar"
+    for reason in ("cooldown", "gunluk_kap", "saatlik_kap", "state_disabled"):
+        assert _dm_sonuc_turu(reason) == "politika"
+    assert _dm_sonuc_turu(None) == "hata"
+    assert _dm_sonuc_turu("beklenmeyen_sorun") == "hata"

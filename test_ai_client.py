@@ -582,3 +582,26 @@ def test_api_wrapper_aliases_normalize_to_public_models():
     assert _validate_api_wrapper_model("web-search") == "web"
     assert _validate_api_wrapper_model("derin") == "deep"
     assert _validate_api_wrapper_model("auto") == "fleet"
+
+
+def test_wrapper_sse_wait_events_allow_long_total_but_cap_silence():
+    now = [0.0]
+    seen = []
+
+    class Stream(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(6):
+                now[0] += 30
+                yield b'data: {"status":"wait"}\n\n'
+            yield b'data: {"status":"done","text":"Hazir"}\n\n'
+
+    def handler(req):
+        seen.append(req.extensions["timeout"]["read"])
+        return httpx.Response(200, stream=Stream())
+
+    client = ApiWrapperClient("https://wrap.example.test", "key",
+                              transport=httpx.MockTransport(handler), clock=lambda: now[0])
+    text, result = client.ask("test", max_wall_seconds=420, read_timeout=420)
+    assert text == "Hazir" and result.ok and result.wait_events == 6
+    assert result.elapsed_s == 180
+    assert seen == [45.0]

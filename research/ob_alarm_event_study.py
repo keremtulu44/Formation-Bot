@@ -173,7 +173,7 @@ def main(argv=None):
                 raise ValueError(f"Prefix mismatch {symbol}/{tf}")
             rows.extend(current)
             probes.append({"symbol": symbol, "timeframe": tf, "prefix_equal": True})
-            print(f"{len(probes)}/200 {symbol}/{tf}", flush=True)
+            print(f"{len(probes)}/{len(manifest['symbols']) * 4} {symbol}/{tf}", flush=True)
     with (args.output / "rows.jsonl").open("w") as stream:
         for row in rows:
             stream.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")

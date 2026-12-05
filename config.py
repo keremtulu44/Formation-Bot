@@ -1041,7 +1041,7 @@ AI_YORUM_DM = os.getenv("AI_YORUM_DM", "1").strip().lower() in {
 AI_YORUM_PUBLIC = os.getenv("AI_YORUM_PUBLIC", "1").strip().lower() in {
     "1", "true", "yes", "on", "acik", "açık", "evet",
 }
-# 0 = toplam süre sınırı yok (manuel /ai için);
+# 0 = manuel /ai için sağlayıcı başına alarm bütçesi (varsayılan 420 sn);
 # isteğe bağlı pozitif saniye (örn. 240) sağlayıcı başına üst sınır koyar.
 AI_YORUM_MAX_BEKLEME_SN = _env_int("AI_YORUM_MAX_BEKLEME_SN", 0, minimum=0)
 # Sadece canlı alarm API zinciri; manuel /ai ve offline deneyler ayrı kalır.
@@ -1049,18 +1049,18 @@ AI_YORUM_MAX_BEKLEME_SN = _env_int("AI_YORUM_MAX_BEKLEME_SN", 0, minimum=0)
 # verilir (eski 45 sn zincir / 20 sn sağlayıcı bütçesi normal kart ürettiriyordu).
 AI_ALARM_TOPLAM_BUTCE_SN = _env_int("AI_ALARM_TOPLAM_BUTCE_SN", 420, minimum=1)
 AI_ALARM_SAGLAYICI_BUTCE_SN = _env_int("AI_ALARM_SAGLAYICI_BUTCE_SN", 420, minimum=1)
-# 0 = toplam bütçeye eşit; alarm yolunda okuma sessizliği yalnız üst bütçeyle
-# sınırlanır (varsayılan 45 sn okuma sınırı uzun yanıtları erken kesiyordu).
+# 0 = toplam bütçeye eşit; ApiWrapper SSE okuma sessizliği istemcide
+# her durumda en fazla 45 sn, ancak wait geldikçe 7 dk bütçe devam eder.
 AI_ALARM_OKUMA_SN = _env_int("AI_ALARM_OKUMA_SN", 0, minimum=0)
 # İşçi üst sınırı = zincir bütçesi + bu pay. Zincir bütçeyi aşmadan döner;
 # ağ iş parçacığı yine de takılırsa işçi bu sürede düz karta çevirir.
 AI_ALARM_IS_PAY_SN = _env_int("AI_ALARM_IS_PAY_SN", 30, minimum=5)
-# Kuyruk kapalıysa ya da olay kuyruğa alınamazsa tarama AI'ı kısa bütçeyle
-# bekler: tarama 7 dakika bloklanmasın, düz kart gerekirse hemen gitsin.
-AI_ALARM_SENKRON_TOPLAM_SN = _env_int("AI_ALARM_SENKRON_TOPLAM_SN", 45, minimum=1)
-AI_ALARM_SENKRON_SAGLAYICI_SN = _env_int("AI_ALARM_SENKRON_SAGLAYICI_SN", 20, minimum=1)
+# Kuyruk kapalıysa ya da olay kuyruğa alınamazsa tarama AI'ı senkron bütçeyle
+# bekler; varsayılan olarak tarama 7 dakikaya kadar bloklanabilir.
+AI_ALARM_SENKRON_TOPLAM_SN = _env_int("AI_ALARM_SENKRON_TOPLAM_SN", 420, minimum=1)
+AI_ALARM_SENKRON_SAGLAYICI_SN = _env_int("AI_ALARM_SENKRON_SAGLAYICI_SN", 420, minimum=1)
 # AI alarm kuyruğu (SQLite): tarama AI'ı beklemez, işçi çalıştırır. Kapatılırsa
-# (ya da olay kuyruğa alınamazsa) tarama AI'ı yukarıdaki kısa senkron bütçeyle
+# (ya da olay kuyruğa alınamazsa) tarama AI'ı yukarıdaki senkron bütçeyle
 # bekler ve gerekirse düz kartı kendisi gönderir.
 AI_ALARM_KUYRUK_AKTIF = os.getenv("AI_ALARM_KUYRUK_AKTIF", "1").strip().lower() in {
     "1", "true", "yes", "on", "acik", "açık", "evet",

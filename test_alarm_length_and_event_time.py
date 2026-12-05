@@ -76,18 +76,19 @@ def test_enrichment_sends_human_direction_and_breakout_levels_in_trigger(monkeyp
     assert "break_price: 415,00" in bundles[0]["user"]
 
 
-def test_overlong_ai_reply_falls_back_without_losing_alarm(monkeypatch):
+def test_over_120_words_but_telegram_safe_ai_reply_is_kept(monkeypatch):
     import test_ai_live_integration as integration
 
     monkeypatch.setattr(integration, "VALID_AI_REPLY", OVERLONG_AI_REPLY)
     payload = _sample_alert_data()
-    assert not enrich_alarm_with_ai(
+    assert enrich_alarm_with_ai(
         payload,
         df_1h=_load_bimas_1h_frame(),
         as_of="2026-09-25 18:05+03:00",
         router=_mock_router_wrapper_ok(),
     )
-    assert "ai_yorum_mesaji" not in payload
+    assert "olarak duruyor." in payload["ai_yorum_mesaji"]
+    assert utf16_len(payload["ai_yorum_mesaji"]) <= 4000
     json.dumps(payload, default=str)
 
 

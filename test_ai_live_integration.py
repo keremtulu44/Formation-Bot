@@ -236,9 +236,9 @@ def test_alarm_falls_back_to_plain_card_when_all_ai_providers_fail_or_invalid_re
         as_of="2026-09-25 18:05+03:00",
         router=bad_router,
     )
-    assert ok_bad is False
-    assert "ai_yorum_mesaji" not in alert_bad
-    assert "🤖 BIMAS" not in notifier.format_message(alert_bad)
+    assert ok_bad is True
+    assert "bozuk yanit" in alert_bad["ai_yorum_mesaji"]
+    assert "🤖 BIMAS" in notifier.format_message(alert_bad)
 
 
 def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_path, monkeypatch):
@@ -746,3 +746,42 @@ def test_ai_command_explains_default_and_rejects_extra_arguments(monkeypatch):
         with main_mod._ai_is_kilidi:
             main_mod._ai_aktif_is.clear()
     assert "Kullanım:" in main_mod._komut_ai("THYAO 1g fazladan")
+
+
+def test_unstructured_wrapper_response_reaches_alarm_and_manual_without_gemini(monkeypatch):
+    from ai_prompt import service
+    from ai_prompt.client import AIClientRouter, ApiWrapperClient, GeminiFreeClient
+
+    reply = "Fiyat destek bölgesinde; hacim zayıf. Direnç üzerindeki kapanış takip edilmeli."
+    seen = []
+    def wrapper(req):
+        seen.append("wrapper")
+        return httpx.Response(200, text='data: ' + json.dumps({"status": "done", "text": reply}) + '\n\n')
+    def gemini(req):
+        seen.append("gemini")
+        return httpx.Response(500)
+    router = AIClientRouter([
+        ApiWrapperClient("https://wrap.example.test", "key", transport=httpx.MockTransport(wrapper)),
+        GeminiFreeClient("key", transport=httpx.MockTransport(gemini)),
+    ])
+    df = _load_bimas_1h_frame()
+    alert = _sample_alert_data()
+    assert enrich_alarm_with_ai(alert, df_1h=df, as_of="2026-09-25 18:05+03:00", router=router)
+    assert reply in alert["ai_yorum_mesaji"]
+    from ai_prompt import build_from_local_cache
+    monkeypatch.setattr(service, "build_from_local_cache", lambda *args, **kwargs: build_from_local_cache(
+        "BIMAS", as_of="2026-09-25 18:05+03:00", main_tf="4h", render_charts=False))
+    result = service.run_manual_ai_analysis("BIMAS", router=router)
+    assert reply in result
+    assert seen == ["wrapper", "wrapper"]
+
+
+def test_explicit_wrapper_refusal_uses_gemini_and_preserves_answer():
+    from ai_prompt.client import AIClientRouter, ApiWrapperClient, GeminiFreeClient
+    wrapper = ApiWrapperClient("https://wrap.example.test", "key", transport=httpx.MockTransport(
+        lambda req: httpx.Response(200, text='data: {"status":"done","text":"Bu soruya cevap veremiyorum."}\n\n')))
+    gemini = GeminiFreeClient("key", transport=httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "Destek ve direnç izlenmeli."}]}}]})))
+    result = AIClientRouter([wrapper, gemini]).ask_bundle({"user": "test"}, accept_unstructured=True)
+    assert result["ok"] and result["result"].provider == "gemini_free_1"
+    assert [a.outcome for a in result["result"].attempts] == ["refused", "done"]

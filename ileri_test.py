@@ -46,6 +46,7 @@ import logging
 import os
 import threading
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -166,10 +167,14 @@ def olgun_mu(kayit: Dict, *, simdi: Optional[datetime] = None,
         bar = datetime.fromisoformat(str(kayit.get("bar")))
     except (TypeError, ValueError):
         return False
-    if bar.tzinfo is None:
-        bar = bar.replace(tzinfo=(simdi or datetime.now()).tzinfo)
+    # Saat dilimsiz eski kayıtlar ve çağıran zamanları BIST yerel saatidir.
+    now = simdi or datetime.now(ZoneInfo("Europe/Istanbul"))
+    if now.utcoffset() is None:
+        now = now.replace(tzinfo=ZoneInfo("Europe/Istanbul"))
+    if bar.utcoffset() is None:
+        bar = bar.replace(tzinfo=ZoneInfo("Europe/Istanbul"))
     bitis = bar + timedelta(hours=saat * bar_sayisi)
-    return (simdi or datetime.now()) >= bitis
+    return now >= bitis
 
 
 def sonuc_hesapla(kayit: Dict, df: Any, *, bar_sayisi: int = BAR_SAYISI) -> Optional[Dict[str, Any]]:
@@ -192,9 +197,11 @@ def sonuc_hesapla(kayit: Dict, df: Any, *, bar_sayisi: int = BAR_SAYISI) -> Opti
     try:
         index = df.index
         if getattr(index, "tz", None) is not None and bar.tzinfo is None:
-            bar = bar.tz_localize(index.tz)
+            import pandas as pd
+            bar = pd.Timestamp(bar).tz_localize(index.tz)
         elif getattr(index, "tz", None) is None and bar.tzinfo is not None:
-            bar = bar.tz_convert(None)
+            import pandas as pd
+            bar = pd.Timestamp(bar).tz_convert("Europe/Istanbul").tz_localize(None)
         sonraki = df[index > bar]
     except Exception:  # noqa: BLE001 - bozuk indeks ölçümü engeller
         return None
@@ -431,7 +438,7 @@ def gece(*, store=None, data_dir: Optional[str] = None,
 
     `getir(sembol, tf)` enjekte edilebilir: testler ağa çıkmaz.
     """
-    simdi = simdi or datetime.now()
+    simdi = simdi or datetime.now(ZoneInfo("Europe/Istanbul"))
     getir = getir or _varsayilan_getir
     with _KILIT:
         defter = _defter_al(store=store, data_dir=data_dir)

@@ -784,7 +784,7 @@ def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
         dm, public = notifier.dm[0], notifier.pub[0]
     assert len(requests_seen) == (2 if provider_fails else 1)
     if route == "timeout":
-        assert budgets == [210.0, 210.0]
+        assert budgets == [45.0, 375.0]
     if provider_fails:
         assert all("BIMAS grafiğinde eldeki kapanışlar" not in row["text"] for row in telegram)
         # Public may wrap a plain card for phone width; verify the footer content.

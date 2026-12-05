@@ -1050,16 +1050,16 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `NOT_UZAK_YAZMA` | `1` (varsayılan) — yalnız `state:beklenti_notlari` anahtarını yazan dar Supabase aynası; `0` = notlar geçici diskte kalır | Hayır |
 | `SICIL_AKTIF` · `HAFTALIK_DERS_AI` | `1` · `1` — haftalık karne "sonra ne oldu" kırılım sicili ve en fazla 2 cümlelik AI ders satırı | Hayır |
 | `GENISLIK_AKTIF` | `1` (varsayılan) — 18:45 özetinde 20/100/200 günlük genişlik satırı, `/genislik` ve `/bolgeler` (sektör haritası) komutları | Hayır |
-| `AI_ALARM_KUYRUK_AKTIF` | `1` (varsayılan) — alarm AI işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; tarama AI'yi beklemez. `0` = eski davranış: kısa senkron bütçeyle düz kart | Hayır |
+| `AI_ALARM_KUYRUK_AKTIF` | `1` (varsayılan) — alarm AI işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; tarama AI'yi beklemez. `0` = eski davranış: senkron bütçeyle AI beklenir | Hayır |
 | `AI_ALARM_KUYRUK_DIZINI` | Boş = `DATA_DIR` (Render Free'de geçici). Kalıcı disk bağlarsanız tam yol verin | Hayır |
 | `AI_ALARM_ESZAMANLI` | `3` — aynı anda çalışan AI işi sayısı | Hayır |
 | `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` — bir işin kuyrukta bekleme tavanı; aşılırsa düz kart gönderilir | Hayır |
 | `AI_ALARM_KUYRUK_DERINLIK` | `50` — kuyruk doluysa yeni iş alınmaz, düz kart senkron gönderilir | Hayır |
 | `AI_ALARM_TESLIM_TEKRAR_SN` | `15` — teslim devri başarısızsa yeniden deneme aralığı | Hayır |
 | `AI_ALARM_TOPLAM_BUTCE_SN` / `AI_ALARM_SAGLAYICI_BUTCE_SN` | `420` / `420` — kuyruk yolunda toplam ve sağlayıcı başına bütçe (7 dk) | Hayır |
-| `AI_ALARM_OKUMA_SN` | `0` — okuma zaman aşımı; `0` = toplam bütçeye eşit | Hayır |
+| `AI_ALARM_OKUMA_SN` | `0` — okuma zaman aşımı; `0` = toplam bütçeye eşit; Wrapper sessizlik sınırı en fazla 45 sn | Hayır |
 | `AI_ALARM_IS_PAY_SN` | `30` — iş bittikten sonra teslim için ayrılan pay (işçi tavanı 450 sn) | Hayır |
-| `AI_ALARM_SENKRON_TOPLAM_SN` / `AI_ALARM_SENKRON_SAGLAYICI_SN` | `45` / `20` — kuyruk kapalı/dolu/yazılamıyorsa düz kartın kısa senkron bütçesi | Hayır |
+| `AI_ALARM_SENKRON_TOPLAM_SN` / `AI_ALARM_SENKRON_SAGLAYICI_SN` | `420` / `420` — kuyruk kapalı/dolu/yazılamıyorsa AI için senkron bütçe; tarama bekler | Hayır |
 | `KAP_BAGLAM_AKTIF` | `1` (varsayılan açık) — arka plan KAP SQLite WAL toplayıcısı (`DATA_DIR/kap_arsiv.sqlite`) | Hayır |
 | `KAP_TARAMA_ARALIK_SN` / `KAP_MAX_YAS_GUN` / `KAP_WARMUP_ACILISTA` | `180` / `7` / `1` — KAP tarama aralığı (sn), azami haber yaşı (gün) ve açılış 7-gün ısınması | Hayır |
 | `RENDER_EXTERNAL_URL` | Render **otomatik** verir (`https://<servis>.onrender.com`); elle eklemeyin | Hayır |

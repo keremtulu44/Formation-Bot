@@ -100,7 +100,11 @@ class _HealthHandler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # Sağlık kontrolü istemcisi yanıtı beklemeden ayrılabilir.
+                pass
 
     @staticmethod
     def _sir_eslesiyor(provided, expected):

@@ -607,21 +607,20 @@ def yfinance_error_is_retryable(error) -> bool:
     Bu ayrım, geçici hata olmayan hisselere gereksiz istek gönderilmesini önler.
     """
     text = f"{type(error).__name__} {error}".lower()
-    permanent_markers = (
-        "404", "possibly delisted", "may be delisted", "no data found",
-        "no timezone found", "symbol not found", "not found",
-    )
-    if any(marker in text for marker in permanent_markers):
-        return False
-
+    # Bir mesaj hem “no data” hem de açık rate-limit/crumb hatası taşıyabilir.
+    # Geçici neden önceliklidir: böylece sahte bir “sembol yok” kararıyla
+    # farklı bir enstrümanın yedeğine geçilmez.
     transient_markers = (
         "429", "too many requests", "rate limit", "ratelimit",
+        "invalid crumb", "unauthorized", "http error 401",
         "timeout", "timed out", "connection", "temporarily unavailable",
         "502", "503", "504", "service unavailable", "bad gateway",
         "gateway timeout", "network is unreachable", "remote disconnected",
         "veri gecikmesi",
     )
-    return any(marker in text for marker in transient_markers)
+    if any(marker in text for marker in transient_markers):
+        return True
+    return False
 
 
 def fetch_yfinance_1h(

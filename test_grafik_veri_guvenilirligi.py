@@ -77,3 +77,25 @@ def test_bilinmeyen_sembol_tahmini_sadece_oneri(tmp_path):
     with pytest.raises(grafik_uret.VeriYok, match="Benzer semboller: XAGUSD, XAUUSD"):
         grafik_uret.cerceve_getir("XAUSD", "1h", str(tmp_path))
     assert not list(tmp_path.rglob("*.json"))
+
+
+def test_yahoo_mixed_no_data_and_rate_limit_is_retryable():
+    from data.fetch import yfinance_error_is_retryable
+    assert yfinance_error_is_retryable("No data found: HTTP 429 rate limit")
+    assert yfinance_error_is_retryable("No data found: HTTP Error 401: Invalid Crumb")
+    assert not yfinance_error_is_retryable("No data found, symbol may be delisted")
+
+
+def test_yahoo_crumb_failure_never_switches_to_future(monkeypatch):
+    import data.fetch as fetch
+    calls = []
+    class Ticker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+        def history(self, **_kwargs):
+            calls.append(self.symbol)
+            raise RuntimeError("No data found: HTTP Error 401 Invalid Crumb")
+    monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=Ticker))
+    frame, retryable, _ = fetch._fetch_yfinance_adaylari("XAUUSD", "60d", "1h")
+    assert frame is None and retryable
+    assert calls == ["XAUUSD=X"]

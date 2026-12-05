@@ -1,0 +1,398 @@
+{
+  "symbol_count": 48,
+  "total": {
+    "sessions": 17424,
+    "missing_0930": 49,
+    "zero_volume_0930": 16558,
+    "positive_volume_0930": 817,
+    "invalid_volume_0930": 0
+  },
+  "records": [
+    {
+      "symbol": "AKBNK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 344,
+      "positive_volume_0930": 18,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "AKSA",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "AKSEN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ALARK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ARCLK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ASELS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ASTOR",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "AYDEM",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 342,
+      "positive_volume_0930": 20,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "BIMAS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "BRSAN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 343,
+      "positive_volume_0930": 19,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "CIMSA",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "CWENE",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 337,
+      "positive_volume_0930": 25,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "DOAS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "DOHOL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "EGEEN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "EKGYO",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ENKAI",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "EREGL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "FROTO",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "GARAN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "GUBRF",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 344,
+      "positive_volume_0930": 18,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "HALKB",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "HEKTS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 343,
+      "positive_volume_0930": 19,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ISCTR",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ISMEN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "KCHOL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 348,
+      "positive_volume_0930": 14,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "KONTR",
+      "sessions": 363,
+      "missing_0930": 2,
+      "zero_volume_0930": 339,
+      "positive_volume_0930": 22,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "KRDMD",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "ODAS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "OTKAR",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 339,
+      "positive_volume_0930": 23,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "PETKM",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 344,
+      "positive_volume_0930": 18,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "PGSUS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SAHOL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SASA",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 327,
+      "positive_volume_0930": 35,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SISE",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SKBNK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SMRTG",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 342,
+      "positive_volume_0930": 20,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "SNGYO",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 341,
+      "positive_volume_0930": 21,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TAVHL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TCELL",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "THYAO",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TOASO",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TSKB",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TTKOM",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TTRAK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 345,
+      "positive_volume_0930": 17,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "TUPRS",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 347,
+      "positive_volume_0930": 15,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "VAKBN",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 346,
+      "positive_volume_0930": 16,
+      "invalid_volume_0930": 0
+    },
+    {
+      "symbol": "YKBNK",
+      "sessions": 363,
+      "missing_0930": 1,
+      "zero_volume_0930": 349,
+      "positive_volume_0930": 13,
+      "invalid_volume_0930": 0
+    }
+  ],
+  "source": "native 1h and closed 1d archives",
+  "caution": "Counts are observations, not proof of provider cause or true trading volume."
+}

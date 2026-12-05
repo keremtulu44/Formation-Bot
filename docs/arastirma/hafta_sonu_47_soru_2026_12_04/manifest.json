@@ -1,0 +1,22 @@
+{
+  "schema": "weekend-47-exploratory-v1",
+  "source_files_sha256": {
+    "research/hafta_sonu_soru_ozet.py": "17c12b1779e89b42483dd1cc0e10308eef18d30e58c6e2400c8eeb4d9aa8148d",
+    "research/hafta_sonu_fiyat_sorulari.py": "234d2140a270e83ced7b1e7ad5638ce829a80c3001f578462e772502e2260589",
+    "research/hafta_sonu_bolge_kopru.py": "96c8f06534c2d36593542f63de654a986556fe1310d7c5100678c898f9f27f20",
+    "research/hafta_sonu_yapi_kopru.py": "b9d2ef4e2cb9824d92ea3f780f6d411a9d8dc06ad060b8e11d7b8dd46c782e2a",
+    "reporting/bolgeler.py": "9b0191424847e09486132abe761f74c1aaeb6fa9d51e2a592b3855826a64f559"
+  },
+  "output_files_sha256": {
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/bolge_kararlar.csv.gz": "1b60f8ab63a5d7ec3a6f3b98fdca4042e1ecfddc8a954e27875cf9dcc0e589dc",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/bolge_manifest.json": "e15a1f7069b26bd82fd2f464879d070082288ded639518f98d6ae53b79e66aca",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/fiyat_kararlar.csv.gz": "83cfafc27b573717aa0da32a6f4bd17a7ea05cc83b3c6a93b038adabe9aea426",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/fiyat_manifest.json": "8d51e7d827f1534882da4bff5ac83f2d88afa035e22688a93bde76d73859efb1",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/fiyat_sonuclar.csv.gz": "92094c4b5a7bdba781813c64fdb26831a0ad538d20807ce2b50bb071d0fb5a5c",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/hacim_0930.json": "2cc1053a05cc582cd8f5cc290534a9f699c4815900d52a677206d2102641e114",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/olcumler.csv": "03bedf9e3430665a00e4551f96f3582a4bab0997b43091d582ef04a869a8ee89",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/yapi_kararlar.csv.gz": "7970922b9f54fe67a380371fa5ad732e62da49ca89fdbed62ef7f0c875333d63",
+    "docs/arastirma/hafta_sonu_47_soru_2026_12_04/yapi_manifest.json": "95c4a7835493a2c92db0ebb7bdfb9c27d6fe9e8e5d573c6eeb513b77b863d28c"
+  },
+  "note": "Hesaplama çıktıları aynı hafta eşlenmiştir; önceden araştırılmış veri ve keşifsel eşikler."
+}

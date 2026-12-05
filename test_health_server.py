@@ -336,3 +336,16 @@ def test_test_endpoint_logging_independent_of_rate_limit(caplog):
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_health_json_handles_disconnected_client():
+    from types import SimpleNamespace
+    from health_server import _HealthHandler
+
+    class BrokenWriter:
+        def write(self, _body):
+            raise BrokenPipeError()
+
+    handler = SimpleNamespace(send_response=lambda *_: None, send_header=lambda *_: None,
+                              end_headers=lambda: None, command="GET", wfile=BrokenWriter())
+    _HealthHandler._send_json(handler, 200, {"ok": True})
