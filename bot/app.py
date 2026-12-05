@@ -1328,23 +1328,29 @@ def main_loop():
     # Webhook modunda: kapanışta gelen güncellemeler 503 alsın (Telegram tekrar
     # dener; yarım kalan komut yanıtı üretilmez).
     setattr(_pkg, "_telegram_update_processor_ref", None)
+    # Her kayıt bağımsızdır: tek bir bozuk cache diğer son durum, digest ve
+    # heartbeat kayıtlarının atlanmasına yol açmamalıdır.
+    kapanis_adimlari = (
+        ("mum önbelleği", lambda: _pkg._deque_manager_ref.save_all()
+         if _pkg._deque_manager_ref is not None else None),
+        ("son tarama", _pkg.son_tarama_kaydet),
+        ("digest", _pkg.digest_tamponu_kaydet),
+    )
+    for ad, adim in kapanis_adimlari:
+        try:
+            adim()
+        except Exception as e:  # noqa: BLE001 - diğer kayıtlar yine denenmeli
+            _pkg.logger.error("Kapanış kaydı başarısız (%s): %s", ad, e)
+    if _pkg._supabase_store_ref is not None and getattr(_pkg._supabase_store_ref, "writable", True):
+        try:
+            from state.formation_mirror import get_mirror_queue
+            get_mirror_queue().flush(_pkg._supabase_store_ref)
+        except Exception:  # noqa: BLE001
+            _pkg.logger.warning("Kapanışta mirror flush atlandı", exc_info=True)
     try:
-        if _pkg._deque_manager_ref is not None:
-            _pkg._deque_manager_ref.save_all()
-        _pkg.son_tarama_kaydet()
-        # Bekleyen gün içi adaylar kapanışta da kaybolmasın (Batch 5 / B3).
-        _pkg.digest_tamponu_kaydet()
-        # Faz 2.6: Kapanışta bekleyen mirror kuyruğunu flush et (SIGTERM/SIGINT)
-        if _pkg._supabase_store_ref is not None and getattr(_pkg._supabase_store_ref, "writable", True):
-            try:
-                from state.formation_mirror import get_mirror_queue
-                get_mirror_queue().flush(_pkg._supabase_store_ref)
-            except Exception:  # noqa: BLE001
-                # Kapanışta mirror kaybı veri kaybı demektir; sessiz geçilmesin.
-                _pkg.logger.warning("Kapanışta mirror flush atlandı", exc_info=True)
         _pkg.write_heartbeat(force=True)
-    except Exception as e:
-        _pkg.logger.error(f"Kapanış kayıt hatası: {e}")
+    except Exception as e:  # noqa: BLE001 - kapanış zaten sürüyor
+        _pkg.logger.error("Kapanış kaydı başarısız (heartbeat): %s", e)
     _pkg.logger.info("Bot durdu")
 
 

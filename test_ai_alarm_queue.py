@@ -261,8 +261,8 @@ def test_hung_ai_does_not_stop_next_job_after_timeout(tmp_path):
         store.close()
 
 
-def test_senkron_yedek_kisa_butce_kullanir():
-    """Kuyruk yoksa tarama 7 dakika beklemez: kısa (45 sn / 20 sn) bütçe uygulanır."""
+def test_senkron_yedek_alarm_butcesini_kullanir():
+    """Kuyruk yoksa da varsayılan olarak yedi dakikalık bütçe uygulanır."""
     from datetime import datetime
     from types import SimpleNamespace
 
@@ -293,7 +293,7 @@ def test_senkron_yedek_kisa_butce_kullanir():
     assert kuyruk_cagri["max_total_seconds"] == config.ai_alarm_toplam_butce_sn()
     assert kuyruk_cagri["read_timeout"] == config.ai_alarm_okuma_sn()
 
-    # Senkron yedek: kısa bütçe.
+    # Senkron yedek: ayrı yapılandırılabilen bütçe.
     yedek_cagri = _calistir(source_kind="alarm", senkron_yedek=True)
     assert yedek_cagri["max_wall_seconds_per_provider"] == config.ai_alarm_senkron_saglayici_sn()
     assert yedek_cagri["max_total_seconds"] == config.ai_alarm_senkron_toplam_sn()
@@ -305,4 +305,69 @@ def test_senkron_yedek_kisa_butce_kullanir():
     assert "max_total_seconds" not in manuel_cagri
 
     assert config.ai_alarm_toplam_butce_sn() >= 400
-    assert config.ai_alarm_senkron_toplam_sn() <= 60 < config.ai_alarm_toplam_butce_sn()
+    assert config.ai_alarm_senkron_toplam_sn() == 420
+    assert config.ai_alarm_senkron_saglayici_sn() == 420
+
+
+def test_alarm_wrapper_180_sonra_cevap_verirse_gemini_cagrilmaz():
+    from datetime import datetime
+
+    import config
+    from ai_prompt import AIClientRouter, build_from_local_cache, service
+    from ai_prompt.client import AIAttemptRecord
+    from test_ai_client import SAMPLE_COMMENTARY
+
+    clock = [0.0]
+    budgets = []
+
+    class Provider:
+        def __init__(self, name, text, elapsed):
+            self.name, self.model, self.text, self.elapsed = name, "test", text, elapsed
+
+        def ask(self, prompt, *, system, max_wall_seconds):
+            budgets.append((self.name, max_wall_seconds))
+            clock[0] += self.elapsed
+            return self.text, AIAttemptRecord(
+                provider=self.name, model=self.model, ok=bool(self.text),
+                outcome="done" if self.text else "problem", http_status=200,
+                wait_events=0, elapsed_s=self.elapsed, detail=None,
+            )
+
+    cut = config.ISTANBUL_TZ.localize(datetime(2026, 9, 25, 18, 5))
+    packet = build_from_local_cache("BIMAS", as_of=cut, main_tf="4h", render_charts=False)
+    router = AIClientRouter([Provider("api_wrapper", SAMPLE_COMMENTARY, 180),
+                             Provider("gemini_free_1", SAMPLE_COMMENTARY, 0)],
+                            clock=lambda: clock[0])
+    result = service._generate_ai_commentary_for_packet(packet, router=router, source_kind="alarm")
+    assert result["ok"] is True
+    assert budgets == [("api_wrapper", 420.0)]
+
+
+def test_alarm_wrapper_hizli_hata_verirse_gemini_kalan_sureyi_kullanir():
+    from ai_prompt.client import AIClientRouter, AIAttemptRecord
+    from test_ai_client import SAMPLE_COMMENTARY
+
+    clock = [0.0]
+    budgets = []
+
+    class Provider:
+        model = "test"
+        def __init__(self, name, text):
+            self.name, self.text = name, text
+
+        def ask(self, prompt, *, system, max_wall_seconds):
+            budgets.append((self.name, max_wall_seconds))
+            clock[0] += 5
+            return self.text, AIAttemptRecord(
+                provider=self.name, model=self.model, ok=bool(self.text),
+                outcome="done" if self.text else "problem", http_status=200,
+                wait_events=0, elapsed_s=5, detail=None,
+            )
+
+    router = AIClientRouter([Provider("api_wrapper", None),
+                             Provider("gemini_free_1", SAMPLE_COMMENTARY)],
+                            clock=lambda: clock[0])
+    result = router.ask_bundle({"user": "test"}, max_total_seconds=420,
+                               max_wall_seconds_per_provider=420)
+    assert result["ok"] is True
+    assert budgets == [("api_wrapper", 420), ("gemini_free_1", 415)]

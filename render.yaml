@@ -245,7 +245,7 @@ services:
       # --- AI ALARM KUYRUĞU (2026-12): tarama AI'yi beklemez ---
       # Alarm işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; DM + public
       # kart AI işi bitince TEK mesajda gider. Kuyruğa alınamazsa ya da AI hata
-      # verirse düz kart kısa senkron bütçeyle gönderilir.
+      # verirse AI senkron bütçeyle beklenir.
       - key: AI_ALARM_KUYRUK_AKTIF
         value: "1"
       # Free planda kalıcı disk yok: kuyruk dosyası DATA_DIR altında geçicidir;
@@ -266,17 +266,17 @@ services:
         value: "420"
       - key: AI_ALARM_SAGLAYICI_BUTCE_SN
         value: "420"
-      # 0 = okuma zaman aşımı toplam bütçeye eşit.
+      # 0 = okuma zaman aşımı toplam bütçeye eşit; Wrapper sessizlik sınırı en fazla 45 sn.
       - key: AI_ALARM_OKUMA_SN
         value: "0"
       # Teslim için iş bittikten sonra ayrılan pay (işçi tavanı = 420 + 30).
       - key: AI_ALARM_IS_PAY_SN
         value: "30"
-      # Kuyruk kapalıysa / doluysa / yazılamıyorsa düz kartın kısa senkron bütçesi.
+      # Kuyruk kapalıysa / doluysa / yazılamıyorsa AI için senkron bütçe (tarama bu süre boyunca bekler).
       - key: AI_ALARM_SENKRON_TOPLAM_SN
-        value: "45"
+        value: "420"
       - key: AI_ALARM_SENKRON_SAGLAYICI_SN
-        value: "20"
+        value: "420"
       # Birincil AI API hata verdiğinde yeniden deneme soğuma süresi (saniye).
       - key: AI_WRAPPER_COOLDOWN_SN
         value: "600"

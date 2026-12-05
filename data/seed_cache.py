@@ -32,6 +32,19 @@ from config import (
 
 import data as _pkg  # geç bağlama (plan §3)
 
+def _sureklilik_uyarilarini_logla(stock, sorunlar):
+    """Tüm sorunları sakla; çok sayıdaki boşluğu logda özetle, splitleri gizleme."""
+    bosluklar = [s for s in sorunlar if s.get("tip") == "bosluk"]
+    for sorun in sorunlar:
+        if sorun.get("tip") != "bosluk":
+            _pkg.logger.warning("%s: %s", stock, sorun["mesaj"])
+    for sorun in bosluklar[:3]:
+        _pkg.logger.warning("%s: %s", stock, sorun["mesaj"])
+    if len(bosluklar) > 3:
+        _pkg.logger.warning("%s: %d seans içi boşluk daha var (toplam %d; kayıtlar korunuyor)",
+                            stock, len(bosluklar) - 3, len(bosluklar))
+
+
 from data.replay import (  # noqa: F401
     _istanbul_zaman,
     bist_tatil_adi,
@@ -376,8 +389,7 @@ class StockDequeManager:
             sorunlar = sureklilik_sorunlari_bul(dq)
             if sorunlar:
                 self.sureklilik_sorunlari[stock] = sorunlar
-                for s_ in sorunlar:
-                    _pkg.logger.warning(f"{stock}: {s_['mesaj']}")
+                _sureklilik_uyarilarini_logla(stock, sorunlar)
                 if any(s_['tip'] == 'split' for s_ in sorunlar):
                     _pkg.logger.error(
                         f"{stock}: SPLIT/BEDELSİZ tespit edildi - bu hisse bu tur ANALİZ EDİLMEYECEK "
@@ -434,8 +446,7 @@ class StockDequeManager:
             sorunlar = sureklilik_sorunlari_bul(dq)
             if sorunlar:
                 self.sureklilik_sorunlari[stock] = sorunlar
-                for s_ in sorunlar:
-                    _pkg.logger.warning(f"{stock}: {s_['mesaj']}")
+                _sureklilik_uyarilarini_logla(stock, sorunlar)
             else:
                 self.sureklilik_sorunlari.pop(stock, None)
 

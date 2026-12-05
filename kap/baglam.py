@@ -3991,9 +3991,11 @@ async def ingest_feed(
                 Route.FUNDAMENTALS_REFRESH: "fundamentals_refresh",
             }[triage]
             if triage is Route.FUNDAMENTALS_REFRESH:
-                tkr, _ = _resolve_single_ticker(stub, resolver)
-                if tkr and (allowed is None or tkr in allowed):
-                    refresh_tickers.append(tkr)
+                targets, _ = _resolve_single_ticker(
+                    stub, resolver, code_to_oid=code_to_oid,
+                    oid_to_codes=oid_to_codes, allowed=allowed,
+                )
+                refresh_tickers.extend(t for t in targets if allowed is None or t in allowed)
             retracted = archive.retract(
                 stub.index, published_at=stub.published_at, known_at=now,
                 reason=status, origin=origin, minute_precision=stub.minute_precision,

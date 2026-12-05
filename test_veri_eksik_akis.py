@@ -472,3 +472,16 @@ def test_resmi_tatil_gunleri_gun_boslugu_uretmez():
     ]
     sorunlar = sureklilik_sorunlari_bul(kayitlar)
     assert not [s for s in sorunlar if s["tip"] in ("bosluk", "gun_boslugu")]
+
+
+def test_sureklilik_cok_sayida_boslugu_ozetler_split_uyarisini_korur(caplog):
+    import logging
+    from data.seed_cache import _sureklilik_uyarilarini_logla
+    issues = [{"tip": "bosluk", "mesaj": f"Boşluk {i}"} for i in range(10)]
+    issues.append({"tip": "split", "mesaj": "split tehlikesi"})
+    with caplog.at_level(logging.WARNING):
+        _sureklilik_uyarilarini_logla("THYAO", issues)
+    assert "split tehlikesi" in caplog.text
+    assert "toplam 10" in caplog.text
+    assert sum("THYAO: Boşluk" in line for line in caplog.text.splitlines()) == 3
+    assert len(issues) == 11

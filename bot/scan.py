@@ -529,6 +529,25 @@ def _expected_latest_1h_close(now):
     return None if checkpoint is None else pd.Timestamp(checkpoint).tz_convert(ISTANBUL_TZ)
 
 
+def _dm_sonuc_turu(engel):
+    """Gönderim politikasını gerçek teslimat hatasından ayır."""
+    if engel == "tekrar":
+        return "tekrar"
+    if engel in {"cooldown", "gunluk_kap", "saatlik_kap", "state_disabled"}:
+        return "politika"
+    return "hata"
+
+
+def _stale_age_warning_required(age_minutes, threshold, early_session, session_open, timing):
+    """Seans dışı son kapanışın güncel olduğu kanıtlıysa yaş uyarısı verme."""
+    if age_minutes <= threshold or early_session:
+        return False
+    if not session_open and timing is not None and timing.get("lag_minutes") is not None:
+        if timing["lag_minutes"] <= 0.5:
+            return False
+    return True
+
+
 def _latest_completed_1h_timing(stock, frame, observed_at):
     """Compare a returned BIST bar's computed close with the expected close.
 
@@ -983,14 +1002,15 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                     f"({son_bar_yasi_dakika_str(son_bar_yasi_dk)}) kullanılıyor"
                 )
 
-            if son_bar_yasi_dk > STALE_BAR_UYARI_DK and not erken_seans:
+            if _stale_age_warning_required(son_bar_yasi_dk, STALE_BAR_UYARI_DK,
+                                           erken_seans, seans_acik, timing):
                 _pkg.daily_stats['stale_stocks'] += 1
                 _pkg.daily_stats['data_stale'] = True
                 _pkg.logger.warning(
                     f"{stock}: VERİ ESKİ - en yeni 1H mum {son_bar_yasi_dakika_str(son_bar_yasi_dk)} önce "
-                    f"(eşik {STALE_BAR_UYARI_DK} dk). yfinance çekimi "
-                    f"{'başarısız' if taze is None else 'veri gelmiyor'}, cache ile devam ediliyor - "
-                    f"formasyonlar eski veriyle hesaplanıyor!"
+                    f"(eşik {STALE_BAR_UYARI_DK} dk). "
+                    f"{'Sağlayıcı verisi alınamadı; cache' if taze is None else 'Alınan seri'} "
+                    f"ile analiz sürüyor; veri tazeliğini kontrol edin."
                 )
             
             # Tüm timeframe'leri üret. TV yedeği kullanıldıysa TradingView'ın
@@ -1769,8 +1789,11 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                 )
                                 continue
                             flow_main["not_sent"] += 1
-                            _pkg.daily_stats['alerts_failed'] += 1
-                            if getattr(notifier, "_son_engel", ""):
+                            engel = getattr(notifier, "_son_engel", "")
+                            sonuc_turu = _dm_sonuc_turu(engel)
+                            if sonuc_turu == "hata":
+                                _pkg.daily_stats['alerts_failed'] += 1
+                            if engel:
                                 if notifier._son_engel == "cooldown":
                                     _pkg.daily_stats['alerts_engel_cooldown'] += 1
                                 elif notifier._son_engel == "tekrar":
@@ -1785,10 +1808,16 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                         f"📬 {stock} {tf_name} {state} engel nedeniyle kuyruğa alındı "
                                         f"({notifier._son_engel})"
                                     )
-                            _pkg.logger.warning(
-                                f"⚠️ Telegram gönderilemedi: {stock} {tf_name} {notification_state} "
-                                f"(engel: {getattr(notifier, '_son_engel', None) or 'gönderim hatası'})"
-                            )
+                            if sonuc_turu == "hata":
+                                _pkg.logger.warning(
+                                    "Telegram gönderimi başarısız: %s %s %s (neden: %s)",
+                                    stock, tf_name, notification_state, engel or "gönderim hatası",
+                                )
+                            else:
+                                _pkg.logger.info(
+                                    "Telegram DM gönderilmedi: %s %s %s (bildirim kuralı: %s)",
+                                    stock, tf_name, notification_state, engel,
+                                )
                     elif send_alerts:
                         # Ne acil ne izleme: mevcut state politikasında push yok,
                         # yalnız /panel ve /formasyonlar gösterir. Sessizce düşmesin.

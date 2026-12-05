@@ -64,3 +64,47 @@ def test_shutdown_during_startup_prevents_new_telegram_and_provider_work(monkeyp
     assert calls == ["connection started", "save_all"]
     assert M._startup_ready is False
     assert M._telegram_update_processor_ref is None
+
+
+def test_shutdown_saves_remaining_state_when_cache_save_fails(monkeypatch):
+    calls = []
+
+    class Manager:
+        def __init__(self, **_kwargs):
+            pass
+        def save_all(self):
+            calls.append("cache")
+            raise OSError("disk error")
+
+    class Notifier:
+        enabled = public_enabled = False
+        def __init__(self, **_kwargs):
+            pass
+
+    monkeypatch.setattr(M, "_shutdown_requested", True)
+    monkeypatch.setattr(M, "ACTIVE_STOCKS", [])
+    monkeypatch.setattr(M, "_telegram_listener_ref", None)
+    for name in ("_startup_ready", "_supabase_store_ref", "_deque_manager_ref",
+                 "_lifecycle_manager_ref", "_notifier_ref", "_telegram_update_processor_ref"):
+        monkeypatch.setattr(M, name, getattr(M, name))
+    monkeypatch.setattr(app.SupabaseStore, "from_env", lambda **_: None)
+    monkeypatch.setattr(app, "StockDequeManager", Manager)
+    monkeypatch.setattr(app, "PatternLifecycleManager", lambda **_: object())
+    monkeypatch.setattr(app, "TelegramNotifier", Notifier)
+    monkeypatch.setattr(app._state_persistence, "gonderim_durumu_yukle", lambda: {})
+    for name in ("setup_logging", "son_tarama_yukle", "_formation_history_baslangic_kontrolu",
+                 "digest_tamponu_yukle", "_gunluk_sayac_yukle", "_tekil_ornek_kontrolu"):
+        monkeypatch.setattr(M, name, lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(M, "son_tarama_kaydet", lambda: calls.append("scan"))
+    monkeypatch.setattr(M, "digest_tamponu_kaydet", lambda: calls.append("digest"))
+    monkeypatch.setattr(M, "write_heartbeat", lambda **_: calls.append("heartbeat"))
+    monkeypatch.setattr(M, "_render_runtime_status_init", lambda: {})
+    monkeypatch.setattr(M, "_evren_olcek_uyarisi", lambda: "")
+    monkeypatch.setattr(M, "_ozet_isaretlerini_yukle", lambda: ({}, {}))
+    monkeypatch.setattr(M, "_parse_deferred_alert_digest_time", lambda: time(18, 45))
+    monkeypatch.setattr(M, "_parse_post_close_analysis_time", lambda: time(20, 0))
+    monkeypatch.setattr(M, "_effective_summary_hours", lambda: [])
+    monkeypatch.setattr(M, "_gece_mum_yenileme_son_gun_oku", lambda: None)
+    monkeypatch.setattr(M, "create_yahoo_pacer", lambda: object())
+    app.main_loop()
+    assert calls[-4:] == ["cache", "scan", "digest", "heartbeat"]

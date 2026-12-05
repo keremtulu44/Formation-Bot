@@ -61,6 +61,9 @@ jobs:
           python -m pip install -r requirements-dev.txt
           ruff check .
 
+      - name: Yerel import haritası güncel mi?
+        run: python scripts/dosya_haritasi.py --check
+
       - name: Unit testler (pytest)
         run: python -m pytest -q
         env:

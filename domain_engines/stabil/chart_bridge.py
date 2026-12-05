@@ -7,8 +7,11 @@ or mislabels information can still be wrong in ways no local check can prove.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import date, timedelta
 import logging
+import threading
+import time
 from typing import Any, Mapping, MutableMapping, Sequence
 
 import numpy as np
@@ -31,6 +34,28 @@ _INTRADAY_HOURS = {"1h": 1, "2h": 2, "4h": 4}
 # Kırpma sonrası çizgi için en az bu kadar kesintisiz kova gerekir; iki noktadan
 # azı çizgi değil tek noktadır ve "hazır" demek yanıltıcı olur.
 _MIN_CONTINUOUS_BUCKETS = 2
+# Aynı kaynak ve aynı kapalı tarihler grafik projeksiyonunun her noktasında
+# tekrar doğrulanır. İlk uyarıyı koru, aynı bulguyu sınırlı süre özetle.
+_CLOSED_DATE_LOG_INTERVAL_S = 3600.0
+_CLOSED_DATE_LOG_LIMIT = 512
+_closed_date_log_lock = threading.Lock()
+_closed_date_log_times: OrderedDict[tuple[str, tuple[date, ...]], float] = OrderedDict()
+
+
+def _log_closed_daily_rows(symbol: str, closed_dates: set[date]) -> None:
+    key = (str(symbol).strip().upper(), tuple(sorted(closed_dates)))
+    now = time.monotonic()
+    with _closed_date_log_lock:
+        last = _closed_date_log_times.get(key)
+        if last is not None and now - last < _CLOSED_DATE_LOG_INTERVAL_S:
+            return
+        _closed_date_log_times[key] = now
+        _closed_date_log_times.move_to_end(key)
+        while len(_closed_date_log_times) > _CLOSED_DATE_LOG_LIMIT:
+            _closed_date_log_times.popitem(last=False)
+    log.warning("%s: kapalı BIST seansına ait günlük sağlayıcı satırları çıkarıldı: %s "
+                "(aynı uyarı 1 saat boyunca tekrarlanmaz)",
+                symbol, ", ".join(map(str, key[1])))
 
 
 class _UnsafeSource(ValueError):
@@ -126,8 +151,7 @@ def _drop_known_closed_daily_rows(frame: pd.DataFrame, *, symbol: str) -> pd.Dat
             closed_dates.add(day)
     if not closed_dates:
         return frame
-    log.warning("%s: daily provider rows on known BIST closure dates excluded: %s",
-                symbol, ", ".join(map(str, sorted(closed_dates))))
+    _log_closed_daily_rows(symbol, closed_dates)
     return frame.loc[[ts.date() not in closed_dates for ts in frame.index]].copy()
 
 

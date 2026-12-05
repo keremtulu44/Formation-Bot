@@ -243,3 +243,23 @@ def test_2025_half_days_are_known_to_the_intraday_gate():
         assert bist_session_for(half_day).is_half_day
         session = _session(half_day, intraday=True)  # çelişki varsa burada yükselir
         assert session.close_time is not None and session.close_time < time(18, 0)
+
+
+def test_repeated_closed_day_warning_is_throttled_but_each_symbol_and_change_is_visible(monkeypatch, caplog):
+    import logging
+    from domain_engines.stabil import chart_bridge as bridge
+
+    clock = [100.0]
+    monkeypatch.setattr(bridge.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(bridge, "_closed_date_log_times", bridge.OrderedDict())
+    closed = {date(2026, 3, 28)}
+    with caplog.at_level(logging.WARNING, logger=bridge.log.name):
+        bridge._log_closed_daily_rows("AKBNK", closed)
+        bridge._log_closed_daily_rows("AKBNK", closed)
+        bridge._log_closed_daily_rows("THYAO", closed)
+        bridge._log_closed_daily_rows("AKBNK", closed | {date(2026, 3, 29)})
+        clock[0] += 3600
+        bridge._log_closed_daily_rows("AKBNK", closed)
+    assert len(caplog.records) == 4
+    assert "2026-03-29" in caplog.text
+    assert "THYAO" in caplog.text

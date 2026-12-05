@@ -100,6 +100,8 @@ def alarm_intraday_coverage(symbol, frame, as_of):
 
     if config.sembol_turu(symbol) == "makro":
         return None
+    if not isinstance(frame, pd.DataFrame) or not isinstance(frame.index, pd.DatetimeIndex):
+        return None
     cutoff = pd.Timestamp(as_of)
     if pd.isna(cutoff):
         return None

@@ -26,7 +26,7 @@ from secrets_redaction import redact_sensitive_text
 
 logger = logging.getLogger(__name__)
 
-from .commentary import API_MAX_WORDS, API_MIN_WORDS, parse_ai_response
+from .commentary import API_MAX_WORDS, API_MIN_WORDS, is_explicit_refusal, parse_ai_response
 
 DEFAULT_CONNECT_TIMEOUT_S = 10.0
 DEFAULT_READ_TIMEOUT_S = 45.0
@@ -300,7 +300,10 @@ class ApiWrapperClient:
             raise ValueError("prompt boş olamaz")
         if max_wall_seconds is not None and float(max_wall_seconds) <= 0:
             raise ValueError("max_wall_seconds pozitif olmalı")
-        base_read = _validated_read_timeout(read_timeout, self.read_timeout)
+        # /v1/ask: 45 saniye veri gelmezse bağlantı kopmuş sayılır.
+        # Bu, wait olayları geldikçe yenilenen sessizlik sınırıdır; toplam
+        # 7 dakikalık iş bütçesini kısaltmaz.
+        base_read = min(_validated_read_timeout(read_timeout, self.read_timeout), DEFAULT_READ_TIMEOUT_S)
 
         chosen_model = _validate_api_wrapper_model(model or self.model)
         prompt_text, system_text = _fit_api_wrapper_input(prompt, system)
@@ -1585,6 +1588,7 @@ class AIClientRouter:
         task_model: str | None = None,
         read_timeout: float | None = None,
         reserve_fallback_time: bool = False,
+        accept_unstructured: bool = False,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
         usr_prompt = str(bundle["user"])
@@ -1695,11 +1699,15 @@ class AIClientRouter:
 
             self._clear_cooldown(provider)
             parsed = parse_ai_response(
-                text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli
+                text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
+                accept_unstructured=accept_unstructured,
             )
             last_parsed = parsed
 
-            if parsed["ok_for_telegram"]:
+            if parsed["ok_for_telegram"] and not (accept_unstructured and is_explicit_refusal(text)):
+                if accept_unstructured and parsed["validation"].get("fatal_warnings"):
+                    logger.info("AI yanıtı biçim uyarısıyla kabul edildi (%s): %s", provider.name,
+                                ", ".join(parsed["validation"]["fatal_warnings"]))
                 attempts.append(rec)
                 result = AIAskResult(
                     ok=True,
@@ -1725,7 +1733,7 @@ class AIClientRouter:
                     provider=rec.provider,
                     model=rec.model,
                     ok=False,
-                    outcome="validation_failed",
+                    outcome="refused" if accept_unstructured and is_explicit_refusal(text) else "validation_failed",
                     http_status=rec.http_status,
                     wait_events=rec.wait_events,
                     elapsed_s=rec.elapsed_s,

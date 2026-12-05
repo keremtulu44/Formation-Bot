@@ -447,6 +447,14 @@ def _read_live_kap_context(
         return None
 
 
+def _format_ai_body(text: str) -> str:
+    """Başlıkları düzenle; farklı biçimdeki gerçek yorumu kaybetme."""
+    try:
+        return format_telegram_ai_body(text)
+    except ValueError:
+        return text.strip()
+
+
 def format_ai_alarm_message(
     alert_data: Mapping[str, Any],
     visible_text: str,
@@ -482,7 +490,7 @@ def format_ai_alarm_message(
     if meta_parts:
         lines.append(" · ".join(meta_parts))
     lines.append("")
-    lines.append(format_telegram_ai_body(visible_text))
+    lines.append(_format_ai_body(visible_text))
     lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
 
@@ -638,25 +646,29 @@ def _generate_ai_commentary_for_packet(
     budget_args: dict[str, Any] = {}
     if source_kind == "alarm":
         if senkron_yedek:
-            # Kuyruk yok/kapalı: tarama AI'ı kısa bütçeyle bekler, bloklanmaz.
+            # Kuyruk yok/kapalı: tarama da AI yanıtını bekler.
             max_wall = config.ai_alarm_senkron_saglayici_sn()
             budget_args["max_total_seconds"] = config.ai_alarm_senkron_toplam_sn()
             budget_args["read_timeout"] = config.ai_alarm_senkron_saglayici_sn()
         else:
             # Alarm bütçesi ayrıdır ve varsayılanı en az 7 dakikadır: zincir ve
             # sağlayıcı üst bütçesi AI'a gerçekten çalışma süresi verir. Manuel
-            # `/ai` için konan isteğe bağlı üst sınır alarmı kısaltmaz; okuma
-            # sessizliği sınırı da bütçeye eşitlenir (45 sn'de erken kesilmesin).
+            # `/ai` için konan isteğe bağlı üst sınır alarmı kısaltmaz.
+            # Wrapper SSE sessizliği istemcide en fazla 45 sn ile sınırlanır.
             max_wall = config.ai_alarm_saglayici_butce_sn()
             budget_args["max_total_seconds"] = config.ai_alarm_toplam_butce_sn()
             budget_args["read_timeout"] = config.ai_alarm_okuma_sn()
+
+    elif source_kind == "manuel":
+        # Manuel analiz de sessiz çalışan sağlayıcıyı erken kesmemeli.
+        max_wall = max_wall or config.ai_alarm_saglayici_butce_sn()
+        budget_args["read_timeout"] = max_wall
 
     # Karmaşık çoklu zaman dilimi yorumlarında görev profili; kullanıcı
     # sohbetinde seçilen modelden bağımsızdır. Operatör fleet'e döndürebilir.
     if isinstance(router, AIClientRouter):
         budget_args["task_model"] = os.getenv("AI_TECHNICAL_TASK_MODEL", "deep").strip() or "deep"
-        if source_kind == "alarm":
-            budget_args["reserve_fallback_time"] = True
+        budget_args["accept_unstructured"] = True
     try:
         asked = router.ask_bundle(
             bundle,
@@ -677,7 +689,10 @@ def _generate_ai_commentary_for_packet(
     result = asked["result"]
     parsed = asked["parsed"]
     if not result.ok or not result.text or not isinstance(parsed, Mapping):
-        ozet = ", ".join(f"{a.provider}:{a.outcome}" for a in result.attempts)
+        ozet = ", ".join(
+            f"{a.provider}:{a.outcome}" + (f"(HTTP {a.http_status})" if a.http_status else "")
+            for a in result.attempts
+        )
         has_val_fail = any(a.outcome == "validation_failed" for a in result.attempts)
         reason_code = "validation_failed" if has_val_fail else "all_providers_failed"
         logger.warning("AI sağlayıcı zinciri tamamlanamadı (%s %s) [%s] -> düz kart yedeği", sym, tf, ozet)
@@ -734,8 +749,7 @@ def enrich_alarm_with_ai(
     """Alarm sözlüğüne AI yorum mesajını ekler; hata hâlinde dokunmaz (alarmı asla engellemez).
 
     `senkron_yedek=True`: olay kalıcı kuyruğa alınamadı ve tarama AI'ı bekliyor;
-    kısa bütçe kullanılır (tarama bloklanmasın). Varsayılan uzun bütçe kuyruk
-    işçisinin yoludur.
+    varsayılan olarak yedi dakika beklenir; bu sırada tarama bloklanır.
     """
     if not isinstance(alert_data, dict):
         return False
@@ -961,6 +975,7 @@ def run_manual_ai_analysis(
         if res is not None and getattr(res, "attempts", None):
             denemeler = "\nDenemeler: " + ", ".join(
                 f"{_PROVIDER_LABEL.get(a.provider, a.provider)}={a.outcome}"
+                + (f" (HTTP {a.http_status})" if getattr(a, "http_status", None) else "")
                 for a in res.attempts
             )
         return (
@@ -990,7 +1005,7 @@ def run_manual_ai_analysis(
     if meta_parts:
         lines.append(" · ".join(meta_parts))
     lines.append("")
-    lines.append(format_telegram_ai_body(str(outcome.get("visible_text") or "")))
+    lines.append(_format_ai_body(str(outcome.get("visible_text") or "")))
     lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
     text = "\n".join(lines).strip()

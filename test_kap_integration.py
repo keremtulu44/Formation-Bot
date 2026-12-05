@@ -190,3 +190,21 @@ def test_health_summary_reports_kap_and_ai_client():
     assert ozet["ai_istemci"]["public_aktif"] is True
     assert ozet["ai_istemci"]["gemini_model"] == "gemini-2.5-flash"
     assert isinstance(ozet["ai_istemci"]["saglayicilar"], list)
+
+
+def test_financial_report_refresh_resolves_single_and_multiple_company_codes(tmp_path):
+    import asyncio
+    from kap.baglam import TickerResolver, ingest_feed
+
+    companies = [CompanyEntry("GARAN", "oid-1", "GARANTI BANKASI"),
+                 CompanyEntry("TGB", "oid-1", "GARANTI BANKASI")]
+    resolver = TickerResolver.from_pairs([(c.ticker, c.title) for c in companies])
+    stub = DisclosureStub(index=901234, published_at=datetime(2026, 12, 4, 12, tzinfo=timezone.utc),
+                          title="GARANTI BANKASI", subject="Finansal Rapor", disclosure_class="FR",
+                          tickers=("GARAN", "TGB"), member_oid="oid-1")
+    with open_archive(tmp_path / "kap.sqlite", writable=True) as archive:
+        report = asyncio.run(ingest_feed(ParseResult([stub]), archive, resolver=resolver,
+                                         companies=companies, universe=["GARAN"],
+                                         clock=lambda: datetime(2026, 12, 4, 13, tzinfo=timezone.utc)))
+    assert report.fundamentals_refresh == ("GARAN",)
+    assert report.counts["fundamentals_refresh"] == 1

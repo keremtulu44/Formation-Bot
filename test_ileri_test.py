@@ -270,3 +270,26 @@ def test_main_gece_gunde_bir_kez_ve_saatten_sonra(monkeypatch, tmp_path):
     # ertesi gün: yeniden
     main._ileri_test_gece(datetime(2026, 10, 22, 19, 5))
     assert len(cagri) == 2
+
+
+def test_olgunluk_naive_ve_aware_zamanlar_istanbul_saatinde_karsilastirilir():
+    eski = it.kayit_olustur(_veri(bar_kapanis="2026-10-20T17:00:00+03:00"))
+    assert it.olgun_mu(eski, simdi=datetime(2026, 10, 21, 17, 0))
+    assert not it.olgun_mu(eski, simdi=datetime(2026, 10, 21, 16, 59))
+    eski_naive = it.kayit_olustur(_veri(bar_kapanis="2026-10-20T17:00:00"))
+    assert it.olgun_mu(eski_naive, simdi=datetime.fromisoformat("2026-10-21T14:00:00+00:00"))
+
+
+def test_sonuc_saat_dilimi_olmayan_kayit_ve_indeksleri_destekler():
+    aware = it.kayit_olustur(_veri())
+    naive = it.kayit_olustur(_veri(bar_kapanis="2026-10-20T17:00:00"))
+    frame = _df()
+    assert it.sonuc_hesapla(naive, frame)["bar"] == it.BAR_SAYISI
+    assert it.sonuc_hesapla(aware, frame.set_axis(frame.index.tz_localize(None)))["bar"] == it.BAR_SAYISI
+
+
+def test_gece_saat_dilimli_bar_ile_naive_simdi_calismayi_surudurur(tmp_path):
+    assert it.kaydet(_veri(), data_dir=str(tmp_path))
+    result = it.gece(data_dir=str(tmp_path), simdi=datetime(2026, 10, 22, 0),
+                     getir=lambda *_: _df())
+    assert result["istatistik"]["hesaplanan"] == 1

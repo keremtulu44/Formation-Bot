@@ -244,12 +244,26 @@ def validate_ai_commentary(
     }
 
 
+# Açık bir ret, biçimi farklı ama gerçek bir teknik yorumdan ayrılmalıdır.
+_REFUSAL_RE = re.compile(
+    r"^(?:üzgünüm[,.!]?\s*)?(?:bu (?:soruya|isteğe|talebe|konuya)\s+)?"
+    r"(?:cevap veremiyorum|yanıt veremiyorum|yorum yapamıyorum|analiz yapamıyorum|"
+    r"cevap veremem|yanıt veremem|i cannot (?:answer|provide)|i can't (?:answer|provide))\b",
+    re.IGNORECASE,
+)
+
+
+def is_explicit_refusal(text: str) -> bool:
+    return bool(_REFUSAL_RE.search((text or "").strip()))
+
+
 def parse_ai_response(
     raw_text: str,
     *,
     min_words: int = API_MIN_WORDS,
     max_words: int = API_MAX_WORDS,
     itiraz_izinli: bool = True,
+    accept_unstructured: bool = False,
 ) -> dict[str, Any]:
     """Ham AI çıktısını doğrular ve Telegram teslimine hazır metni döndürür."""
     cleaned = (raw_text or "").strip()
@@ -257,6 +271,13 @@ def parse_ai_response(
         cleaned, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli
     )
     visible = validation["formatted"] if validation["formatted"] is not None else cleaned
+    if accept_unstructured:
+        # Gizli makine çıktısı yanlışlıkla üretilirse Telegram'a taşınmaz.
+        visible = re.sub(r"\[AI_SONUC\b[^\]]*\]", "", visible, flags=re.IGNORECASE).strip()
+        if visible and not is_explicit_refusal(visible) and not _FORBIDDEN_DIRECTIVE_RE.search(visible):
+            validation["ok_for_telegram"] = True
+        else:
+            validation["ok_for_telegram"] = False
     return {
         "visible_text": visible,
         "validation": validation,
