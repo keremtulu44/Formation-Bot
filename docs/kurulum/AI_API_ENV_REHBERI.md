@@ -38,7 +38,7 @@ Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 
 | `AI_WRAPPER_COOLDOWN_SN` | `600` | AI API hata verdiğinde soğumada kalacağı süre (saniye); bu sürede doğrudan Gemini yedeklerine geçilir. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Yedek Gemini sağlayıcılarının kullanacağı model adı. |
 | `AI_YORUM_MAX_BEKLEME_SN` | `0` | Manuel `/ai` sağlayıcı başına üst bekleme (sn); `0` alarm sağlayıcı bütçesini kullanır (varsayılan 420). Canlı alarmlarda uygulanmaz. |
-| `AI_ALARM_KUYRUK_AKTIF` | `1` | Canlı alarmlar kalıcı AI kuyruğundan işlenir; tarama AI'ı beklemez. `0` ise kuyruk kurulmaz. |
+| `AI_ALARM_KUYRUK_AKTIF` | `1` | Canlı alarmlar yerel SQLite AI kuyruğundan işlenir; tarama AI'ı beklemez. Kuyruğun kalıcılığı kullanılan diske bağlıdır; `0` ise kuyruk kurulmaz. |
 | `AI_ALARM_TOPLAM_BUTCE_SN` | `420` | Kuyruk işçisinin alarm API zincirine tanıdığı ortak süre bütçesi (sn). |
 | `AI_ALARM_SAGLAYICI_BUTCE_SN` | `420` | Tek sağlayıcıya ayrılan üst bütçe (sn). |
 | `AI_ALARM_OKUMA_SN` | `0` | Okuma sessizliği sınırı; `0` = toplam bütçeye eşit. Wrapper için en fazla 45 sn; SSE wait olayları beklemeyi sürdürür. |
@@ -46,10 +46,10 @@ Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 
 | `AI_ALARM_SENKRON_TOPLAM_SN` | `420` | Kuyruk yoksa/kapalıysa taramanın bekleyeceği zincir bütçesi (sn). |
 | `AI_ALARM_SENKRON_SAGLAYICI_SN` | `420` | Aynı yolda sağlayıcı başına üst bütçe (sn). |
 | `AI_ALARM_ESZAMANLI` | `3` | Aynı anda çalışan AI alarm işi. |
-| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` | Sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kartla teslim edilir. |
-| `AI_ALARM_KUYRUK_DERINLIK` | `50` | Kuyruk doluysa yeni olay düz kartla hemen gider. |
+| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` | Sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kart olarak teslime hazırlanır; Telegram teslimi ayrıca doğrulanır. |
+| `AI_ALARM_KUYRUK_DERINLIK` | `50` | Kuyruk doluysa olay senkron AI/düz kart yedeğine döner; tarama bekleyebilir. |
 | `AI_ALARM_TESLIM_TEKRAR_SN` | `15` | Teslim outbox'a aktarılamazsa yeniden deneme aralığı; 20 deneme sonra inceleme. |
-| `AI_ALARM_KUYRUK_DIZINI` | *(boş)* | Boş = `DATA_DIR`. Render'da bu dizin geçicidir: redeploy bekleyen işleri siler. Kalıcı disk bağlanırsa yol buradan verilir. |
+| `AI_ALARM_KUYRUK_DIZINI` | *(boş)* | Boş = `DATA_DIR` (Render varsayılanı geçici). Disk silinirse bekleyen iş ve henüz gönderilmemiş kart kaybolabilir. Kalıcı disk yolu ve mount ayrıca doğrulanmalıdır. |
 | `KAP_BAGLAM_AKTIF` | `1` | Arka plan KAP SQLite WAL toplayıcısını çalıştırır; yalnızca alarmdan önce yayımlanmış taze bildirimleri AI promptuna ekler. |
 | `KAP_WARMUP_ACILISTA` | `1` | Açılışta boş KAP arşivini son 7 günle doldurur. |
 | `KAP_TARAMA_ARALIK_SN` | `180` | KAP arka plan tarama aralığı (saniye). |
@@ -96,6 +96,8 @@ python deploy_check.py --skip-network --grafik-test
 
 # 2) Canlı Render servisini dışarıdan doğrula (/health, commit, webhook, AI zinciri ve KAP durumu)
 python deploy_check.py --url https://<servis-adin>.onrender.com
+# Varsayılan kontrolde /test çağrılmaz. --test-endpoint gerçek mesaj gönderir;
+# TELEGRAM_TEST_KEY ortamdan/.env'den okunur, sırrı komut satırına yazmayın.
 
 # 3) (İsteğe bağlı, tek seferlik) Telegram /komut menüsünü DM (/ai dahil) ve grup yöneticilerine göre güncelle
 python kanal_acilis.py --komutlar-uygula

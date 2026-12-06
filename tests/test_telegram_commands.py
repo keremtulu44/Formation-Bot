@@ -315,7 +315,7 @@ def test_409_conflict_acikca_soylenir():
     session = SahteSession(get_yanitlari=[SahteYanit(409, {"ok": False, "description": "Conflict"})])
     dinleyici = _dinleyici(session)
     sebep = dinleyici.poll_once()
-    assert sebep and "409" in sebep and "başka" in sebep
+    assert sebep and "409" in sebep and "başka" in sebep and "webhook" in sebep.lower()
 
 
 def test_ag_hatasinda_dinleyici_olmaz_ve_geri_cekilir():

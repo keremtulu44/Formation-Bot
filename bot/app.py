@@ -300,13 +300,13 @@ def main_loop():
     # Digest damgası main_loop içinde birden çok yerde okunur/yazılır; global
     # bildirimi fonksiyon başında olmalı (Python kuralı).
     global _digest_son_gonderim_gun
-    # Eski veriler okunabilir; bu bot Supabase'e hiçbir veri yazmaz.
+    # Ana store eski verileri salt okunur açar; dar yazıcılar ayrıca kurulur.
     supabase_store = SupabaseStore.from_env(read_only=True)
     from state.formation_mirror import set_mirror_writes_enabled
     set_mirror_writes_enabled(False)
     _pkg.logger.warning(
-        "Supabase yalnız okunur: yeni yedekler ve çoklu örnek tespiti kapalı; "
-        "yerel geçici disk silinirse yeni durum kaybolabilir."
+        "Supabase ana deposu salt okunur: genel yedek ve çoklu örnek tespiti kapalı; "
+        "not, teslim ve piyasa yorumu için dar yazıcılar ayrı ayarlanır."
     )
     setattr(_pkg, "_supabase_store_ref", supabase_store)
     if config.NOT_AKTIF:
@@ -332,9 +332,9 @@ def main_loop():
     if supabase_store is not None:
         # Ortam değişkenleri yanlışsa teşhis loga düşsün; hata halinde bot durmaz.
         supabase_store.ping()
-    # Varsayılan: hiçbir uzak yazı yok. Operatör bilinçli açarsa YALNIZCA
-    # `state:notification_delivery` için ayrı, dar bir yazıcı kurulur; genel
-    # okuyucu read_only kalır ve diğer anahtarlar yazılamaz.
+    # Teslim yedeği varsayılan kapalıdır. Açılırsa bu yazıcı YALNIZCA
+    # `state:notification_delivery` için kurulur; not ve piyasa yorumlarının
+    # dar yazıcıları ayrı ayarlanır, genel okuyucu read_only kalır.
     delivery_store = None
     if config.supabase_delivery_writes_enabled() and supabase_store is not None:
         try:
@@ -343,8 +343,8 @@ def main_loop():
             if writer is not None and getattr(writer, "writable", False):
                 delivery_store = DeliveryOnlyStore(writer)
                 _pkg.logger.info(
-                    "Supabase teslim yedeği AÇIK: yalnız state:notification_delivery "
-                    "yazılacak; diğer tüm uzak yazımlar kapalı"
+                    "Supabase teslim yedeği AÇIK: bu yazıcı yalnız "
+                    "state:notification_delivery anahtarına yazacak"
                 )
             else:
                 _pkg.logger.warning(
@@ -434,17 +434,17 @@ def main_loop():
         notifier.check_public_connection()
 
     # AI alarm kuyruğu: tarama AI'ı beklemez; işçi AI'ı çalıştırıp kartı teslim
-    # eder. Başlatılamazsa alarmlar düz kartla gider (kuyruk olmadan da çalışır).
+    # katmanına devreder. Başlatılamazsa senkron AI/düz kart yedeği kullanılır.
     if not _pkg._shutdown_requested:
         try:
             from bot.ai_alarm_bridge import baslat as ai_alarm_kuyrugunu_baslat
 
             if not ai_alarm_kuyrugunu_baslat(notifier):
                 _pkg.logger.warning(
-                    "AI alarm kuyruğu devre dışı/başlatılamadı; alarmlar düz kartla gönderilecek"
+                    "AI alarm kuyruğu devre dışı/başlatılamadı; senkron AI/düz kart yedeği kullanılacak"
                 )
         except Exception as exc:  # noqa: BLE001 - açılışı bozmasın
-            _pkg.logger.warning("AI alarm kuyruğu başlatılamadı (%s); düz kart yolu", type(exc).__name__)
+            _pkg.logger.warning("AI alarm kuyruğu başlatılamadı (%s); senkron yedek yolu", type(exc).__name__)
 
     # Telegram komut menüsü + mesaj kutusu yanındaki menü düğmesi: tanım
     # acilis_metinleri.py'dedir; açılışta fark varsa yazılır. Arka planda ve

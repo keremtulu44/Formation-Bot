@@ -344,6 +344,24 @@ def test_komut_katmani_webhook_kurulamazsa_yoklamaya_duser(monkeypatch):
     assert main_mod._telegram_listener_ref is isleyici
 
 
+def test_webhook_silinemezse_yoklama_409_riski_loglanir(monkeypatch, caplog):
+    monkeypatch.setattr(main_mod, "TELEGRAM_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setattr(main_mod, "RENDER_EXTERNAL_URL", RENDER_URL)
+    monkeypatch.setattr(main_mod, "_health_server_ref", object())
+    monkeypatch.setattr(main_mod, "_telegram_listener_ref", None)
+    monkeypatch.setattr(main_mod, "_telegram_update_processor_ref", None)
+    monkeypatch.setattr(main_mod, "_telegram_set_webhook", lambda **kw: False)
+    monkeypatch.setattr(main_mod, "_telegram_delete_webhook", lambda **kw: False)
+
+    isleyici = SahteIsleyici()
+    assert main_mod._telegram_komut_katmanini_kur(SahteNotifier(), isleyici) == "yoklama"
+    assert isleyici.basladi is True
+    assert "Webhook kaydı silinemedi" in caplog.text
+    assert "409" in caplog.text
+    assert SECRET not in caplog.text
+    assert "111:AAA" not in caplog.text
+
+
 def test_komut_katmani_http_sunucusu_yoksa_yoklama(monkeypatch):
     monkeypatch.setattr(main_mod, "TELEGRAM_WEBHOOK_SECRET", SECRET)
     monkeypatch.setattr(main_mod, "RENDER_EXTERNAL_URL", RENDER_URL)

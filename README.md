@@ -174,7 +174,7 @@ Bot, sinyal defterini **tamamen yerel** tutar: `DATA_DIR/karne_defteri.json`
 Regresyon: `test_karne.py` (30 test).
 
 **Canlı notu (Render):** `DATA_DIR` varsayılan `/tmp` olduğundan defter
-redeploy/restart'ta kaybolabilir. Bot şu anda Supabase'i **yalnız okur**:
+redeploy/restart'ta kaybolabilir. Supabase ana deposu **salt okunurdur**:
 varsa eski `state:karne_defteri` kaydı açılışta yerelle birleştirilebilir, ancak
 yeni karne verisi Supabase'e yedeklenmez. Kalıcılık gerekiyorsa uygun bir kalıcı
 disk ve `DATA_DIR` gerekir; Supabase tanımlamak tek başına yeterli değildir.
@@ -333,16 +333,23 @@ Kurulumun neresinde takıldığını tek komutla görmek için:
 
 ```bash
 python deploy_check.py --url https://<servis-adin>.onrender.com
-python deploy_check.py --url https://<servis-adin>.onrender.com --test-key <TELEGRAM_TEST_KEY>
+# Yalnız bilerek gerçek mesaj göndermek için; TELEGRAM_TEST_KEY ortamda/.env'de olmalı:
+python deploy_check.py --url https://<servis-adin>.onrender.com --test-endpoint
 ```
 
+Normal kontrolde, ortamda anahtar olsa bile `/test` çağrılmaz. `--test-endpoint`
+gerçek Telegram mesajı gönderir; HTTPS kullanın, sırrı komut satırına veya URL'ye
+yazmayın. Test anahtarlı istek, başlık başka sunucuya taşınmasın diye HTTP
+redirect'lerini izlemez.
 Her satır ✅/⚠️/❌ ile biter, ❌ satırının altında ne yapılacağı yazar; token ve
 anahtar değerleri hiçbir zaman ekrana basılmaz. Özet satırındaki `TANIMLI`,
 yalnızca ortam değişkenlerinin bulunduğunu gösterir; erişim ve teslim için
 ayrıntılı satırları okuyun. Ağ kontrolü açıksa kanalın yönetici/mesaj izni de
 sorgulanır. Çıkış kodu 0, uyarılar dahil bütün servislerin hazır olduğunu
-garantilemez. Deploy öncesi kontrol GitHub tarafındadır: `.github/workflows/ci.yml` her push'ta aynı Python 3.12 sürümüyle
-kurulumu, testleri ve `PORT` verilip `/health`'in 200 döndüğünü doğrular.
+garantilemez. GitHub CI (`.github/workflows/ci.yml`), `main`/`arena/**`
+push'larında ve PR'larda Python 3.12 ile kurulum, test ve çevrimdışı `/health`
+duman kontrolü yapar. Render'ın CI sonucunu deploy kapısı olarak kullanması için
+Dashboard ayarını ayrıca doğrulayın; patch Python sürümü farklı olabilir.
 
 Keep-alive iş akışında (`.github/workflows/keepalive.yml`) **5 dakikalık cron
 hedefi** vardır; varsayılan ping pencereleri İstanbul saatiyle 08:00–23:00 ve
@@ -378,16 +385,25 @@ yalnız saat filtresini kaldırır, 7/24 çalışma sağlamaz. Sonuçları
 
 Telegram komutları için Render **Environment** bölümüne `TELEGRAM_BOT_TOKEN` ve
 `TELEGRAM_CHAT_ID` ekleyin (secret değerleri Git'e veya sohbete koymayın).
-`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlıdır ve
-varsayılan olarak salt okunur çalışır: eski cache/durum okunabilir, fakat yeni
-OHLCV, karne, heartbeat veya genel state yazılmaz. İki ayrı opt-in vardır:
+`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlıdır; ana
+store salt okunurdur: eski cache/durum okunabilir, fakat yeni OHLCV, karne,
+heartbeat veya genel state yazılmaz. İki ayrı opt-in vardır:
 `SUPABASE_DELIVERY_WRITES=1` yalnız bekleyen teslim kuyruğunu,
 `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız günlük/haftalık piyasa yorumu
-arşivini yazar. Render'ın geçici diski restart/deploy'da yerel geçmişi,
-bekleyen bildirimleri ve cooldown durumunu
-sıfırlayabilir; kalıcı disk kullanılması ayrı yapılandırma gerektirir. Uzak
-çoklu örnek tespiti de salt okunur modda kapalıdır. Yeniden başlatılan analiz
-snapshot'ı güncel sonuç diye kullanılmaz; `/panel` yeni veriyle tarama başlatır.
+arşivini yazar. Ayrıca `NOT_AKTIF=1` ve `NOT_UZAK_YAZMA=1` (varsayılanlar)
+ile yalnız beklenti notları için dar bir uzak ayna kullanılabilir; kapatmak için
+`NOT_UZAK_YAZMA=0` kullanın. Bu ayarlar yazma başarısını garanti etmez.
+Render'ın geçici diski restart/deploy'da yerel geçmişi, bekleyen bildirimleri
+ve cooldown durumunu sıfırlayabilir. AI kuyruğuna kabul edilmiş bir kart henüz
+Telegram'a gönderilmemiş olabilir; disk silinirse iş ve kart kaybolabilir. Kalıcı
+disk kullanılması ayrı yapılandırma ve mount doğrulaması gerektirir; yalnızca bir
+dizin yolu yazmak yeterli değildir. Normal formasyon DM kuyruğu belirsiz Telegram
+isteğini yeniden deneyebilir; çift teslim olasılığı vardır. Özel Stabil/domain
+outbox'ları farklı olarak belirsiz sonucu incelemeye alır. Ayrıntılar:
+[deploy zinciri ve teslim sınırları](docs/kurulum/DEPLOYMENT_PATH.md#6-kalıcılık-ve-rollback-sınırı).
+Uzak çoklu örnek tespiti de salt okunur modda
+kapalıdır. Yeniden başlatılan analiz snapshot'ı güncel sonuç diye kullanılmaz;
+`/panel` yeni veriyle tarama başlatır.
 
 ### Takvim kaynağı ve sınırı
 
@@ -442,7 +458,7 @@ geçirme gerektirir.
 | Yol | Sorumluluk |
 |---|---|
 | `bot_data/` · `backfill_data/` · `capraz_piyasa_data/` | Seed/cache ve araştırma verileri; hangi dizinin Git'te taşındığını `git status` ile ayrıca doğrulayın. Render geçici diski kalıcı depolama değildir. |
-| `supabase_schema.sql` · `supabase_store.py` | Tek JSONB store şeması ve istemcisi. Varsayılan okuma; dar remote write ayarları ayrı opt-in'dir. |
+| `supabase_schema.sql` · `supabase_store.py` | Tek JSONB store şeması ve istemcisi. Ana store salt okunur; not aynası varsayılan açık, diğer dar yazıcılar opt-in'dir. |
 | `docs/README.md` · `docs/YAPI.md` · `docs/mimari/README.md` | Belge indeksi, depo düzeni ve runtime bağımlılık/çağrı haritası. |
 | `directional_zone_replay.py` · `run_directional_zone_replay.py` · `research/` | OB/FVG ve alarm davranışları için as-of replay/ölçüm; canlı teslim kanıtı değildir. |
 
@@ -501,8 +517,8 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
 
 - Render'ın varsayılan `DATA_DIR`'i geçici olabilir; restart/redeploy yeni yerel
   cache, bildirim kuyruğu, cooldown ve karne verisini kaybettirebilir. Supabase
-  varsayılanı salt okunurdur; iki ayrı opt-in yalnız teslim kuyruğu veya
-  `state:market_commentary:*` arşivine yazabilir.
+  ana store'u salt okunurdur; iki ayrı opt-in teslim kuyruğu veya piyasa yorumu
+  arşivine yazabilir. Not aynası da varsayılan açık ayrı bir dar yazıcıdır.
 - Public metin kuyruğu, günlük sayaç ve serileştirilebilen bekleyen grafik
   snapshot'ı yerel günlük duruma yazılır; ancak yazım/serileştirme başarısızsa,
   gün değişirse veya yerel disk silinirse restart'ta korunacağı garanti edilmez.

@@ -93,6 +93,53 @@ def test_graphic_smoke_reports_actual_resistance_state(monkeypatch, layer, level
     assert any(name == "Fotoğraf gönderilmedi" for _, name, _ in rows)
 
 
+@pytest.mark.parametrize("send", [False, True])
+def test_graphic_smoke_uses_a_unique_temporary_directory_and_cleans_it(monkeypatch, tmp_path, send):
+    """Paralel doktorlar aynı /tmp PNG'yi paylaşmaz; dosya gönderim bitince silinir."""
+    import tempfile
+    from transport import telegram as telegram_transport
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    paths = []
+    sent = []
+
+    def kare(_hisse, _tf, **kwargs):
+        path = Path(kwargs["cikti"])
+        assert path.parent.is_dir()
+        path.write_bytes(b"fake PNG")
+        paths.append(path)
+        return {"yol": str(path), "meta": {"png_kb": 1, "mum_sayisi": 2, "sure_ms": 1},
+                "kaynak": "sahte"}
+
+    def foto(path, **_kwargs):
+        assert Path(path).read_bytes() == b"fake PNG"
+        sent.append(path)
+        return True, "ok"
+
+    monkeypatch.setattr(grafik_uret, "kare_uret", kare)
+    monkeypatch.setattr(telegram_transport, "foto_gonder", foto)
+    for _ in range(2):
+        deploy_check.kontrol_grafik("fake-token", "123", send)
+        assert paths and not paths[-1].exists()
+        assert not paths[-1].parent.exists()
+    assert len(paths) == 2 and paths[0] != paths[1]
+    assert len(sent) == (2 if send else 0)
+
+
+def test_graphic_smoke_reports_unwritable_temp_directory(monkeypatch):
+    import tempfile
+
+    rows = []
+    monkeypatch.setattr(deploy_check, "satir", lambda kind, name, detail="": rows.append((kind, name, detail)))
+
+    def kullanilamaz(*_args, **_kwargs):
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", kullanilamaz)
+    deploy_check.kontrol_grafik("", "", False)
+    assert any(kind == deploy_check.FAIL and "geçici dizini" in name for kind, name, _ in rows)
+
+
 def test_graphic_smoke_redacts_secrets_from_resistance_reason(monkeypatch):
     rows = []
     monkeypatch.setattr(deploy_check, "satir", lambda kind, name, detail="": rows.append((kind, name, detail)))

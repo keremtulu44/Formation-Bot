@@ -5,7 +5,11 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+# Yerel ortam dosyaları sır içerebilir; yalnız örnek şablon izlenir.
 .env
+.env.*
+!.env.example
+*.env
 *.log
 
 # Logs ve test klasörleri - git'e eklenmesin
@@ -71,6 +75,8 @@ bot_data/f2_kuyruk.json
 # KAP alarm bağlamı SQLite WAL arşivi (runtime durum; Git'e alınmaz)
 bot_data/kap_arsiv.sqlite*
 **/kap_arsiv.sqlite*
+# AI kuyruğu canlı alarm/hedef bilgilerini ve SQLite WAL/kilit dosyalarını içerir.
+**/ai_alarm_kuyrugu.sqlite*
 
 # Simülasyon raporları (üretilen çıktı)
 raporlar/

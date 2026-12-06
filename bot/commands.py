@@ -241,10 +241,14 @@ def _bildirim_sagligi() -> dict:
         ai_kuyruk = ozet.get("ai_alarm_kuyrugu")
         if isinstance(ai_kuyruk, dict) and ai_kuyruk.get("aktif"):
             depo = ai_kuyruk.get("depo")
+            if ai_kuyruk.get("hata"):
+                nedenler.append("AI alarm kuyruğu durumu okunamadı")
             if isinstance(depo, dict) and _tam(depo.get("inceleme")):
                 nedenler.append(f"AI alarm kuyruğu inceleme: {_tam(depo['inceleme'])}")
             if ai_kuyruk.get("calisiyor") is False:
                 nedenler.append("AI alarm işçisi durdu")
+            if ai_kuyruk.get("teslim_calisiyor") is False:
+                nedenler.append("AI alarm teslim işçisi durdu")
             sayac = ai_kuyruk.get("sayaclar")
             if isinstance(sayac, dict) and _tam(sayac.get("zaman_asimi")):
                 nedenler.append(f"AI alarm süre bütçesi aşımı: {_tam(sayac['zaman_asimi'])}")
@@ -377,13 +381,13 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 Örnek filtre: /formasyonlar THYAO 4h
 
 🔎 YENİ ANALİZ VE GRAFİK
-/panel · /p · /genel · /tablo — tüm evreni analiz eder; 4 zaman dilimi ve ilk 12 aday. Örnek: /panel THYAO 1h
-/tara [HISSE] — hisseyi veya tüm evreni yeniden analiz eder. Seans dışında da çalışır.
-/grafik · /g HISSE [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil] — cache tazeliğini denetler; eksik/bayat seriyi ortak Yahoo pacer'ıyla sınırlı yenilemeyi dener. Örnek: /grafik THYAO 4s sade. TF belirtilmezse 4 kare denenir.
-/ai · /yorum HISSE [1s|2s|4s|1g] — yalnız özel DM'de canlı AI çoklu-TF teknik yorum + KAP bağlamı (AI API → Gemini #1 → Gemini #2). Örnek: /ai BIMAS 4s
-/piyasa [yenile|son|hafta] — yalnız özel DM'de XAUUSD, XAGUSD ve XU100 için kaynaklı günlük/haftalık AI piyasa yorumu. /piyasa yenile hafta haftalık sentezi yeniden kurar.
-/sohbet [mesaj] — özel DM'de /models listesinden model seç; açıkken normal mesaj yaz, yanıt aynı mesajda akar. /sohbet model <id> ile alias da seçilebilir; /sohbet kapat ile durur.
-/test [HISSE] — yalnız özel DM'de arşivle alıştırma. 4 kareden TF ve yön tahmin edin (ör. 1s aşağı). Tarih gizlidir; skor tutulmaz. Örnek: /test ASTOR
+/panel · /p · /genel · /tablo — tüm evren, 4 zaman dilimi ve ilk 12 aday. Örnek: /panel THYAO 1h
+/tara [HISSE] — hisseyi/tüm evreni yeniden analiz eder; seans dışında da çalışır.
+/grafik · /g HISSE [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil] — eski/eksik cache için sınırlı Yahoo yenilemesi dener; TF yoksa 4 kare. Örnek: /grafik THYAO 4s sade
+/ai · /yorum HISSE [1s|2s|4s|1g] — özel DM: çoklu-TF teknik AI + KAP (AI API → Gemini #1 → #2). Örnek: /ai BIMAS 4s
+/piyasa [yenile|son|hafta] — özel DM: XAUUSD, XAGUSD ve XU100 kaynaklı günlük/haftalık AI yorumu. /piyasa yenile hafta sentezi yeniler.
+/sohbet [mesaj] — özel DM: /models ile model seç, mesaj yaz; yanıt akar. /sohbet model <id> veya /sohbet kapat.
+/test [HISSE] — özel DM: 4 arşiv karesinden TF ve yön tahmini (ör. 1s aşağı); tarih gizli, skor yok. Örnek: /test ASTOR
 
 ✍️ BEKLENTİ NOTU VE PİYASA (yalnız özel DM)
 /not SEMBOL [süre] beklenti — AI veriyle karşılaştırır, ufuk günü 18:45'te hatırlatır. Örn: /not THYAO 3 gün 312,40 üstü
@@ -404,12 +408,12 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /yardim · /help · /start — bu liste
 
 🔐 YETKİ VE TESLİM
-• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum), /piyasa, /sohbet, /test ve not/genişlik komutları yalnız bu DM'dedir; gruba açılamaz. Ayrıntılı AI piyasa/haber yorumu public özete eklenmez.
-• TELEGRAM_GROUP_ID / PUBLIC_COMMAND_CHATS gruplarında yalnız YÖNETİCİ ve varsayılan okuma komutları yetkilidir. /tara, /grafik, /evet ve /hayir varsayılan kapalıdır; PUBLIC_COMMAND_EXTRA ile açılabilir. Yanıtlar geldiği sohbete gider. Grafik sonuç metni gruba ulaşamazsa DM'e hata notuyla düşebilir.
+• TELEGRAM_CHAT_ID özel DM'inde tüm komutlar çalışır. /ai (/yorum), /piyasa, /sohbet, /test, /kap, /haber ve not/genişlik yalnız DM'de; gruba açılamaz. AI piyasa/haber yorumu public özete eklenmez.
+• TELEGRAM_GROUP_ID / PUBLIC_COMMAND_CHATS gruplarında yalnız YÖNETİCİ; izinli okuma komutları varsayılan açık. /tara, /grafik, /evet ve /hayir PUBLIC_COMMAND_EXTRA ile açılır. Yanıt gruba gider; grafik sonucu ulaşamazsa DM'e hata notuyla düşebilir.
 • Kanal hedefleri komut KABUL ETMEZ; grup kurulumu için /teshis.
 
-ℹ️ Analiz sürerken /durum ilerlemeyi, listeler son tamamlanan sonucu gösterir. /panel ve /tara sırayla çalışır; en fazla 3 istek bekler. 30 dakikayı aşan bekleyen iş çalışmaz; yeniden başlatmada sıra silinir.
-15 dakikadan eski iletiler açılışta atlanabilir. Sonradan geciken /yardim ve /durum uyarıyla yanıtlanabilir; diğer eski komutlar çalıştırılmaz. Bu bot yatırım tavsiyesi vermez."""
+ℹ️ /durum ilerlemeyi, listeler son tamamlanan analizi gösterir. /panel ve /tara sırayla çalışır; en fazla 3 istek bekler. 30 dakikayı aşan iş çalışmaz, yeniden başlatmada sıra silinir.
+15 dakikadan eski iletiler açılışta atlanabilir. Geciken /yardim ve /durum uyarıyla yanıtlanabilir; diğer eski komutlar çalıştırılmaz. Bu bot yatırım tavsiyesi vermez."""
 
 
 def _komut_yardim(_arguman: str) -> str:
@@ -1580,18 +1584,28 @@ def _komut_durum(_arguman: str) -> str:
                     sayac = ai_kuyruk.get("sayaclar") if isinstance(ai_kuyruk.get("sayaclar"), dict) else {}
                     kopru = (ai_kuyruk.get("kopru_sayaclari")
                              if isinstance(ai_kuyruk.get("kopru_sayaclari"), dict) else {})
-                    gosterim += (
-                        f"\n   🤖 AI alarm kuyruğu: {depo.get('bekleyen', 0)} bekliyor · "
-                        f"{depo.get('calisan', 0)} çalışıyor · "
-                        f"{depo.get('teslim_bekleyen', 0)} teslim sırası · "
-                        f"{depo.get('inceleme', 0)} inceleme"
-                        f"\n   AI ile teslim {kopru.get('ai_ile_teslim', 0)} · "
-                        f"düz kart {kopru.get('duz_kart_teslim', 0)} · "
-                        f"süre aşımı {sayac.get('zaman_asimi', 0)} · "
-                        f"kuyruk bekleme aşımı {sayac.get('kuyruk_bekleme_asimi', 0)}"
-                    )
-                    if ai_kuyruk.get("gecici_disk"):
-                        gosterim += "\n   ⚠️ kuyruk geçici diskte: redeploy bekleyen işleri siler"
+                    if ai_kuyruk.get("hata"):
+                        gosterim += "\n   ⚠️ AI alarm kuyruğu durumu okunamadı"
+                    else:
+                        gosterim += (
+                            f"\n   🤖 AI alarm kuyruğu: {depo.get('bekleyen', 0)} bekliyor · "
+                            f"{depo.get('calisan', 0)} çalışıyor · "
+                            f"{depo.get('teslim_bekleyen', 0)} teslim sırası · "
+                            f"{depo.get('inceleme', 0)} inceleme"
+                            f"\n   AI ile teslim {kopru.get('ai_ile_teslim', 0)} · "
+                            f"düz kart {kopru.get('duz_kart_teslim', 0)} · "
+                            f"süre aşımı {sayac.get('zaman_asimi', 0)} · "
+                            f"kuyruk bekleme aşımı {sayac.get('kuyruk_bekleme_asimi', 0)}"
+                        )
+                    if ai_kuyruk.get("calisiyor") is False:
+                        gosterim += "\n   ⚠️ AI alarm işçisi durdu"
+                    if ai_kuyruk.get("teslim_calisiyor") is False:
+                        gosterim += "\n   ⚠️ AI alarm teslim işçisi durdu"
+                    if ai_kuyruk.get("gecici_disk") is True:
+                        gosterim += "\n   ⚠️ kuyruk geçici diskte: redeploy bekleyen işleri silebilir"
+                    else:
+                        gosterim += ("\n   ⚠️ kuyruk diski kalıcılığı doğrulanmadı; geçici diskte "
+                                     "bekleyen işler ve henüz gönderilmemiş kartlar kaybolabilir")
                 else:
                     gosterim += f"\n   🤖 AI alarm kuyruğu kapalı ({ai_kuyruk.get('neden') or '—'})"
             if gd.get("public_enabled"):

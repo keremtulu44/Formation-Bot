@@ -102,7 +102,7 @@ ayırma, son kapanışın orijinal bölgeye göre yerini gözetme, kısa mum hac
 teyit saymama ve verilmeyen formasyon yönünü varsaymama kuralları bulunur.
 
 Son elle hazırlanmış örnekler `ai_prompt_ornekleri/BIMAS_2026-09-25_denge_v3.txt`
-(3.999 karakter) ve `ALARK_2026-09-25_denge_v3.txt` (3.984 karakter).
+(3.999 karakter) ve `ALARK_2026-09-25_denge_v3.txt` (3.999 karakter).
 Yalnız bu kesitlere özel tarihsel, geriye dönük test metinleridir; gerçek alarm
 veya otomatik üretim değildir. v2 dosyaları önceki talimatla arşivlenmiştir.
 Dört TF'de gösterilen yapı olayları, OB sınırları ve hacim rozetleri korunur.

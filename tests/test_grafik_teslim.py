@@ -1083,3 +1083,23 @@ def test_grafik_public_veya_grup_chat_id_yapilandirmasinda_reddedilir(
     ok, neden = notifier.grafik_dosya_gonder(str(yol))
     assert not ok and "yalnız DM" in neden
     assert not cagrilar and not yol.exists()
+
+
+@pytest.mark.parametrize("ham", ["nan", "inf", "-inf"])
+def test_sonlu_olmayan_ortam_sayilari_guvenli_varsayilana_duser(monkeypatch, ham):
+    import config
+
+    monkeypatch.setenv("TEST_BOZUK_SAYI", ham)
+    assert config._env_float("TEST_BOZUK_SAYI", 1.5) == 1.5
+    assert config._sayi_env("TEST_BOZUK_SAYI", -3.0) == -3.0
+    assert grafik._ortam_sayi("TEST_BOZUK_SAYI", 6.0) == 6.0
+
+
+def test_sonsuz_grafik_ayari_config_importunu_bozmaz(monkeypatch):
+    monkeypatch.setenv("GRAFIK_MUM_MAKS", "inf")
+    monkeypatch.setenv("TV_ZAMAN_ASIMI_SN", "inf")
+    kod = "import config; print(config.GRAFIK_MUM_MAKS, config.TV_ZAMAN_ASIMI_SN)"
+    cevap = subprocess.run([sys.executable, "-c", kod], cwd=str(KOK),
+                           capture_output=True, text=True, timeout=30)
+    assert cevap.returncode == 0, cevap.stderr
+    assert cevap.stdout.strip() == "80 25.0"

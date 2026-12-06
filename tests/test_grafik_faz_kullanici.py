@@ -638,3 +638,49 @@ def test_faz1_gercek_karede_son_mumun_rozeti_cizilir():
         assert esik_dusuk < esik
     assert kare > 0, "hiç gerçek kare üretilemedi"
 
+
+@pytest.mark.parametrize("ham, beklenen", [
+    ("3", 3), ("0", 0), ("-1", 0), ("bozuk", 6), ("nan", 6), ("inf", 6),
+])
+def test_rvol_toplam_tavan_ortamdan_okunur_ve_guvenlidir(monkeypatch, ham, beklenen):
+    monkeypatch.setenv("GRAFIK_RVOL_ROZET_MAKS", ham)
+    monkeypatch.setenv("GRAFIK_RVOL_ROZET_DUSUS_MAKS", "0")
+    _, ax = _eksen(60)
+    sayac = grafik._rvol_rozetleri(
+        ax, {"serit": {"degerler": [3.0] * 60}}, 60, [99.0] * 60,
+    )
+    assert sayac["artis"] == beklenen
+    assert sayac["dusus"] == 0
+
+
+@pytest.mark.parametrize("artis, dusus, beklenen_bar", [(55, 59, 59), (59, 55, 59)])
+def test_cakisan_iki_taze_yonde_en_yeni_mum_oncelikli(artis, dusus, beklenen_bar):
+    _, ax = _eksen(60)
+    degerler = [1.0] * 60
+    degerler[artis], degerler[dusus] = 3.0, 0.2
+    sayac = grafik._rvol_rozetleri(ax, {"serit": {"degerler": degerler}}, 60, [99.0] * 60)
+    assert sayac["artis"] + sayac["dusus"] == 1
+    assert sayac["taze_artis"] == (beklenen_bar if artis == beklenen_bar else None)
+    assert sayac["taze_dusus"] == (beklenen_bar if dusus == beklenen_bar else None)
+
+
+def test_rvol_aralik_cakismasi_sonraki_kuruma_adayina_yer_acar(monkeypatch):
+    monkeypatch.setenv("GRAFIK_RVOL_ROZET_DUSUS_MAKS", "2")
+    _, ax = _eksen(60)
+    degerler = [1.0] * 60
+    degerler[10], degerler[55], degerler[59] = 0.2, 0.1, 0.4
+    sayac = grafik._rvol_rozetleri(ax, {"serit": {"degerler": degerler}}, 60, [99.0] * 60)
+    assert sayac["dusus"] == 2
+    assert {rozet["bar"] for rozet in sayac["rozetler"]} == {10, 59}
+
+
+def test_cizilemeyen_rozet_diger_adaylarin_yerini_rezerve_etmez():
+    _, ax = _eksen(60)
+    degerler = [1.0] * 60
+    degerler[52], degerler[58] = 9.0, 3.0
+    dusukler = [None] * 60
+    dusukler[50] = 99.0  # 52 çizilebilir, 58'in komşuluğunda veri yok
+    sayac = grafik._rvol_rozetleri(ax, {"serit": {"degerler": degerler}}, 60, dusukler)
+    assert sayac["artis"] == 1
+    assert [rozet["bar"] for rozet in sayac["rozetler"]] == [52]
+    assert sayac["taze_artis"] is None

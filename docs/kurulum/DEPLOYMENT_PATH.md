@@ -95,10 +95,17 @@ Render liveness yanıtı gelebilir.
   Eski Dashboard servisinde `TAVILY_API_KEY` kalmışsa kod bunu okumaz: kaldırıp
   yerine secret olarak `EXA_API_KEY` girin; eski isim uyumluluk alias'ı değildir.
 - `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` eski uzak veriyi okumak için
-  opsiyoneldir; servis anahtarı secret'tır. Yeni yazma varsayılan kapalıdır.
-  `SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
-  `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
-  anahtarlarını ayrı ayrı opt-in yazar.
+  opsiyoneldir; servis anahtarı secret'tır (`SUPABASE_SECRET_KEY` de desteklenir).
+  Ana store yeni genel durum yazmaz. `NOT_AKTIF=1` ve `NOT_UZAK_YAZMA=1`
+  varsayılanları, uygun kimlik bilgileri varsa yalnız `state:beklenti_notlari`
+  için dar bir yazıcı kurar. `SUPABASE_DELIVERY_WRITES=1` yalnız
+  `state:notification_delivery`, `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız
+  `state:market_commentary:*` için ayrı opt-in yazıcılardır. Bu kısıtlar
+  **uygulama katmanındadır**, veritabanı rolünün yetkilerini daraltmaz:
+  `service_role` RLS'i atlayabilir ve mevcut ACL'lerde daha geniş yetkilere sahip
+  olabilir. `supabase_schema.sql` içindeki GRANT, eski fazla hakları kaldırmaz.
+  Ayarların varlığı, tablo izinleri veya yazma başarısının kanıtı değildir;
+  erişimi ve olası yetki daraltmayı diğer istemcilerle birlikte gözden geçirin.
 
 Environment örneği ve kodla karşılaştırma: [`.env.example`](../../.env.example),
 [`config.py`](../../config.py), [`deploy_check.py`](../../deploy_check.py) ve
@@ -145,9 +152,11 @@ deploy etmez.
    beklenen deploy commit'iyle eşleştirin; startup tamamlandıktan sonra `/ready`
    için HTTP 200 bekleyin.
 4. `python deploy_check.py --url https://<servis>.onrender.com` ile dışarıdan
-   health/commit ve yapılandırılmış servis kontrollerini çalıştırın. Uyarıları ve
-   kontrol edilen alanların kapsamını okuyun; bu komut da gerçek Telegram teslimini
-   tek başına ispatlamaz.
+   health/commit ve yapılandırılmış servis kontrollerini çalıştırın. Bu varsayılan
+   kontrolde test anahtarı ortamda bulunsa da `/test` çağrılmaz; uyarılar ve
+   atlanan kontroller gerçek Telegram teslimini tek başına ispatlamaz. Bilerek
+   gerçek test mesajı istenirse ortamda/.env'de `TELEGRAM_TEST_KEY` ile ayrıca
+   `--test-endpoint` kullanılabilir; sırrı komut satırına yazmayın.
 5. Render loglarında startup hatası/worker hatası olmadığına bakın. Sonra özel
    Telegram DM'de `/durum` ve uygun durumda `/piyasa` ile ürün yolunu ayrıca
    kontrol edin. Exa, ApiWrapper ve Telegram gerçek istekleri ancak bu açık canlı
@@ -157,9 +166,25 @@ deploy etmez.
 
 Render'daki varsayılan `DATA_DIR` (`/tmp/formation-bot-data`) geçicidir; yeniden
 başlatma/redeploy sonrasında yerel raporlar, KAP arşivi, teslim/outbox durumu veya
-cache kaybolabilir. Blueprint tek başına kalıcı disk bağlamaz. İhtiyaç varsa
-kalıcı disk ve doğru `DATA_DIR`'i ayrıca tasarlayın ya da yalnız belgelenen dar
-Supabase write opt-in'lerini açın; genel state yazımı açılmış sayılmaz.
+cache kaybolabilir. Bekleyen AI işi kabul edildiğinde kart **henüz gönderilmemiş**
+olabilir; geçici disk silinirse hem iş hem gönderilmemiş kart kaybolabilir. Dar
+DM teslim yedeği AI SQLite kuyruğunu veya public/diğer yerel kuyrukları yedeklemez.
+Blueprint tek başına kalıcı disk bağlamaz. İhtiyaç varsa uygun disk/mount ile hem
+`DATA_DIR` hem ayrı ayarlanmışsa `AI_ALARM_KUYRUK_DIZINI` doğrulanmalıdır. Bir yol
+belirlemek, o yolun kalıcı olduğunu kanıtlamaz. Yalnız belgelenen Supabase dar
+aynalara güvenilebilir; genel state yazımı açılmış sayılmaz ve her aynanın yazma
+başarısı ayrıca doğrulanmalıdır.
+
+**Teslim/yeniden deneme sınırı:** AI işinin `complete` olması, sonucun teslim
+katmanına aktarıldığını gösterir; Telegram mesajı ulaştı demek değildir. Özel
+Stabil/domain outbox'ları belirsiz sonucu yerel dosya korunursa incelemeye alır.
+Normal formasyon DM teslim kuyruğu ise timeout gibi belirsiz hatalarda yeniden
+deneyebilir; Telegram ilk isteği işlemişse çift mesaj mümkündür. Politikayı
+operasyon gereksinimine göre ayrıca değerlendirin; kesin-bir-kez garantisi yoktur.
+Kapanışta işçi en çok 5 saniye beklenir; devam eden teslimin depo kilidi süreç
+yaşadığı sürece tutulur, ama süreç normal çıkarsa veya zorla durdurulursa daemon
+iş de yarıda kalabilir. Bu süre Render'ın kapanış sınırını veya kalıcı diski
+kanıtlamaz.
 
 Sorun halinde önce Render **Deploys/Events** ve `/health` commit alanını kontrol
 edin. Gerekirse Dashboard'dan önceki bilinen iyi commit/deploy'a geri dönüp aynı

@@ -4,10 +4,11 @@ Bu modül Telegram'a GÖNDERMEZ ve canlı akışı kendiliğinden değiştirmez.
 `process` AI çağrısını yürütür, `handoff` sonucu teslim katmanına (idempotent
 outbox) devreder. İki kural kalıcıdır:
 
-  * Kuyruğa alınamayan alarm kaybolmaz; çağıran düz kartı hemen gönderir.
-  * Telegram'ın kesin bir kez teslim garantisi yoktur. Bu tablo Telegram ACK'i
-    sayılmaz; belirsiz gönderimler teslim katmanında "inceleme"ye düşer ve
-    otomatik tekrarlanmaz.
+  * Kuyruğa alınamayan alarm için çağıran senkron AI/düz kart yedeğine döner;
+    bu yol bekleyebilir ve Telegram teslimi yine ayrıca doğrulanmalıdır.
+  * Telegram'ın kesin bir kez teslim garantisi yoktur; bu tablo Telegram ACK'i
+    sayılmaz. Özel alarm outbox'ları belirsiz gönderimi incelemeye alır; normal
+    formasyon DM kuyruğu başarısız/belirsiz istekleri yeniden deneyebilir.
 
 SQLite dosyası geçici diskte duruyorsa redeploy kalıcılığı yoktur: bekleyen
 işler yeni diskte bulunmaz. Kalıcı disk bağlanırsa yol ayarı ile oraya yazılır.
@@ -38,7 +39,7 @@ _COLUMNS = ("id", "target", "payload", "state", "result", "created", "updated",
 
 
 class QueueFull(RuntimeError):
-    """Kuyruk derinliği dolu; çağıran düz kartı hemen göndermelidir."""
+    """Kuyruk derinliği dolu; çağıran senkron yedek yoluna dönebilir."""
 
 
 class AlarmJobStore:
@@ -322,6 +323,7 @@ class AlarmJobWorker:
             raise ValueError("Süreler pozitif olmalı")
         self._stop = threading.Event()
         self._wake = threading.Event()
+        self._lifecycle_lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._handoff_thread: threading.Thread | None = None
         self._lock = threading.Lock()
@@ -336,24 +338,47 @@ class AlarmJobWorker:
         }
 
     def start(self) -> None:
-        if self._thread and self._thread.is_alive():
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, name="ai-alarm-worker", daemon=True)
-        self._handoff_thread = threading.Thread(target=self._run_handoff, name="ai-alarm-handoff",
-                                                daemon=True)
-        self._thread.start()
-        self._handoff_thread.start()
+        with self._lifecycle_lock:
+            ana_canli = bool(self._thread and self._thread.is_alive())
+            teslim_canli = bool(self._handoff_thread and self._handoff_thread.is_alive())
+            if ana_canli or teslim_canli:
+                if ana_canli and teslim_canli and not self._stop.is_set():
+                    return
+                # Önceki handoff hâlâ ağda olabilir. Stop bayrağını silip yeni
+                # döngü açmak aynı hazır işi iki kez teslime sokabilir.
+                raise RuntimeError("Önceki AI alarm işçisi veya teslim döngüsü henüz durmadı")
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, name="ai-alarm-worker", daemon=True)
+            self._handoff_thread = threading.Thread(target=self._run_handoff, name="ai-alarm-handoff",
+                                                    daemon=True)
+            self._thread.start()
+            self._handoff_thread.start()
 
     def wake(self) -> None:
         self._wake.set()
 
-    def stop(self, timeout: float = 5.0) -> None:
-        self._stop.set()
-        self._wake.set()
-        for thread in (self._thread, self._handoff_thread):
-            if thread is not None:
-                thread.join(timeout)
+    def stop(self, timeout: float = 5.0) -> bool:
+        """Yeni işi durdur; süre içinde döngüler bittiyse True döndür.
+
+        Başlamış bir teslim ağ çağrısı iptal edilemez. False durumunda depoyu
+        kapatıp sahiplik kilidini bırakmak başka bir işçinin aynı işi yeniden
+        teslim etmesine yol açabilir; çağıran `wait_stopped` sonrasını beklemeli.
+        AI işlem thread'leri teslim yapmaz ve bu beklemeye dahil değildir.
+        """
+        with self._lifecycle_lock:
+            self._stop.set()
+            self._wake.set()
+            return self.wait_stopped(timeout)
+
+    def wait_stopped(self, timeout: float | None = None) -> bool:
+        """İşçi ve teslim döngülerinin bitişini bekle (None = sınırsız)."""
+        deadline = None if timeout is None else time.monotonic() + max(0.0, float(timeout))
+        threads = (self._thread, self._handoff_thread)
+        for thread in threads:
+            if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+                remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
+                thread.join(remaining)
+        return all(thread is None or not thread.is_alive() for thread in threads)
 
     def idle(self) -> bool:
         with self._lock:
@@ -370,6 +395,7 @@ class AlarmJobWorker:
             counters = dict(self._counters)
         return {
             "calisiyor": bool(self._thread and self._thread.is_alive()),
+            "teslim_calisiyor": bool(self._handoff_thread and self._handoff_thread.is_alive()),
             "eszamanli": self.concurrency,
             "aktif_is": active,
             "yetim_is": orphans,
@@ -408,7 +434,7 @@ class AlarmJobWorker:
                 expired = self.store.expire_stale_pending(self.max_wait)
                 if expired:
                     self._count("kuyruk_bekleme_asimi", expired)
-                    logger.warning("AI alarm kuyruğunda %d iş bekleme sınırını aştı; düz kartla teslim edilecek",
+                    logger.warning("AI alarm kuyruğunda %d iş bekleme sınırını aştı; düz kart teslime hazırlanacak",
                                    expired)
                 self._reap_and_enforce()
                 self._fill_slots()
@@ -435,7 +461,7 @@ class AlarmJobWorker:
                     continue
                 if moved:
                     self._count("zaman_asimi")
-                    logger.warning("AI alarm işi süre bütçesini aştı (%s); düz kart gönderilecek", job["id"])
+                    logger.warning("AI alarm işi süre bütçesini aştı (%s); düz kart teslime hazırlanıyor", job["id"])
                 if thread.is_alive():
                     with self._lock:
                         self._orphaned.append(thread)
@@ -449,7 +475,8 @@ class AlarmJobWorker:
         while not self._stop.is_set():
             with self._lock:
                 capacity = self.concurrency - len(self._active)
-                orphans_ok = len(self._orphaned) < self.max_orphans
+                # 0, yeni işleri tümden durdurmak değil: yetim varken bekle.
+                orphans_ok = len(self._orphaned) < max(1, self.max_orphans)
             if capacity <= 0 or not orphans_ok:
                 return
             job = self.store.claim()

@@ -1,8 +1,8 @@
 """AI alarm kuyruğu canlı akış testleri (Telegram'a gerçek istek gitmez).
 
-Kapsam: kuyruğa almada kayıpsızlık, yeniden başlatma, süre aşımı, geç AI
-yanıtı, eşzamanlı işler, tekrarlar, hedef değişimi, hata sonrası düz kart,
-belirsiz gönderimin tekrarlanmaması ve teslim durumlarının görünürlüğü.
+Kapsam: yerel kuyruğa alma, yeniden başlatma, süre aşımı, geç AI yanıtı,
+eşzamanlı işler, tekrarlar, hedef değişimi, hata sonrası düz kart ve teslim
+durumlarının görünürlüğü. Normal DM teslim kuyruğunun ayrı retry davranışı da sınanır.
 """
 from __future__ import annotations
 
@@ -218,6 +218,60 @@ def kuyruk(tmp_path, monkeypatch):
     bridge.durdur()
 
 
+@pytest.mark.parametrize("handoff_sonucu,beklenen", [
+    ("complete", "complete"), ("retry", "ready"), ("review", "review"),
+])
+def test_kapanis_devam_eden_teslimin_depo_kilidini_erken_birakmaz(
+        kuyruk, tmp_path, monkeypatch, handoff_sonucu, beklenen):
+    """Yavaş Telegram teslimi sürerken aynı dosyadan ikinci işçi başlatılamaz."""
+    from ai_prompt.alarm_queue import AlarmJobStore, AlarmJobWorker
+
+    path = tmp_path / "handoff.sqlite"
+    store = AlarmJobStore(path)
+    assert store.submit("a", "dm:1", {})
+    assert store.claim()["id"] == "a"
+    assert store.ready("a", {"text": "ok"})
+    basladi, birak = threading.Event(), threading.Event()
+
+    def handoff(_job):
+        basladi.set()
+        birak.wait(5)
+        return handoff_sonucu
+
+    worker = AlarmJobWorker(store, lambda _job: {}, handoff, interval=0.01)
+    worker.start()
+    monkeypatch.setattr(bridge, "_RUNTIME", bridge._Runtime(store, worker, _DummyNotifier()))
+    original_stop = worker.stop
+    monkeypatch.setattr(worker, "stop", lambda _timeout: original_stop(0.05))
+    try:
+        assert basladi.wait(2)
+        bridge.durdur()  # sınırlı bekleme biter; teslim halen bloklu
+        assert worker._handoff_thread.is_alive()
+        with pytest.raises(RuntimeError, match="başka bir süreç"):
+            AlarmJobStore(path)
+        birak.set()
+
+        def acilabildi_mi():
+            try:
+                reopened = AlarmJobStore(path)
+            except RuntimeError:
+                return False
+            try:
+                return reopened.get("a")["state"] == beklenen
+            finally:
+                reopened.close()
+
+        assert _bekle(acilabildi_mi, 3)
+    finally:
+        # Başlangıç assertion'ı başarısız olsa bile işçiyi ve depo kilidini
+        # sonraki testlere taşımayalım. Üretimde gecikmiş kapatma ayrı daemon'dadır.
+        birak.set()
+        if bridge._runtime() is not None:
+            bridge.durdur()
+        original_stop(3)
+        _bekle(lambda: store._owner_lock.closed, 3)
+
+
 # --- Formasyon yolu -----------------------------------------------------------
 
 def test_formasyon_kuyruga_alinir_tarama_beklemez_ve_ai_karti_tek_mesaj_gider(
@@ -352,7 +406,8 @@ def test_yeniden_baslatma_bekleyen_isi_kaybetmez(kuyruk, telegram, monkeypatch):
     assert _bekle(lambda: len(telegram) >= 2)
     assert len(telegram) == 2
     assert all(c["text"] == _ai_metni("BIMAS") for c in telegram)
-    assert kuyruk.durum()["depo"]["tamamlanan"] == 1
+    # Ağ isteğinin kaydedilmesi, işçinin SQLite durumunu tamamlamasından öncedir.
+    assert _bekle(lambda: kuyruk.durum()["depo"]["tamamlanan"] == 1)
 
 
 def test_eszamanli_isler_her_biri_bir_kez_teslim_edilir(kuyruk, telegram, monkeypatch):
@@ -426,6 +481,26 @@ def test_hedef_degisirse_gonderim_yapilmaz_ve_incelemede_kalir(kuyruk, telegram,
     assert saglik["durum"] == "inceleme"
 
 
+@pytest.mark.parametrize("queue,reason", [
+    ({"aktif": True, "hata": "OperationalError"}, "AI alarm kuyruğu durumu okunamadı"),
+    ({"aktif": True, "calisiyor": True, "teslim_calisiyor": False}, "AI alarm teslim işçisi durdu"),
+])
+def test_ai_kuyruk_durum_hatasi_saglikta_inceleme_olur(monkeypatch, queue, reason):
+    """Kayıp durum veya ölü teslim işçisi /health'te sessizce yeşil görünmez."""
+    from bot.commands import _bildirim_sagligi
+
+    notifier = SimpleNamespace(enabled=True, public_enabled=False,
+                               gonderim_durumu=lambda: {"ai_alarm_kuyrugu": queue})
+    monkeypatch.setattr(main_mod, "_notifier_ref", notifier)
+    saglik = _bildirim_sagligi()
+    assert saglik["durum"] == "inceleme"
+    assert reason in saglik["nedenler"]
+    mesaj = main_mod._komut_durum("")
+    assert reason in mesaj
+    if "hata" in queue:
+        assert "0 bekliyor" not in mesaj
+
+
 def test_kuyruk_bekleme_siniri_ai_calismadan_duz_kart(kuyruk, telegram, monkeypatch):
     monkeypatch.setattr(config, "AI_ALARM_ESZAMANLI", 1)
     monkeypatch.setattr(config, "AI_ALARM_KUYRUK_BEKLEME_SN", 0.3)
@@ -472,7 +547,7 @@ def test_teslim_aktarimi_basarisizsa_is_hazir_kalir_sonra_teslim_edilir(
     assert {c["chat_id"] for c in telegram} == {"1001", "-100999"}
 
 
-def test_belirsiz_dm_gonderimi_isci_tarafindan_tekrarlanmaz(kuyruk, monkeypatch):
+def test_belirsiz_dm_ai_isinde_tekrarlanmaz_ama_teslim_kuyrugu_yeniden_deneyebilir(kuyruk, monkeypatch):
     cagrilar: list[dict] = []
 
     class _Yanit:
@@ -501,6 +576,12 @@ def test_belirsiz_dm_gonderimi_isci_tarafindan_tekrarlanmaz(kuyruk, monkeypatch)
     assert sum(1 for c in cagrilar if c["chat_id"] == "1001") == 1
     assert notifier._delivery.status()["pending"] == 1
     assert kuyruk.durum()["depo"]["teslim_bekleyen"] == 0
+    # Ayrı normal DM FIFO'su hata belirsiz olsa da ileride yeniden dener.
+    # force yalnız 30 sn backoff'u atlar; gerçek ağ isteği yapılmaz. İlk
+    # isteği Telegram işlemişse bu politika çift mesaj üretebilir.
+    notifier._delivery.flush(force=True)
+    assert sum(1 for c in cagrilar if c["chat_id"] == "1001") == 2
+    assert notifier._delivery.status()["pending"] == 1
 
 
 def test_kuyruk_kapali_iken_alarmlar_duz_kartla_gider(telegram, monkeypatch):
@@ -557,13 +638,35 @@ def test_teslim_durumlari_gonderim_durumunda_gorunur(kuyruk, telegram, monkeypat
 
     gd = notifier.gonderim_durumu()["ai_alarm_kuyrugu"]
     assert gd["aktif"] is True and gd["calisiyor"] is True
+    assert gd["teslim_calisiyor"] is True
     assert gd["depo"]["calisan"] == 1
     assert gd["depo"]["yol"].endswith("ai_alarm_kuyrugu.sqlite")
-    assert gd["gecici_disk"] is False  # kalıcı dizin açıkça verildi
+    # Dizin verilmesi (burada geçici tmp_path) kalıcı disk kanıtı değildir.
+    assert gd["gecici_disk"] is None
+    assert gd["disk_kaliciligi"] == "dogrulanmadi"
     assert gd["eszamanli"] == 3 and gd["is_butcesi_sn"] == 30
+
+    monkeypatch.setattr(main_mod, "_notifier_ref", notifier, raising=False)
+    mesaj = main_mod._komut_durum("")
+    assert "kuyruk diski kalıcılığı doğrulanmadı" in mesaj
+    assert "bekleyen işler" in mesaj
 
     bekle.set()
     assert _bekle(lambda: notifier.gonderim_durumu()["ai_alarm_kuyrugu"]["depo"]["tamamlanan"] == 1)
+
+
+@pytest.mark.parametrize("ozel_kuyruk_dizini", [False, True])
+def test_kuyruk_yolundan_disk_kaliciligi_cikarilmaz(kuyruk, tmp_path, monkeypatch, ozel_kuyruk_dizini):
+    """Gerek açık kuyruk yolu gerek DATA_DIR devri için mount kontrolü şarttır."""
+    override = tmp_path / "explicit" if ozel_kuyruk_dizini else ""
+    monkeypatch.setattr(config, "AI_ALARM_KUYRUK_DIZINI", str(override))
+    notifier = _DummyNotifier()
+    assert kuyruk.baslat(notifier, data_dir=str(tmp_path / "data"))
+    durum = kuyruk.durum()
+    expected_dir = override if ozel_kuyruk_dizini else tmp_path / "data"
+    assert durum["depo"]["yol"] == str(expected_dir / "ai_alarm_kuyrugu.sqlite")
+    assert durum["gecici_disk"] is None
+    assert durum["disk_kaliciligi"] == "dogrulanmadi"
 
 
 # --- Stabil 4s yolu -----------------------------------------------------------

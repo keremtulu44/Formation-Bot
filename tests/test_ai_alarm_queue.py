@@ -110,6 +110,49 @@ def test_timeout_handoff_ignores_late_ai_result(tmp_path):
         store.close()
 
 
+def test_worker_yavas_teslim_bitmeden_yeniden_baslatilamaz(tmp_path):
+    """Durdurulmuş ana döngü, hâlâ çalışan teslim döngüsünü çoğaltmamalı."""
+    import threading
+    from ai_prompt.alarm_queue import AlarmJobWorker
+
+    store = AlarmJobStore(tmp_path / "jobs.sqlite")
+    store.submit("a", "dm:1", {})
+    assert store.claim()
+    assert store.ready("a", {"text": "ok"})
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+
+    def handoff(job):
+        calls.append(job["id"])
+        entered.set()
+        release.wait(5)
+        return True
+
+    worker = AlarmJobWorker(store, lambda job: {}, handoff, interval=0.01)
+    worker.start()
+    old_handoff = worker._handoff_thread
+    try:
+        assert entered.wait(2)
+        assert worker.stop(0.05) is False
+        worker._thread.join(2)
+        assert not worker._thread.is_alive()
+        assert old_handoff.is_alive()
+        with pytest.raises(RuntimeError, match="teslim"):
+            worker.start()
+        assert worker._stop.is_set()
+        release.set()
+        assert worker.wait_stopped(3)
+        assert store.get("a")["state"] == "complete"
+        worker.start()  # Eski döngüler durduktan sonra tekrar kullanılabilir.
+        assert worker.stop(3)
+        assert calls == ["a"]
+    finally:
+        release.set()
+        worker.stop(3)
+        old_handoff.join(3)
+        store.close()
+
+
 def test_handoff_failure_remains_ready_for_retry(tmp_path):
     import threading
     import time
@@ -371,3 +414,41 @@ def test_alarm_wrapper_hizli_hata_verirse_gemini_kalan_sureyi_kullanir():
                                max_wall_seconds_per_provider=420)
     assert result["ok"] is True
     assert budgets == [("api_wrapper", 420), ("gemini_free_1", 415)]
+
+
+def test_sifir_yetim_siniri_normal_isi_engellemez_ama_yetimi_bekler(tmp_path):
+    import threading
+    from ai_prompt.alarm_queue import AlarmJobWorker
+
+    store = AlarmJobStore(tmp_path / "jobs.sqlite")
+    store.submit("a", "dm:1", {})
+    store.submit("b", "dm:1", {})
+    started, release, timed_out, second = (threading.Event() for _ in range(4))
+
+    def process(job):
+        if job["id"] == "a":
+            started.set()
+            release.wait(5)
+        else:
+            second.set()
+        return {"text": job["id"]}
+
+    def handoff(job):
+        if job["id"] == "a" and job["error"] == "timeout":
+            timed_out.set()
+        return True
+
+    worker = AlarmJobWorker(store, process, handoff, timeout=0.2, interval=0.01,
+                            concurrency=1, max_orphans=0)
+    worker.start()
+    try:
+        assert started.wait(3)  # yetim yokken ilk iş başlamalı
+        assert timed_out.wait(3)
+        assert not second.wait(0.1)  # çalışan geç sonuç varken yeni iş başlamaz
+        release.set()
+        assert second.wait(3)  # geç iş bitince kuyruk yeniden akar
+        assert _durum_bekle(store, "b", "complete")
+    finally:
+        release.set()
+        worker.stop()
+        store.close()

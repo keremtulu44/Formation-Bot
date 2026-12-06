@@ -2,6 +2,7 @@
 # BIST Formasyon Botu - Konfigürasyon
 # Pine v0.4.6 FINAL EXPORT birebir - matematik düzgün, yüzdeye göre oynama yok
 
+import math
 import os
 from datetime import date, time
 import pytz
@@ -163,7 +164,8 @@ try:
 except ValueError:
     TV_BAR_SAYISI = 500
 try:
-    TV_ZAMAN_ASIMI_SN = max(1.0, float(os.getenv("TV_ZAMAN_ASIMI_SN", "25")))
+    _tv_zaman_asimi = float(os.getenv("TV_ZAMAN_ASIMI_SN", "25"))
+    TV_ZAMAN_ASIMI_SN = max(1.0, _tv_zaman_asimi) if math.isfinite(_tv_zaman_asimi) else 25.0
 except ValueError:
     TV_ZAMAN_ASIMI_SN = 25.0
 
@@ -223,7 +225,8 @@ def evren_ozeti(semboller=None, ayrinti: bool = True) -> str:
 # Yahoo Finance istek temposu. Kısa istek aralığı + grup molası; paralel istek yok.
 def _env_float(name: str, default: float) -> float:
     try:
-        return max(0.0, float(os.getenv(name, str(default))))
+        value = float(os.getenv(name, str(default)))
+        return max(0.0, value) if math.isfinite(value) else default
     except (TypeError, ValueError):
         return default
 
@@ -512,7 +515,8 @@ def telegram_webhook_runtime_secret(environ=None):
 
 # --- PUBLIC KANAL ve ÖZET ---
 TELEGRAM_CHANNEL_ID = os.getenv("TELEGRAM_CHANNEL_ID", "").strip()
-SUMMARY_HOURS = "18:45"  # İstanbul saati, virgülle ayrılmış (V1: yalnız 18:45 kapanış özeti)
+# İstanbul saati; ek sabah/gündüz özetleri virgülle belirtilir. Kapanış ayrı ayarlanır.
+SUMMARY_HOURS = (os.getenv("SUMMARY_HOURS") or "18:45").strip() or "18:45"
 DEFERRED_ALERT_DIGEST_TIME = os.getenv("DEFERRED_ALERT_DIGEST_TIME", "18:45").strip()
 # Ayrı AI ürünüdür: public özet ve mevcut 18:45/20:00 mesajları değişmeden kalır.
 MARKET_COMMENTARY_ENABLED = _env_bayrak("MARKET_COMMENTARY_ENABLED", "1")
@@ -773,7 +777,8 @@ DEVLAMLILIK_AKTIF = os.getenv("DEVLAMLILIK_AKTIF", "1").strip().lower() not in (
 
 def _sayi_env(ad: str, varsayilan: float) -> float:
     try:
-        return float(os.getenv(ad, str(varsayilan)))
+        deger = float(os.getenv(ad, str(varsayilan)))
+        return deger if math.isfinite(deger) else varsayilan
     except (TypeError, ValueError):
         return varsayilan
 
@@ -830,8 +835,8 @@ def _varsayilan_data_dir() -> str:
     Neden: `bot_data/` git-tracked ve canlı sunucuda her taramada yeniden yazılıyor;
     `git pull`/deploy çakışıyordu. Artık:
       - `DATA_DIR` env verilirse o kullanılır,
-      - Render/konteynerde repo geçici olduğu için `/tmp/formation-bot-data`
-        (kalıcı veri zaten Supabase'de),
+      - Render'da `/tmp/formation-bot-data` kullanılır; bu varsayılan geçicidir,
+        Supabase ana deposu genel yeni durumun kalıcı yedeği değildir,
       - yerel/systemd kurulumda `/var/lib/formation-bot/data`, yazılamıyorsa
         `~/.formation-bot/data`, o da olmazsa son çare `./bot_data`.
     Repodaki `bot_data/*.json` örnek/seed verisi README'de anlatıldığı gibi yalnız

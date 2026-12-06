@@ -14,7 +14,7 @@ Hacim (motor): 25.09 15:30 A×2,0; 17.09 10:30 A×3,84; 22.09 17:30 K×0,32; 16.
 2H | Kapanış: 1H ile aynı
 Dış yapı: 08.09 09:30 BOS ↑113,50; 15.09 11:30 CHoCH ↓109,90. WL 104,20.
 OB: +101,50–104,80; −109,90–111,20; +100,90–102,30.
-Formasyon: aday yok. FVG çalıştırılmadı. Hacim (motor): 25.09 15:30 A×2,02; 22.09 17:30 K×0,19; 17.09 09:30 A×2,5.
+Formasyon: aday yok. FVG çalıştırılmadı. Hacim (motor): 25.09 15:30 A×2,02; 22.09 17:30 K×0,19; 14.09 17:30 K×0,35; 17.09 09:30 A×2,5.
 
 4H | Kapanış: 1H ile aynı
 Dış yapı: 19.08 09:30 BOS ↑107,60; 19.08 17:30 BOS ↑105,00; 04.09 17:30 BOS ↑111,30; 08.09 13:30 BOS ↑113,50; 15.09 09:30 CHoCH ↓109,90. WL 104,20.
@@ -25,7 +25,7 @@ Hacim (yerel): 21.09 13:30 A×2,05; 25.09 17:30 K×0,26; 27.08 17:30 K×0,12; 20
 1D | Kapanış 25.09 18:30 106,80
 Dış yapı: 16.09 00:00 BOS ↓104,80. +OB 100,90–102,60. Formasyon: aday yok. Hacim (yerel): 21.08 00:00 A×2,04; 10.09 00:00 K×0,49. Stabil destek 101,50.
 
-4H REPLAY | OB teması orijinal bant/OHLC örtüşmesi; ardışık temaslar tek grup. Öncesi bilinmez; ayrıntılar seçilidir. Saat=mum açılışı, değer=kapanış; sonraki=sonraki mumun kapanışı.
+4H REPLAY | OB teması orijinal bant/OHLC örtüşmesi; ardışık temaslar tek grup. Öncesi bilinmez; ayrıntılar seçili. Saat=mum açılışı, değer=kapanış; sonraki=izleyen mum kapanışı.
 +OB 101,50–106,00: son kapanış orijinal bölge üstünde; 2 epizot; kullanılabilir 17.09 17:30; kalan 101,50–103,30.
 1: 21.09 09:30=106,10, 13:30=107,80; sonraki 17:30=107,80.
 2: 24.09 13:30–25.09 13:30, 4 mum; son 3 kapanış 24.09 17:30=105,20, 25.09 09:30=105,70, 13:30=106,60; sonraki 17:30=106,80.

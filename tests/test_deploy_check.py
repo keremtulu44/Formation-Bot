@@ -75,9 +75,16 @@ def test_jwt_rolu_anon():
     assert _jwt_rolu(jwt) == "anon"
 
 
-def test_env_degeri_temizleme():
+def test_env_degeri_temizleme(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
     dosya_env = {"SUPABASE_URL": '  "https://demo.supabase.co"  '}
     assert dc.env_degeri("SUPABASE_URL", dosya_env) == "https://demo.supabase.co"
+
+
+@pytest.mark.parametrize("deger", ["", " "])
+def test_bos_surec_degeri_dosya_degerinden_onceliklidir(monkeypatch, deger):
+    monkeypatch.setenv("SUPABASE_URL", deger)
+    assert dc.env_degeri("SUPABASE_URL", {"SUPABASE_URL": "https://demo.invalid"}) == ""
 
 
 def test_kontrol_env_canli_mod_eksik_hata(monkeypatch):
@@ -156,15 +163,18 @@ def test_ozet_supabase_not_aynasi_varsayilan_acik(monkeypatch, tmp_path, capsys)
     monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--skip-network",
                                     "--env-file", str(tmp_path / "no.env")])
     for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_GROUP_ID",
-                "TELEGRAM_CHANNEL_ID", "NOT_UZAK_YAZMA", "NOT_AKTIF"):
+                "TELEGRAM_CHANNEL_ID"):
         monkeypatch.setenv(key, "")
+    for key in ("NOT_UZAK_YAZMA", "NOT_AKTIF", "SUPABASE_DELIVERY_WRITES",
+                "SUPABASE_MARKET_COMMENTARY_WRITES"):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test")
     assert dc.main() == 0
     out = capsys.readouterr().out
     summary = next(line for line in out.splitlines() if line.startswith("ÖZET:"))
-    assert "Supabase TANIMLI (salt okunur + not aynası)" in summary
-    assert "Yalnız beklenti notları Supabase'e yedeklenir" in out
+    assert "Supabase TANIMLI (ana store salt okunur; not aynası yazma ayarı açık)" in summary
+    assert "Supabase dar yazma ayarları açık" in out
     assert "state:beklenti_notlari" in out
     assert "Yeni durum Supabase'e yedeklenmez" not in out
 
@@ -322,6 +332,21 @@ def test_webhook_sir_gizle_eski_bicim_maskeler():
     # Hata metni içinde geçen URL de maskelenir, metnin kalanı korunur.
     gizli = D._webhook_sir_gizle("Wrong response from the webhook: https://x.onrender.com/webhook/s3cr3t\nmore")
     assert "s3cr3t" not in gizli and "Wrong response" in gizli
+
+
+def test_webhook_kayitli_adres_ve_teslim_hatasi_bilinmeyen_sirlari_gizler(monkeypatch, capsys):
+    import requests
+
+    url = "https://user:password@example.invalid/custom-path-secret?opaque=query-secret#fragment-secret"
+    monkeypatch.setattr(requests, "post", lambda *a, **k: _Yanit({"ok": True, "result": {
+        "url": url, "last_error_message": f"Failed delivery to {url}",
+    }}))
+    D.kontrol_telegram_yol("123:FAKE", webhook_secret_tanimli=True)
+    out = capsys.readouterr().out
+    assert "https://example.invalid/[REDACTED]?" in out
+    for secret in ("user", "password", "custom-path-secret", "query-secret", "fragment-secret"):
+        assert secret not in out
+    assert D._webhook_adres_gizle("https://example.invalid/webhook") == "https://example.invalid/webhook"
 
 
 def test_webhook_kayitli_ama_yoklama_modunda_hata(monkeypatch):
@@ -791,3 +816,328 @@ def test_render_health_zehirli_teslim_satiri_uyarir(monkeypatch, capsys):
     assert "2 bekleyen var" in out
     assert "1 zehirli satır var" in out
     assert "SİLİNMEZ" in out
+
+
+@pytest.mark.parametrize("delivery, notes, market", [
+    (False, False, True),
+    (True, True, False),
+    (True, False, True),
+    (False, True, True),
+    (True, True, True),
+])
+def test_ozet_supabase_tum_dar_yazicilari_ayri_gosterir(
+        monkeypatch, tmp_path, capsys, delivery, notes, market):
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--skip-network",
+                                    "--env-file", str(tmp_path / "no.env")])
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_test")
+    monkeypatch.setenv("SUPABASE_DELIVERY_WRITES", "1" if delivery else "0")
+    monkeypatch.setenv("NOT_AKTIF", "1")
+    monkeypatch.setenv("NOT_UZAK_YAZMA", "1" if notes else "0")
+    monkeypatch.setenv("SUPABASE_MARKET_COMMENTARY_WRITES", "1" if market else "0")
+
+    assert dc.main() == 0
+    out = capsys.readouterr().out
+    detay = next(line for line in out.splitlines() if "Etkin yazma alanları:" in line)
+    for anahtar, etkin in (("state:notification_delivery", delivery),
+                          ("state:beklenti_notlari", notes),
+                          ("state:market_commentary:*", market)):
+        assert (anahtar in detay) is etkin
+    summary = next(line for line in out.splitlines() if line.startswith("ÖZET:"))
+    assert ("teslim" in summary) is delivery
+    assert ("not aynası" in summary) is notes
+    assert ("piyasa yorumu" in summary) is market
+    assert "Yeni durum Supabase'e yedeklenmez" not in out
+
+
+@pytest.mark.parametrize("deger", ["", "0", "none", "hayir", "hayır", "kapalı"])
+def test_bos_ve_kapali_not_yazici_degerleri_runtime_ile_ayni(monkeypatch, deger):
+    import config
+
+    monkeypatch.setenv("NOT_AKTIF", "1")
+    monkeypatch.setenv("NOT_UZAK_YAZMA", deger)
+    monkeypatch.setenv("SUPABASE_DELIVERY_WRITES", "0")
+    monkeypatch.setenv("SUPABASE_MARKET_COMMENTARY_WRITES", "0")
+    assert not config._env_bayrak("NOT_UZAK_YAZMA", "1")
+    # Süreçteki boş değer, dosyadaki '1' değerinden önceliklidir (dotenv override=False).
+    alanlar = dc._supabase_yazma_alanlari({"NOT_UZAK_YAZMA": "1", "NOT_AKTIF": "1"})
+    assert not any(ad == "not aynası" for ad, _ in alanlar)
+
+
+def test_supabase_secret_key_tanilanir_ve_degeri_yazdirilmaz(monkeypatch, tmp_path, capsys):
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--skip-network",
+                                    "--env-file", str(tmp_path / "no.env")])
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_not_a_real_key")
+    monkeypatch.setenv("NOT_UZAK_YAZMA", "0")
+    monkeypatch.setenv("SUPABASE_DELIVERY_WRITES", "0")
+    monkeypatch.setenv("SUPABASE_MARKET_COMMENTARY_WRITES", "0")
+    assert dc.main() == 0
+    out = capsys.readouterr().out
+    assert "SUPABASE_SECRET_KEY tanımlı" in out
+    assert "Supabase TANIMLI (salt okunur)" in out
+    assert "Supabase kapalı olacak" not in out
+    assert "sb_secret_not_a_real_key" not in out
+
+
+@pytest.mark.parametrize("service_key, expected", [
+    ("", "sb_secret_alternative"), ("sb_secret_primary", "sb_secret_primary"),
+])
+def test_supabase_doktoru_etkin_anahtari_kontrol_fonksiyonuna_verir(
+        monkeypatch, tmp_path, service_key, expected):
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--env-file", str(tmp_path / "no.env")])
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", service_key)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_alternative")
+    calls = []
+    monkeypatch.setattr(dc, "kontrol_supabase", lambda url, key, prefix: calls.append((url, key)))
+    for ad in ("kontrol_telegram", "kontrol_komut_menusu", "kontrol_telegram_yol",
+               "kontrol_public_hedef", "kontrol_render"):
+        monkeypatch.setattr(dc, ad, lambda *args, **kwargs: False)
+    assert dc.main() == 0
+    assert calls == [("https://demo.invalid", expected)]
+
+
+def test_alternatif_supabase_anahtarinin_turu_dogru_adla_uyarilir(monkeypatch, capsys):
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_publishable_not_a_real_key")
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    dc.kontrol_env({}, canli_mod=False)
+    out = capsys.readouterr().out
+    assert "SUPABASE_SECRET_KEY 'publishable'" in out
+    assert "sb_publishable_not_a_real_key" not in out
+
+
+@pytest.mark.parametrize("primary", ["", " ", '""'])
+def test_supabase_doktoru_bos_surec_anahtari_icin_runtime_onceligini_izler(
+        monkeypatch, capsys, primary):
+    """Süreçteki boş değer dotenv dosyasındaki aynı anahtarı gizler."""
+    monkeypatch.setenv("SUPABASE_URL", "https://demo.invalid")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", primary)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_alternative")
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    file_env = {"SUPABASE_SERVICE_ROLE_KEY": "sb_secret_from_file"}
+    values = dc.kontrol_env(file_env)
+    out = capsys.readouterr().out
+    # from_env ham birincil değeri seçer, sonra temizler; sadece gerçekten boş
+    # süreç değeri alternatife düşer, boşluk/tırnak ise hatalı kabul edilir.
+    expected = "sb_secret_alternative" if primary == "" else ""
+    assert values["SUPABASE_SERVICE_ROLE_KEY"] == ""
+    assert dc._supabase_etkin_anahtar(file_env) == expected
+    if not expected:
+        assert "Supabase kapalı olacak" in out
+    assert "sb_secret_from_file" not in out
+    assert "sb_secret_alternative" not in out
+
+
+@pytest.mark.parametrize("adim", ["webhook_exception", "webhook_response", "webhook_last_error",
+                                "webhook_url", "public_exception", "public_title",
+                                "public_membership_exception", "heartbeat_exception"])
+def test_doktor_hata_ve_yanitlarda_bilinen_sirlari_gizler(monkeypatch, capsys, adim):
+    import requests
+
+    token = "123456789:FAKE_token_should_not_leak"
+    key = "sb_secret_fake_should_not_leak"
+
+    def post(_url, **_kwargs):
+        if adim == "webhook_response":
+            response = _Yanit({"ok": False}, status_code=500)
+            response.text = f"echo {token}"
+            return response
+        if adim == "webhook_last_error":
+            return _Yanit({"ok": True, "result": {"url": "https://example.invalid/webhook",
+                                                  "last_error_message": f"echo {token}"}})
+        if adim == "webhook_url":
+            return _Yanit({"ok": True, "result": {"url": f"https://example.invalid/custom/{token}"}})
+        if adim in {"public_title", "public_membership_exception"} and _url.endswith("/getChat"):
+            title = f"echo {token}" if adim == "public_title" else "Test"
+            return _Yanit({"ok": True, "result": {"type": "channel", "title": title}})
+        raise RuntimeError(f"arbitrary token echo {token}")
+
+    monkeypatch.setattr(requests, "post", post)
+    if adim.startswith("webhook"):
+        dc.kontrol_telegram_yol(token, webhook_secret_tanimli=True)
+    elif adim.startswith("public"):
+        dc.kontrol_public_hedef(token, "@example", "12345")
+    else:
+        monkeypatch.setattr(requests, "get", lambda *a, **k: (_ for _ in ()).throw(
+            RuntimeError(f"arbitrary key echo {key}")))
+        dc._heartbeat_kontrol("https://example.invalid", {"apikey": key}, "test:")
+    out = capsys.readouterr().out
+    assert token not in out
+    assert key not in out
+    assert "[REDACTED]" in out
+
+
+@pytest.mark.parametrize("ek_argumanlar, beklenen_anahtar", [
+    ([], ""),
+    (["--test-endpoint"], "fake-env-key"),
+    (["--test-key", "fake-explicit-key"], "fake-explicit-key"),
+])
+def test_render_test_ucu_yalniz_acik_istekle_kullanilir(
+        monkeypatch, tmp_path, capsys, ek_argumanlar, beklenen_anahtar):
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--url", "https://example.invalid",
+                                    "--env-file", str(tmp_path / "no.env"), *ek_argumanlar])
+    monkeypatch.setenv("TELEGRAM_TEST_KEY", "fake-env-key")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456789:fake-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    calls = []
+    monkeypatch.setattr(dc, "kontrol_render", lambda url, key: calls.append((url, key)))
+    for ad in ("kontrol_supabase", "kontrol_telegram", "kontrol_komut_menusu",
+               "kontrol_telegram_yol", "kontrol_public_hedef"):
+        monkeypatch.setattr(dc, ad, lambda *args, **kwargs: False)
+
+    assert dc.main() == 0
+    assert calls == [("https://example.invalid", beklenen_anahtar)]
+    output = capsys.readouterr().out
+    assert "fake-env-key" not in output and "fake-explicit-key" not in output
+
+
+@pytest.mark.parametrize("opt_in", [False, True])
+def test_doktor_render_isteginde_test_anahtari_yalniz_opt_in_ile_gonderilir(
+        monkeypatch, tmp_path, capsys, opt_in):
+    """Gerçek ağa çıkmadan ana sağlık isteği ile /test yan etkisini ayırır."""
+    import sys
+    import requests
+
+    env_dosyasi = tmp_path / "config.env"
+    env_dosyasi.write_text("TELEGRAM_TEST_KEY=file-test-key\n", encoding="utf-8")
+    monkeypatch.delenv("TELEGRAM_TEST_KEY", raising=False)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456789:fake-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--url", "https://example.invalid",
+                                    "--env-file", str(env_dosyasi),
+                                    *(["--test-endpoint"] if opt_in else [])])
+    for ad in ("kontrol_supabase", "kontrol_telegram", "kontrol_komut_menusu",
+               "kontrol_telegram_yol", "kontrol_public_hedef"):
+        monkeypatch.setattr(dc, ad, lambda *args, **kwargs: False)
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append((url, kwargs))
+        if url.endswith("/health"):
+            return _Yanit({"status": "ok", "komut": {"mod": "webhook", "dinleyici_canli": True}})
+        assert url == "https://example.invalid/test"
+        return _Yanit({"ok": True})
+
+    monkeypatch.setattr(requests, "get", get)
+    assert dc.main() == 0
+    assert calls[0][0] == "https://example.invalid/health"
+    if opt_in:
+        assert len(calls) == 2
+        assert calls[1][0] == "https://example.invalid/test"
+        assert calls[1][1]["headers"] == {"X-Test-Key": "file-test-key"}
+        assert calls[1][1]["allow_redirects"] is False  # Başlık başka origin'e taşınmasın.
+    else:
+        assert len(calls) == 1
+    assert "file-test-key" not in capsys.readouterr().out
+
+
+def test_render_test_anahtari_yonlendirmede_baska_sunucuya_tasinmaz(monkeypatch, capsys):
+    """İki loopback sunucusuyla gerçek requests redirect davranışını sınar."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    alici_basliklari = []
+
+    class Alici(BaseHTTPRequestHandler):
+        def do_GET(self):
+            alici_basliklari.append(self.headers.get("X-Test-Key"))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    alici = ThreadingHTTPServer(("127.0.0.1", 0), Alici)
+
+    class Yonlendiren(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/health":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"status":"ok"}')
+            else:
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{alici.server_port}/receive")
+                self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    sunucu = ThreadingHTTPServer(("127.0.0.1", 0), Yonlendiren)
+    threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in (sunucu, alici)]
+    for thread in threads:
+        thread.start()
+    try:
+        monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+        dc.kontrol_render(f"http://127.0.0.1:{sunucu.server_port}", "fake-test-key")
+        assert alici_basliklari == []
+        assert dc._sayac[dc.FAIL] >= 1
+        assert "fake-test-key" not in capsys.readouterr().out
+    finally:
+        for server in (sunucu, alici):
+            server.shutdown()
+            server.server_close()
+        for thread in threads:
+            thread.join(timeout=2)
+
+
+def test_istenen_test_ucunun_anahtari_yoksa_hata(monkeypatch, tmp_path, capsys):
+    import sys
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    monkeypatch.setattr(sys, "argv", ["deploy_check.py", "--url", "https://example.invalid",
+                                    "--test-endpoint", "--env-file", str(tmp_path / "no.env")])
+    monkeypatch.setenv("TELEGRAM_TEST_KEY", "")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123456789:fake-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    calls = []
+    monkeypatch.setattr(dc, "kontrol_render", lambda url, key: calls.append((url, key)))
+    for ad in ("kontrol_supabase", "kontrol_telegram", "kontrol_komut_menusu",
+               "kontrol_telegram_yol", "kontrol_public_hedef"):
+        monkeypatch.setattr(dc, ad, lambda *args, **kwargs: False)
+    assert dc.main() == 1
+    assert calls == [("https://example.invalid", "")]
+    assert "/test anahtarı yok" in capsys.readouterr().out
+
+
+def test_supabase_doktoru_yalniz_okumayi_sinar_ve_sirri_gizler(monkeypatch, capsys):
+    import requests
+
+    key = "sb_secret_not_a_real_key"
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append((url, kwargs))
+        return _Yanit({}, status_code=200)
+
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(requests, "post", lambda *a, **k: pytest.fail("yazma isteği gönderildi"))
+    dc.kontrol_supabase("https://demo.invalid", key)
+    out = capsys.readouterr().out
+    assert len(calls) == 1 and calls[0][1]["headers"]["apikey"] == key
+    assert "Supabase okuma kontrolü tamamlandı" in out
+    assert "Yazma testi atlandı" in out and key not in out
+
+    def failing_get(*args, **kwargs):
+        raise RuntimeError(f"sahte hata: {key}")
+
+    monkeypatch.setattr(requests, "get", failing_get)
+    dc.kontrol_supabase("https://demo.invalid", key)
+    assert key not in capsys.readouterr().out

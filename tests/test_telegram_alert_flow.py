@@ -152,3 +152,28 @@ def test_digest_saati_son_otomatik_tarama_oncesine_cekilemez(monkeypatch):
     monkeypatch.setattr(main_mod, "DEFERRED_ALERT_DIGEST_TIME", "18:15")
 
     assert main_mod._parse_deferred_alert_digest_time() == dt_time(18, 45)
+
+
+@pytest.mark.parametrize("ham, deger, saatler", [
+    ("09:55,12:30,18:15", "09:55,12:30,18:15", ["09:55", "12:30", "18:45"]),
+    ("  ", "18:45", ["18:45"]),
+])
+def test_summary_hours_ortamdan_okunur_ve_kapanis_digesti_korunur(monkeypatch, ham, deger, saatler):
+    import json
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("SUMMARY_HOURS", ham)
+    monkeypatch.setenv("DEFERRED_ALERT_DIGEST_TIME", "18:45")
+    code = ("import json, config, main; "
+            "print(json.dumps([config.SUMMARY_HOURS, "
+            "[t.strftime('%H:%M') for t in main._effective_summary_hours()]]))")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [deger, saatler]
+
+
+@pytest.mark.parametrize("ham", ["gecersiz", "09:55,25:00", "09:55,bozuk", ",,", "999999999999999999999:20"])
+def test_gecersiz_ozet_saati_istenmeyen_sabah_ozeti_uretmez(monkeypatch, ham):
+    monkeypatch.setattr(main_mod, "SUMMARY_HOURS", ham)
+    assert main_mod._parse_summary_hours() == [dt_time(18, 45)]

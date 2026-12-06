@@ -17,6 +17,10 @@ create table if not exists public.bot_store (
 
 -- İstemci rolleri tabloya erişemez. RLS policy bilerek eklenmiyor:
 -- Render'daki sunucu service_role kullanır ve Supabase'de RLS'i bypass eder.
+-- Aşağıdaki GRANT eski/geniş service_role yetkilerini KALDIRMAZ: örneğin
+-- DELETE/TRUNCATE başka bir grant veya varsayılan yetkiyle zaten açık olabilir.
+-- Uygulamadaki dar yazıcılar veritabanı izni değildir; canlı ACL'leri ayrıca
+-- denetleyin ve olası REVOKE işlemini diğer istemcileri incelemeden uygulamayın.
 alter table public.bot_store enable row level security;
 revoke all privileges on table public.bot_store from public, anon, authenticated;
 grant select, insert, update on table public.bot_store to service_role;

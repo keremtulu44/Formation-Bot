@@ -170,11 +170,22 @@ jobs:
             *)    sep='?' ;;
           esac
 
+          # Koşular arası çakışmayı ve eski yanıtın okunmasını önle. Hosted
+          # runner RUNNER_TEMP sağlar; yerelde TMPDIR veya /tmp kullanılır.
+          temp_dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+          health_body=$(mktemp "$temp_dir/formation-bot-health.XXXXXX") || {
+            echo "::error::Geçici health yanıt dosyası oluşturulamadı."
+            exit 1
+          }
+          trap 'rm -f "$health_body"' EXIT
           ok=0
           code="000"
           for attempt in 1 2 3; do
-            rm -f /tmp/health.json
-            if ! code=$(curl -sS -o /tmp/health.json -w "%{http_code}" \
+            if ! : > "$health_body"; then
+              echo "::error::Geçici health yanıt dosyası temizlenemedi."
+              exit 1
+            fi
+            if ! code=$(curl -sS -o "$health_body" -w "%{http_code}" \
                      --max-time 120 \
                      -H "Cache-Control: no-cache" \
                      -H "User-Agent: formation-bot-keepalive" \
@@ -182,7 +193,7 @@ jobs:
               code="000"
             fi
             echo "Deneme $attempt: HTTP $code"
-            if [ "$code" = "200" ] && python3 -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(0 if isinstance(d, dict) and d.get("status") == "ok" else 1)' /tmp/health.json 2>/dev/null; then
+            if [ "$code" = "200" ] && python3 -c 'import json, sys; d = json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(0 if isinstance(d, dict) and d.get("status") == "ok" else 1)' "$health_body" 2>/dev/null; then
               ok=1
               break
             fi

@@ -55,16 +55,19 @@ services:
         sync: false
       - key: PUBLIC_COMMAND_ADMIN_CACHE_SN
         value: "300"
-      # Supabase — yalnız geçmişi okur; bot bu modda yeni veri yazmaz.
-      # Render geçici diskindeki yeni durum yeniden deploy sırasında kaybolabilir.
+      # Supabase ana deposu salt okunurdur. Dar not aynası varsayılan açık
+      # ayarlıdır; yazım için uygun anahtar gerekir. Teslim ve piyasa yorumu
+      # yedekleri ayrı opt-in'dir (aşağıya bakın).
+      # Render geçici diskindeki diğer yeni durum redeploy sırasında kaybolabilir.
       - key: SUPABASE_URL
         sync: false
       # Yeni "sb_secret_..." anahtarı veya eski service_role JWT; ikisi de olur
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      # Varsayılan 0: hiçbir uzak yazı yok. 1 = YALNIZCA bekleyen DM teslim
-      # kuyruğu state:notification_delivery anahtarına yazılır; diğer tüm yeni
-      # cache/state yine yerel/ephemeral DATA_DIR'de kalır. Açmadan önce tablo
+      # Varsayılan 0: teslim yedeği kapalı. 1 = YALNIZCA bekleyen DM teslim
+      # kuyruğu state:notification_delivery anahtarına yazılır; not ve piyasa
+      # yorumu yazıcıları ayrı ayarlanır. Diğer cache/state yerelde kalır.
+      # Açmadan önce tablo
       # yazma iznini ve tek bot örneğini doğrulayın.
       - key: SUPABASE_DELIVERY_WRITES
         value: "0"
@@ -112,8 +115,9 @@ services:
         value: "1"
       # --- BEKLENTİ NOTU (/not) + HAFTALIK KARNE EKLERİ ---
       # Not bir alarma bağlı değildir: sembol + giriş tarihi/fiyatı + ufuk.
-      # Hatırlatma ufuk günü 18:45'te ayrı kısa mesajla gider; kayıt Supabase
-      # aynasına (state:beklenti_notlari) yazılır — kalıcı disk yoktur.
+      # Hatırlatma ufuk günü 18:45'te ayrı kısa mesajla gider. Supabase erişimi
+      # ve yazma izni varsa dar ayna state:beklenti_notlari kaydını yazmayı dener;
+      # gerçek yazma ve varsa disk kalıcılığı ayrıca doğrulanmalıdır.
       - key: NOT_AKTIF
         value: "1"
       - key: NOT_AI
@@ -127,7 +131,8 @@ services:
       - key: NOT_VARSAYILAN_UFUK_GUN
         value: "3"
       # Yalnız state:beklenti_notlari anahtarını yazan dar ayna (genel store
-      # salt okunur kalır). 0 = notlar geçici diskte kalır, deploy'da silinir.
+      # salt okunur kalır). 0 = uzak ayna kapalı; geçici disk kaybında notlar
+      # kaybolabilir.
       - key: NOT_UZAK_YAZMA
         value: "1"
       # Kırılım sicili ("sonra ne oldu") ve haftalık AI ders cümlesi.
@@ -142,7 +147,7 @@ services:
       # MARKET_SUFFIX: BIST için varsayılan .IS; BIST dışı pazar için değiştirin.
       # STOCK_UNIVERSE: virgülle ayrılmış semboller; BOŞ = BIST 50.
       # DATA_DIR: Render'da varsayılan /tmp/formation-bot-data geçicidir.
-      #           Supabase yalnız okunur; kalıcı disk bağlarsanız buradan verin.
+      #           Ana store yalnız okunur; dar aynalar yukarıdaki ayarlara bağlıdır.
       # SEED_DATA_DIR: yalnız okuma yedeği (varsayılan ./bot_data).
       # LOG_DIR: /var/log yazılamazsa otomatik ./logs'a düşer.
       - key: MARKET_SUFFIX
@@ -244,14 +249,14 @@ services:
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"
       # --- AI ALARM KUYRUĞU (2026-12): tarama AI'yi beklemez ---
-      # Alarm işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; DM + public
-      # kart AI işi bitince TEK mesajda gider. Kuyruğa alınamazsa ya da AI hata
-      # verirse AI senkron bütçeyle beklenir.
+      # Alarm işi SQLite kuyruğuna yazılır ve işçi AI'lı veya düz kartı teslim
+      # katmanına devreder; kuyruk kabulü Telegram teslimi değildir. Kuyruğa
+      # alınamazsa senkron AI/düz kart yedeği taramayı bekletebilir.
       - key: AI_ALARM_KUYRUK_AKTIF
         value: "1"
-      # Free planda kalıcı disk yok: kuyruk dosyası DATA_DIR altında geçicidir;
-      # yeniden deploy'da bekleyen işler kaybolur (düz kart zaten gönderilmiş olur).
-      # Kalıcı disk bağlarsanız tam yolu buraya verin.
+      # Free planda varsayılan DATA_DIR geçicidir: disk silinirse bekleyen AI
+      # işleri ve HENÜZ gönderilmemiş kartları kaybolabilir. Kalıcı disk için
+      # tam yol burada ayarlanıp mount ve restart sürekliliği doğrulanmalıdır.
       - key: AI_ALARM_KUYRUK_DIZINI
         sync: false
       - key: AI_ALARM_ESZAMANLI

@@ -62,18 +62,80 @@ def test_keepalive_response_validation(tmp_path, response, exit_code, expected):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     curl = bin_dir / "curl"
-    curl.write_text('#!/bin/bash\nprintf "%s" "$FAKE_BODY" > /tmp/health.json\nprintf 200\nexit "$FAKE_EXIT"\n')
+    curl.write_text('''#!/bin/bash
+out=''
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = '-o' ]; then out="$2"; shift 2; else shift; fi
+done
+[ -n "$out" ] || exit 91
+printf '%s' "$FAKE_BODY" > "$out" || exit 92
+printf 200
+exit "$FAKE_EXIT"
+''')
     curl.chmod(0o755)
     sleep = bin_dir / "sleep"
     sleep.write_text("#!/bin/bash\nexit 0\n")
     sleep.chmod(0o755)
     body = script(".github/workflows/keepalive.yml", "- name: GET /health")
     result = run_sh(tmp_path, body, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                    DISPATCH_URL="", SECRET_URL="", VAR_URL="https://example.invalid/health",
+                    RUNNER_TEMP=str(tmp_path), DISPATCH_URL="", SECRET_URL="",
+                    VAR_URL="https://example.invalid/health",
                     FAKE_BODY=response, FAKE_EXIT=str(exit_code))
     assert result.returncode == expected, result.stdout + result.stderr
     if exit_code:
         assert "HTTP 000" in result.stdout and "200000" not in result.stdout
+
+
+def test_keepalive_response_file_is_private_to_the_runner_and_cleaned(tmp_path):
+    """Paralel koşular aynı /tmp/health.json dosyasını paylaşmamalı."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    curl = bin_dir / "curl"
+    curl.write_text('''#!/bin/bash
+out=''
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = '-o' ]; then out="$2"; shift 2; else shift; fi
+done
+[ -n "$out" ] || exit 91
+printf '%s' "$out" > "$OUTPUT_PATH_LOG"
+printf '%s' '{"status":"ok"}' > "$out" || exit 92
+printf 200
+''')
+    curl.chmod(0o755)
+    body = script(".github/workflows/keepalive.yml", "- name: GET /health")
+    result = run_sh(tmp_path, body, PATH=f"{bin_dir}:{os.environ['PATH']}",
+                    RUNNER_TEMP=str(tmp_path), OUTPUT_PATH_LOG=str(tmp_path / "path"),
+                    DISPATCH_URL="", SECRET_URL="", VAR_URL="https://example.invalid/health")
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = Path((tmp_path / "path").read_text())
+    assert output.parent == tmp_path
+    assert not output.exists()
+
+
+def test_keepalive_does_not_accept_a_stale_body_when_curl_writes_nothing(tmp_path):
+    """HTTP 200 tek başına ve önceki gövde, sağlık kanıtı değildir."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    mktemp = bin_dir / "mktemp"
+    mktemp.write_text('''#!/bin/bash
+file="$RUNNER_TEMP/preexisting-body"
+printf '%s' '{"status":"ok"}' > "$file"
+printf '%s' "$file"
+''')
+    mktemp.chmod(0o755)
+    curl = bin_dir / "curl"
+    curl.write_text('#!/bin/bash\nprintf 200\n')
+    curl.chmod(0o755)
+    sleep = bin_dir / "sleep"
+    sleep.write_text("#!/bin/bash\nexit 0\n")
+    sleep.chmod(0o755)
+    body = script(".github/workflows/keepalive.yml", "- name: GET /health")
+    result = run_sh(tmp_path, body, PATH=f"{bin_dir}:{os.environ['PATH']}",
+                    RUNNER_TEMP=str(tmp_path), DISPATCH_URL="", SECRET_URL="",
+                    VAR_URL="https://example.invalid/health")
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert all(f"Deneme {attempt}: HTTP 200" in result.stdout for attempt in (1, 2, 3))
+    assert not (tmp_path / "preexisting-body").exists()
 
 
 def test_skipped_keepalive_is_explicit_in_job_summary(tmp_path):
@@ -418,3 +480,17 @@ def test_kap_komut_yaniti_kap_tarama_aralik_sn_okur(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "KAP_TARAMA_ARALIK_SN", 900)
     assert "doğrulanmış KAP bildirimi yok" in kap_komut_yaniti("GARAN", now=simdi, arsiv_yolu=db_path)
 
+
+def test_sir_ortam_dosyalari_ve_ai_kuyrugu_git_disinda():
+    gizli_dosyalar = [
+        ".env", ".env.local", ".env.production", "private.env",
+        "bot_data/ai_alarm_kuyrugu.sqlite", "bot_data/ai_alarm_kuyrugu.sqlite-wal",
+        "bot_data/ai_alarm_kuyrugu.sqlite.lock", "local/ai_alarm_kuyrugu.sqlite-shm",
+    ]
+    sonuc = subprocess.run(["git", "check-ignore", "--no-index", "--stdin"], cwd=ROOT,
+                           input="\n".join(gizli_dosyalar) + "\n", capture_output=True, text=True)
+    assert sonuc.returncode == 0, sonuc.stderr
+    assert set(sonuc.stdout.splitlines()) == set(gizli_dosyalar)
+    ornek = subprocess.run(["git", "check-ignore", "--no-index", ".env.example"], cwd=ROOT,
+                           capture_output=True, text=True)
+    assert ornek.returncode == 1  # Paylaşılan, gizli değer içermeyen şablon izlenebilir.

@@ -15,8 +15,8 @@ token'ın telefondan alınması ve servisi ayakta tutma (keep-alive) yöntemi.
 `__` = boş yer. En az **token + bir teslim hedefi** gerekir:
 `TELEGRAM_CHAT_ID` (DM + komutlar) veya `TELEGRAM_GROUP_ID` /
 `TELEGRAM_CHANNEL_ID` (public-only yayın). İkisi birlikte de çalışır. Supabase
-URL/anahtar çifti **opsiyoneldir** ve varsayılan olarak yalnızca eski
-cache/durumu okur. İki ayrı dar yazıcı varsayılan kapalıdır:
+URL/anahtar çifti **opsiyoneldir**; ana store eski cache/durumu salt okunur
+kullanır. İki ayrı dar yazıcı varsayılan kapalıdır:
 `SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
 `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
 anahtarlarını yedekler; diğer genel state yazımları kapalı kalır. Beklenti
@@ -174,9 +174,16 @@ Dört adımı elle gezmek yerine (telefondan Termux'ta da çalışır):
 
 ```bash
 python deploy_check.py --url https://<servis-adin>.onrender.com
-python deploy_check.py --url https://<servis-adin>.onrender.com --test-key <TELEGRAM_TEST_KEY>
+# Gerçek mesaj gönderir; TELEGRAM_TEST_KEY ortamda/.env'de tanımlı olmalı:
+python deploy_check.py --url https://<servis-adin>.onrender.com --test-endpoint
 python deploy_check.py --env-file .env --send-test-message   # Telegram; Supabase varsa onu da denetler
 ```
+
+Varsayılan kontrolde ortamda test anahtarı bulunsa bile `/test` çağrılmaz.
+`--test-endpoint` ve `--send-test-message` gerçek mesaj gönderir; yalnız uygun
+hedefte bilerek kullanın. HTTPS kullanın; anahtarı komut satırına, URL'ye veya
+loglara yazmayın. Doktor, test anahtarını başka sunucuya taşımamak için `/test`
+yönlendirmelerini izlemez.
 
 Her satır ya ✅ ya ⚠️ ya ❌ ile biter ve ❌ satırının altında **ne yapılacağı**
 yazar (örn. "Supabase → SQL Editor → supabase_schema.sql"). Çıkış kodu 0 yalnız
@@ -410,6 +417,12 @@ Supabase anahtar türü: legacy JWT (service_role)
 > paylaşma, README'ye yazma, sohbete yapıştırma. `.env` zaten `.gitignore`'da.
 > `anon` / `sb_publishable_...` (publishable) anahtarı **işe yaramaz** —
 > RLS açık ve tabloya erişim kapalı; senin tablon için service role/secret şart.
+
+Not, teslim ve piyasa yorumu için dar yazıcılar **uygulama kodunda** sınırlıdır;
+`service_role` RLS'i atlayabilir ve tablo ACL'sinde `DELETE`/`TRUNCATE` dahil
+önceden verilmiş başka yetkilere de sahip olabilir. Şemadaki `GRANT` bu eski
+hakları geri almaz. Gerçek ACL'leri ve tüm istemcileri incelemeden canlı yetki
+kaldırmayın; uygun en az yetkili mimariyi ayrıca değerlendirin.
 
 **Doğrulama:** Environment'a ekledikten sonra servis loglarında şunu aramak
 gerekir. Yeni `ping()` kontrolü bunu tek bakışta söyler:
@@ -988,9 +1001,9 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `TELEGRAM_GROUP_ID` | Public grup hedefi: kullanıcıya göre `@FormationBot1` veya doğrulanmış `-100...` grup ID'si. Bot üyeliği ile metin/fotoğraf izinlerini kontrol edin; grup komutları için bot yöneticiliği önerilir. DM olmadan da yayın çalışabilir. Render'daki mevcut değer doğrulanmadı. Kontrol: `python deploy_check.py` | Evet |
 | `TELEGRAM_CHANNEL_ID` | Aynı şeyin eski adı (hâlâ desteklenir; ikisi de kanal/grup için çalışır) | Evet |
 | `SUPABASE_URL` | `https://<ref>.supabase.co` (opsiyonel eski cache/state için salt okunur erişim) | Hayır (plain) |
-| `SUPABASE_SERVICE_ROLE_KEY` | `sb_secret_...` veya `eyJ...` | Evet |
+| `SUPABASE_SERVICE_ROLE_KEY` | `sb_secret_...` veya `eyJ...`; boşsa alternatif `SUPABASE_SECRET_KEY` okunur | Evet |
 | `BOT_PROFILE` | `Dengeli` / `Hassas` / `Seçici` | Hayır |
-| `SUMMARY_HOURS` | `09:55,18:45` (İstanbul; akşam özeti son tarama sonrasına alınır) | Hayır |
+| `SUMMARY_HOURS` | Varsayılan `18:45`; ek sabah/gündüz saatleri için ör. `09:55,18:45` (İstanbul). Kapanış saati `DEFERRED_ALERT_DIGEST_TIME` ile belirlenir. | Hayır |
 | `DEFERRED_ALERT_DIGEST_TIME` | `18:45` (İstanbul; ertelenen adaylar kapanış özetine eklenir) | Hayır |
 | `POST_CLOSE_ANALYSIS_TIME` | `20:00` (İstanbul, ayrı günlük tam evren analizi) | Hayır |
 | `OFFSESSION_CACHE_MAX_AGE_DAYS` | `14` (fetch yokken izin verilen en eski seans dışı cache) | Hayır |
@@ -1021,7 +1034,7 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `GRAFIK_SAG_BOSLUK_MUM` | tanımsız — verilirse üstteki yüzde kuralını ezer ve boşluğu SABİT MUM sayısı yapar (eski yol; `0` = kapalı) | Hayır |
 | `GRAFIK_HACIM_PANELI` | `0` (kapalı) — kaldırılan alt hacim kulvarını geri getirir; hacim yalnız sıra dışı mumların altında YÖNLÜ rozetle gösterilir: `⚡↑ x2,5` patlama (RVOL > 2,0×), `⚡↓ x0,5` kuruma (RVOL ≤ 0,5×) | Hayır |
 | `GRAFIK_RVOL_ROZET_ESIK` | `2.0` — bu RVOL üstü mumlara `⚡↑` rozeti (patlama) | Hayır |
-| `GRAFIK_RVOL_ROZET_MAKS` | `6` — kare başına toplam rozet tavanı (iki yön); her yönün EN YENİ uygun mumu her durumda rozet alır | Hayır |
+| `GRAFIK_RVOL_ROZET_MAKS` | `6` — iki yön toplam tavanı; `0` rozetleri kapatır. En yeni adaylar önceliklidir, çakışmada daha yeni mum seçilir. | Hayır |
 | `GRAFIK_RVOL_ROZET_ESIK_DUSUK` | `0.5` — bu RVOL altı/eşit mumlara `⚡↓` rozeti (kuruma); `0` yazarsanız kapatır | Hayır |
 | `GRAFIK_RVOL_ROZET_DUSUS_MAKS` | `2` — kuruma (`⚡↓`) rozeti kare başına en fazla kaç mumda görünür (en sert kurumalar seçilir); `0` = kuruma rozeti kapalı | Hayır |
 | `GRAFIK_LEJANT_KARE` | `0` (kapalı) — lejant/dipnot bloğunu kare içine geri koyar (varsayılan: bu bilgiler kare altı caption dipnotuna gider) | Hayır |
@@ -1050,11 +1063,11 @@ Self-calibration (botun kendi skorunu otomatik değiştirmesi) public öncesi ka
 | `NOT_UZAK_YAZMA` | `1` (varsayılan) — yalnız `state:beklenti_notlari` anahtarını yazan dar Supabase aynası; `0` = notlar geçici diskte kalır | Hayır |
 | `SICIL_AKTIF` · `HAFTALIK_DERS_AI` | `1` · `1` — haftalık karne "sonra ne oldu" kırılım sicili ve en fazla 2 cümlelik AI ders satırı | Hayır |
 | `GENISLIK_AKTIF` | `1` (varsayılan) — 18:45 özetinde 20/100/200 günlük genişlik satırı, `/genislik` ve `/bolgeler` (sektör haritası) komutları | Hayır |
-| `AI_ALARM_KUYRUK_AKTIF` | `1` (varsayılan) — alarm AI işi kalıcı SQLite kuyruğa yazılır, paralel işçi üretir; tarama AI'yi beklemez. `0` = eski davranış: senkron bütçeyle AI beklenir | Hayır |
-| `AI_ALARM_KUYRUK_DIZINI` | Boş = `DATA_DIR` (Render Free'de geçici). Kalıcı disk bağlarsanız tam yol verin | Hayır |
+| `AI_ALARM_KUYRUK_AKTIF` | `1` (varsayılan) — alarm AI işi yerel SQLite kuyruğa yazılır, paralel işçi üretir; tarama AI'yi beklemez. Disk kalıcılığı ayrıca doğrulanmalıdır. `0` = senkron bütçeyle AI beklenir | Hayır |
+| `AI_ALARM_KUYRUK_DIZINI` | Boş = `DATA_DIR` (Render Free varsayılanı geçici). Kalıcı disk bağlarsanız tam yol ve mount'u doğrulayın; yolun varlığı kalıcılık kanıtı değildir | Hayır |
 | `AI_ALARM_ESZAMANLI` | `3` — aynı anda çalışan AI işi sayısı | Hayır |
-| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` — bir işin kuyrukta bekleme tavanı; aşılırsa düz kart gönderilir | Hayır |
-| `AI_ALARM_KUYRUK_DERINLIK` | `50` — kuyruk doluysa yeni iş alınmaz, düz kart senkron gönderilir | Hayır |
+| `AI_ALARM_KUYRUK_BEKLEME_SN` | `600` — bekleme tavanı; aşılırsa düz kart teslime hazırlanır, Telegram teslimi ayrıca doğrulanır | Hayır |
+| `AI_ALARM_KUYRUK_DERINLIK` | `50` — kuyruk doluysa yeni iş alınmaz, senkron AI/düz kart yedeği kullanılır; tarama bekleyebilir | Hayır |
 | `AI_ALARM_TESLIM_TEKRAR_SN` | `15` — teslim devri başarısızsa yeniden deneme aralığı | Hayır |
 | `AI_ALARM_TOPLAM_BUTCE_SN` / `AI_ALARM_SAGLAYICI_BUTCE_SN` | `420` / `420` — kuyruk yolunda toplam ve sağlayıcı başına bütçe (7 dk) | Hayır |
 | `AI_ALARM_OKUMA_SN` | `0` — okuma zaman aşımı; `0` = toplam bütçeye eşit; Wrapper sessizlik sınırı en fazla 45 sn | Hayır |
@@ -1123,12 +1136,12 @@ direnci gizler. Metin ve medya ayrı teslim edilir; medya başarısız veya beli
 olabilir. Belirsiz medyayı yinelenme riski nedeniyle otomatik tekrar sanmayın.
 Örnek davranışlar ve sınırlar için görsel teslim denetimine bakın.
 
-Kurulum sonrası tek komutla duman (çizim çevrimdışıdır; fotoğraf da göndermek için
-`--send-test-message` ekleyin):
+Kurulum sonrası tek komutla duman (çizim önbellekten yapılır; doktorun diğer
+kontrollerini de çevrimdışı tutmak için `--skip-network` gerekir):
 
 ```bash
-python deploy_check.py --grafik-test                     # sadece üret: boyut/süre
-python deploy_check.py --grafik-test --send-test-message # sendPhoto'yu da dener
+python deploy_check.py --skip-network --grafik-test      # çevrimdışı üret: boyut/süre
+python deploy_check.py --grafik-test --send-test-message # gerçek mesaj/fotoğraf da gönderir
 ```
 
 Doktor PNG üretiminden ayrı olarak `Stabil direnç bu karede çizildi`,
@@ -1148,8 +1161,8 @@ bağımsızdır. Python 3.12 dependency kurulumu CI'da ayrıca doğrulanır.
 
 #### Görsel gitmiyorsa
 
-1. Render → **Shell**: `python deploy_check.py --grafik-test` ile çizim bağımlılığını ve
-   yerel kare üretimini doğrula (bu adım Telegram'a fotoğraf göndermez).
+1. Render → **Shell**: `python deploy_check.py --skip-network --grafik-test` ile
+   çizim bağımlılığını ve yerel kare üretimini çevrimdışı doğrula.
 2. Gerekirse `TELEGRAM_GRAFIK=alarm` yap; Render env değişikliği sonrası servisi
    **restart et**. Yeni env anahtarı gerekmez.
 3. Kayıtlı DM'de `/grafik SEM 4s` çalıştır: bu komut otomatik alarm şalterinden

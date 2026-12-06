@@ -401,7 +401,7 @@ def test_killswitch_ve_kare_adedi(monkeypatch):
     assert grafik.grafik_kare_adedi() == 4
 
 
-def test_matris_cercevesi_gercel_veriden_uretilir():
+def test_matris_cercevesi_gercel_veriden_uretilir(tmp_path):
     """§6.6 matrisi: gerçek önbellek varsa 2 hisse × 4 TF çizilir (yoksa skip)."""
     from data import StockDequeManager, resample_ohlcv
 
@@ -420,7 +420,7 @@ def test_matris_cercevesi_gercel_veriden_uretilir():
                                            upper_now=float(cerceve["close"].iloc[-1]) * 1.01,
                                            lower_now=float(cerceve["close"].iloc[-1]) * 0.98),
                                     tf, cerceve, sembol=hisse, alarm_bar=son, simdi=ZAMAN)
-            yol, meta = grafik.ciz(g, tf, {"cikti": f"/tmp/fb_g1_matris_{hisse}_{tf}.png"})
+            yol, meta = grafik.ciz(g, tf, {"cikti": str(tmp_path / f"fb_g1_matris_{hisse}_{tf}.png")})
             assert yol, meta["uyarilar"]
             assert meta["mum_sayisi"] == meta["kare"]["sag"] - meta["kare"]["sol"]
             gen, yuk = _png_olcu(meta["yol"])

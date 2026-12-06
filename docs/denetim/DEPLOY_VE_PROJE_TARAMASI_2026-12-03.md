@@ -37,7 +37,7 @@ dal → push → GitHub Actions CI (ubuntu-24.04, 45 dk tavan)
 
 | # | Bulgu | Etki | Durum |
 |---|---|---|---|
-| D1 | Free planda kalıcı disk yok; `DATA_DIR` geçici | AI alarm kuyruğundaki bekleyen işler, teslim kuyruğu, karne defteri ve KAP arşivi yeniden deploy'da silinir. AI işi kaybolursa düz kart zaten gönderilmiş olur; AI kartı hiç gelmez | **Açık risk** (bilinen ve belgelenmiş). Çözüm seçenekleri §6 Ö1 |
+| D1 | Free planda varsayılan `DATA_DIR` geçici | AI kuyruğundaki bekleyen işler, teslim kuyruğu, karne defteri ve KAP arşivi disk silinirse kaybolabilir. **2026-12-06 düzeltmesi:** kuyruk kabulü gönderim değildir; AI işi kaybolduğunda düz kart da henüz gönderilmemiş olabilir | **Açık risk**. Çözüm seçenekleri §6 Ö1 |
 | D2 | `render.yaml` yeni `AI_ALARM_*` değişkenlerini listelemiyordu | Blueprint ile kurulan yeni serviste kuyruk varsayılanları görünmezdi (davranış yine varsayılanlarla çalışır) | **Düzeltildi**: 12 `AI_ALARM_*` + `TELEGRAM_KOMUT_MENUSU_OTO` eklendi |
 | D3 | Keep-alive en iyi çaba | GitHub cron gecikebilir/iptal olabilir; 15 dk inbound yoksa servis uyur, uyanış ~1 dk tarama durdurur | **Açık**; runbook birincil yol olarak harici izleyici (cron-job.org/UptimeRobot) öneriyor |
 | D4 | Tek örnek varsayımı; lider kilidi yok | Aynı token'la ikinci örnek 409 Conflict ve çift mesaj üretir | **Açık**; runbook "ikinci servis yok" kuralını koyuyor, kod bunu zorlamıyor |
