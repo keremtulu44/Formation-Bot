@@ -32,7 +32,7 @@ name: Render keep-alive
 #
 # NOT: GitHub `schedule` tetikleyicisini YALNIZCA repo'nun varsayılan branch'inde
 # (main) çalıştırır. Bu dosya main'e merge edilmeden Actions sekmesinde görünmez.
-# GitHub-hosted `ubuntu-latest` kullanılır; self-hosted runner GEREKMEZ.
+# GitHub-hosted `ubuntu-24.04` kullanılır; self-hosted runner GEREKMEZ.
 
 on:
   schedule:
@@ -58,7 +58,7 @@ permissions:
 
 jobs:
   ping:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # 3 × 120 sn + 2 × 45 sn + runner payı
     timeout-minutes: 9
     steps:

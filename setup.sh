@@ -2,7 +2,7 @@
 # BIST Bot - Oracle Cloud Always Free ARM (Ubuntu 22.04) Kurulum Scripti
 # Türkçe yorumlar
 
-set -e
+set -euo pipefail
 
 echo "=== BIST Formasyon Botu Kurulum Başlıyor ==="
 
@@ -53,6 +53,8 @@ TELEGRAM_BOT_TOKEN=your_bot_token_here
 TELEGRAM_CHAT_ID=your_chat_id_here
 # Profil: Hassas / Dengeli / Seçici
 BOT_PROFILE=Dengeli
+TZ=Europe/Istanbul
+DATA_DIR=/var/lib/formation-bot/data
 EOF
     sudo chmod 600 $ENV_FILE
     echo "Lütfen $ENV_FILE dosyasını düzenle ve token bilgilerini gir!"

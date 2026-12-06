@@ -130,7 +130,7 @@ def run(output: Path) -> dict[str, Any]:
               ("comparison_manifest_sha256", output/"manifest.json"), ("path_manifest_sha256", output/"path_manifest.json"),
               ("fixed_line_manifest_sha256", output/"fixed_line_manifest.json"),
               ("focused_script_sha256", ROOT/"research/stabil_resistance_50_model_report.py"),
-              ("focused_tests_sha256", ROOT/"test_stabil_resistance_50_model_report.py"))
+              ("focused_tests_sha256", ROOT/"tests/test_stabil_resistance_50_model_report.py"))
     for key, path in checks:
         if focused[key] != sha(path):
             raise AssertionError(f"focused input changed: {key}")
@@ -140,7 +140,7 @@ def run(output: Path) -> dict[str, Any]:
     fixed_manifest = json.loads((output/"fixed_line_manifest.json").read_text(encoding="utf-8"))
     for key, path in (("path_manifest_sha256", output/"path_manifest.json"), ("plan_sha256", output/"EK_YOL_PLANI.md"),
                       ("script_sha256", ROOT/"research/stabil_resistance_50_fixed_line_paths.py"),
-                      ("test_sha256", ROOT/"test_stabil_resistance_50_fixed_line_paths.py")):
+                      ("test_sha256", ROOT/"tests/test_stabil_resistance_50_fixed_line_paths.py")):
         if fixed_manifest[key] != sha(path):
             raise AssertionError(f"fixed-line input changed: {key}")
     for name, digest in fixed_manifest["outputs_sha256"].items():

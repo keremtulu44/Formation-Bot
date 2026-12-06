@@ -555,7 +555,7 @@ Başka sohbetlerden gelen mesajlar sessizce yok sayılır.
 > `@ad` / `-100…` biçimindedir. Komut ancak yetkili bir grupta çalışır.
 >
 > **Kesin teşhis:** bot sahibi DM'den `/teshis` yazar (ya da sunucuda
-> `python public_komut_teshis.py`) → hedefin `channel` mı `supergroup` mu olduğu,
+> `python scripts/diagnostics/public_komut_teshis.py`) → hedefin `channel` mı `supergroup` mu olduğu,
 > webhook teslimi ve bot üyeliği tek mesajda söylenir. `/health` → `komut.public_hedefler`.
 >
 > **Kimliği elle aramayın:** kanala bağlı bir tartışma grubu varsa `/teshis` onun
@@ -839,7 +839,7 @@ dakikada bir mesaj gelmesi de kendiliğinden koruma sağlamaz, çünkü mesaj
 Repo içindeki `.github/workflows/keepalive.yml`, `*/5` cron ile `/health` pingi
 **hedefler**. GitHub schedule en iyi çabadır; 6 Kasım incelemesinde son 100
 başlangıcın 99/99 aralığı 15 dakikadan uzun, medyanı 290,6 dakikaydı. Ayrıntı:
-[deploy denetimi](DEPLOY_CANLI_ONCESI_2026-11-06.md). Pencere dışında job yeşil
+deploy denetimi. Pencere dışında job yeşil
 olsa bile `GET /health` atlanır; job rengine değil adım sonucuna bakın.
 
 - Varsayılan hedef pencereler her gün İstanbul 08:00–23:00 ve 02:00–02:20'dir.
@@ -1121,7 +1121,7 @@ karelerde kaynak saatlik mumlar gerekir. Kaynak doğrulanamazsa direnç katmanı
 kapanır; hazır seviye kadraj dışında kalabilir. `sade` görünüm Stabil destek ve
 direnci gizler. Metin ve medya ayrı teslim edilir; medya başarısız veya belirsiz
 olabilir. Belirsiz medyayı yinelenme riski nedeniyle otomatik tekrar sanmayın.
-Örnek davranışlar ve sınırlar için [görsel teslim denetimine](../tasarim/STABIL_DIRENC_GORSEL_TESLIM_DENETIMI_2026-11-07.md) bakın.
+Örnek davranışlar ve sınırlar için görsel teslim denetimine bakın.
 
 Kurulum sonrası tek komutla duman (çizim çevrimdışıdır; fotoğraf da göndermek için
 `--send-test-message` ekleyin):
@@ -1207,8 +1207,8 @@ Render'a giden kod, deploy'dan **önce** GitHub tarafında sınanır:
 2. **Kurulum**: `bash scripts/install_deploy_dependencies.sh` (Render Build Command'in
    birebir aynısı). Tekerlek bulunamazsa, yani Render'ı patlatacak durum
    (cp314 senaryosu) oluşursa burada kırmızı olur — deploy'u hiç denemezsin.
-3. **Testler**: `python -m pytest -q` + `python test_tarama_zamani.py`
-   (zamanlama ve ölü formasyon regresyonu, 90 kontrol).
+3. **Testler**: `python -m pytest -q` + `python tests/test_tarama_zamani.py`
+   (zamanlama ve ölü formasyon regresyonu, 102 kontrol).
 4. **Render duman testi**: `PORT=10000 python main.py` arka planda başlatılır,
    `/health` 200 ve `{"status":"ok"}` dönene kadar beklenir; `TELEGRAM_TEST_KEY`
    tanımsızken `/test` ucunun **404** döndüğü (yani Telegram'a istek gitmediği)

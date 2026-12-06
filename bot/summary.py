@@ -1217,7 +1217,7 @@ def _gece_onerisi_gonder(tutarlilik_sonuc: dict, olcum_sonuc: dict,
     try:
         import oneri
         kaydedildi = oneri.kaydet({
-            "gun": gun or _pkg.datetime.now().date().isoformat(),
+            "gun": gun or _pkg.datetime.now(_pkg.ISTANBUL_TZ).date().isoformat(),
             "metin": metin,
             "karar": (olcum_sonuc or {}).get("karar") or "",
             "ozet": " · ".join(s for s in satirlar if s),

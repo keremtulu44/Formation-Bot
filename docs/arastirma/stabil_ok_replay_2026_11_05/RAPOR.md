@@ -4,7 +4,7 @@
 
 ## Ok kuralı ve nasıl okunmalı?
 
-İstenen davranış uygulandı: destek dikey kabul edildiğinde fiyatın destek üzerine çıkma denemesi `▲` yerine `▼` ile işaretlenir. `▼` bir **yapısal tersine dönüş/deneme uyarısıdır**; sonraki mumların mutlaka düşeceğini veya satış yapılması gerektiğini söylemez. Ana Stabil matematiği (`domain_engines/05_stabil.txt`) değiştirilmedi. Uygulama ve sınırları: [dikey uyarı tasarımı](../../tasarim/STABIL_DIKEY_UYARI_2026-11-05.md).
+İstenen davranış uygulandı: destek dikey kabul edildiğinde fiyatın destek üzerine çıkma denemesi `▲` yerine `▼` ile işaretlenir. `▼` bir **yapısal tersine dönüş/deneme uyarısıdır**; sonraki mumların mutlaka düşeceğini veya satış yapılması gerektiğini söylemez. Ana Stabil matematiği (`domain_engines/05_stabil.txt`) değiştirilmedi. Uygulama ve sınırları: dikey uyarı tasarımı.
 
 Dikeylik, kullanıcının elle doğruladığı bir çizim etiketi değil, yerel bir **proxy**: yukarı basamaktan sonraki native pivot aralığı (varsayılan 8 günlük bar), aşağı basamak günleri/aşağıda kalış ve grafikte saptanan seviye değişimi gibi kurallara dayanır. Son yukarı basamağı izleyen aralıkta rejim `BREACHED_FIXED_SUPPORT` olsa dahi `▲` sızdırılmaz. Bu yaklaşım göze yatay görünen bazı parçaları da kapsayabilir; tüm görsellerde birebir eşdeğerlik doğrulanmış değildir. `NEWLY_FLATTENED_AFTER_RISE` üzerinde `upward_rebase_momentum` adı tek başına çizginin hâlâ dik olduğunu kanıtlamaz.
 
@@ -45,7 +45,7 @@ Bu örnekler açıklama için seçilmiştir; rasgele örnek veya performans kan�
 
 ## Daha önce kayıtlı replay'lerle ilişki
 
-[48-soru kayıtları](../stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json) 100 hisse, 107.441 4s checkpoint, 10.417 ilk görülen destek olayı, 48 soru ve 642 sonuç satırı içeriyor; `user_confirmed_regime=false`. Aynı arşivde önceki konuşmadan aktarılan farklı sayımlar var; dosyalar birleştirilmiş tek bir çalışma değildir ([hatların açıklaması](../STABIL_REPLAY_HATLARI.md)). Önceki manifest tam native ara durumu, kaynak hashlerini ve kesin veri kesitini taşımıyor; olay düzeyinde neden bulmak mümkün değil.
+[48-soru kayıtları](../stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json) 100 hisse, 107.441 4s checkpoint, 10.417 ilk görülen destek olayı, 48 soru ve 642 sonuç satırı içeriyor; `user_confirmed_regime=false`. Aynı arşivde önceki konuşmadan aktarılan farklı sayımlar var; dosyalar birleştirilmiş tek bir çalışma değildir (hatların açıklaması). Önceki manifest tam native ara durumu, kaynak hashlerini ve kesin veri kesitini taşımıyor; olay düzeyinde neden bulmak mümkün değil.
 
 Önceki F01'de 8 bar ve **günlük ATR** ölçeğinde `HORIZONTAL_AFTER_DROP` n=10.693 için medyan −0,099 ATR, +1 ATR ilk %35,70 / −1 ATR ilk %29,97; `STEPPING_DOWN` n=3.404 için medyan +0,024 ATR, sırasıyla %38,40 / %25,59. G06'da zayıf/olmayan alıcı kanıtı n=3.399 için +1 ATR ilk %28,86, kanıtı olan n=542 için %42,07 idi. Bunlar farklı seçim ve hazır-olma koşullu **gözlemsel** eski kesitlerdir; bu raporun 4s ATR'li `▲` evreniyle ve yeni dikey uyarı politikasıyla doğrudan karşılaştırılıp başarı artışı diye sunulamaz. Diğer kayıtlı live-systematic çalışmada 53'ün 50'si arşivde, 284 reclaim sinyali vardır; o da farklı bir popülasyon/metriktir.
 

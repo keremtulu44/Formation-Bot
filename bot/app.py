@@ -130,7 +130,6 @@ def setup_logging():
     )
     
     setattr(_pkg, "_logging_kuruldu", True)
-    logger = logging.getLogger(__name__)
     _pkg.logger.info(f"Logging kuruldu - dosya: {log_file} - profil: {PROFILE}")
     return _pkg.logger
 
@@ -314,9 +313,11 @@ def main_loop():
         # Beklenti notu aynası: genel store SALT OKUNUR kalır; notlar için
         # yalnız `state:beklenti_notlari` anahtarını yazan dar cephe kullanılır.
         try:
-            from state.notes_mirror import not_yazici
+            _not_ayna = None
+            if getattr(config, "NOT_UZAK_YAZMA", True):
+                from state.notes_mirror import not_yazici
 
-            _not_ayna = not_yazici()
+                _not_ayna = not_yazici()
             if _not_ayna is not None:
                 _pkg.logger.info(
                     "Beklenti notu aynası AÇIK: yalnız %s yazılır",
@@ -1306,6 +1307,8 @@ def main_loop():
             _pkg._telegram_listener_ref.stop()
     except Exception as e:
         _pkg.logger.warning(f"Komut dinleyicisi kapatılamadı: {e}")
+    finally:
+        setattr(_pkg, "_telegram_listener_ref", None)
     try:
         if _kap_runner is not None:
             _kap_runner.stop()

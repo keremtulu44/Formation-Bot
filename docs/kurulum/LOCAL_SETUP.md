@@ -44,7 +44,7 @@ cp .env.example .env
 
 # Test
 python -c "import pandas, numpy, yfinance; print('ok')"
-python test_triangle.py
+python tests/test_triangle.py
 PYTHONPATH=. python scripts/diagnostics/collective_test.py
 ```
 
@@ -130,7 +130,7 @@ Formation-Bot/
 ├── telegram_menu.py         # Yan menü düğmeleri/callback çözümü
 ├── health_server.py         # Render /health, /ready, /test, /webhook
 ├── reporting/ state/ transport/ analytics/ research/
-├── test_*.py                # Regresyonlar kök dizinde; tests/ altına taşınmadı
+├── tests/                   # pytest ve bağımsız regresyon testleri (tests/test_*.py)
 ├── requirements-deploy.txt  # Render/CI canlı bağımlılık pinleri
 ├── requirements.txt         # Tarihsel replay için hash'li eski pinler
 ├── .python-version          # Render/CI Python 3.12
@@ -249,7 +249,7 @@ df = fetch_yfinance_1h("THYAO")     # ~60 gün, 1 saatlik
 # Venv aktif olmalı:  source .venv/bin/activate
 
 # 1. Kapsamlı zaman/tarama kontrol listesi (çevrimdışı, veri gerektirmez)
-python test_tarama_zamani.py
+python tests/test_tarama_zamani.py
 
 # 2. Tüm test paketi
 python -m pytest -q
@@ -258,7 +258,7 @@ python -m pytest -q
 python -m data
 
 # 4. Kaynak/şablon güvenlik kontrolleri
-python -m pytest -q test_kaynak_ve_guvenlik.py
+python -m pytest -q tests/test_kaynak_ve_guvenlik.py
 
 # 6. Gerçek BIST verisi ile tek hisse test (internet gerekli)
 python -c "

@@ -30,6 +30,9 @@ import logging
 import os
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
+
+_ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +83,7 @@ def yukle(*, store=None, data_dir: Optional[str] = None) -> Dict[str, Any]:
 
 def kaydet(oneri: Dict, *, store=None, data_dir: Optional[str] = None) -> bool:
     """Öneriyi/kararı yazar. I/O hatası çağıranı düşürmez."""
-    veri = {"oneri": dict(oneri or {}), "kayit_zamani": datetime.now().isoformat(timespec="seconds")}
+    veri = {"oneri": dict(oneri or {}), "kayit_zamani": datetime.now(_ISTANBUL_TZ).isoformat(timespec="seconds")}
     yazildi = False
     try:
         yol = dosya_yolu(data_dir)
@@ -128,14 +131,12 @@ def tekrar_mi(metin: str, *, store=None, data_dir: Optional[str] = None,
     if oneri.get("durum") not in {"onaylandi", "reddedildi"}:
         return False
     cevap = _tarih(oneri.get("cevap_zamani"))
-    simdi = simdi or datetime.now()
+    simdi = simdi or datetime.now(_ISTANBUL_TZ)
     if cevap is None:
         return False
-    if cevap.tzinfo is None and simdi.tzinfo is not None:
-        cevap = cevap.replace(tzinfo=simdi.tzinfo)
-    if simdi.tzinfo is None and cevap.tzinfo is not None:
-        cevap = cevap.replace(tzinfo=None)
-    return (simdi - cevap) <= timedelta(days=max(1, int(gun)))
+    cevap_ist = cevap.replace(tzinfo=_ISTANBUL_TZ) if cevap.tzinfo is None else cevap.astimezone(_ISTANBUL_TZ)
+    simdi_ist = simdi.replace(tzinfo=_ISTANBUL_TZ) if simdi.tzinfo is None else simdi.astimezone(_ISTANBUL_TZ)
+    return (simdi_ist - cevap_ist) <= timedelta(days=max(1, int(gun)))
 
 
 def _gun_metni(oneri: Dict) -> str:
@@ -149,7 +150,7 @@ def _gun_metni(oneri: Dict) -> str:
 def cevapla(cevap: str, *, store=None, data_dir: Optional[str] = None,
             simdi: Optional[datetime] = None) -> str:
     """`/evet` ya da `/hayır` yanıtı. Kararı yazar, ne olduğunu söyler."""
-    simdi = simdi or datetime.now()
+    simdi = simdi or datetime.now(_ISTANBUL_TZ)
     ham = str(cevap or "").strip().lower()
     if ham in KABUL:
         karar = "onaylandi"

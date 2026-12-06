@@ -62,6 +62,7 @@ class AlarmJobStore:
         except OSError:
             self._owner_lock.close()
             raise RuntimeError("AI alarm deposu başka bir süreç tarafından kullanılıyor") from None
+        self._db: sqlite3.Connection | None = None
         try:
             self._db = sqlite3.connect(str(self.path), check_same_thread=False, timeout=10)
             with self._db:
@@ -92,6 +93,11 @@ class AlarmJobStore:
                 self._db.execute("UPDATE jobs SET state='pending', updated=? WHERE state='running'",
                                  (time.time(),))
         except Exception:
+            if self._db is not None:
+                from contextlib import suppress
+                with suppress(Exception):
+                    self._db.close()
+                self._db = None
             self._owner_lock.close()
             raise
 

@@ -127,7 +127,7 @@ komut satırı URL'sine veya loga kopyalamayın.
 bash scripts/install_deploy_dependencies.sh
 ruff check .
 python -m pytest -q
-python test_tarama_zamani.py
+python tests/test_tarama_zamani.py
 python deploy_check.py --skip-network
 python scripts/diagnostics/ai_e2e_deploy_audit.py
 ```

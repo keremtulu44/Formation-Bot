@@ -39,5 +39,5 @@ Kaynağı kaydetmek botun registry/runner/scan yüzeyine motor eklemez.
 - Native kaynakta olmayan birleşik MAIN/health/risk çıktısı veya Pine skorları
   varmış gibi üretilmemeli.
 
-[Grafik/kart kapsamı ve eksik dosyalar](../docs/arastirma/STABIL_DOSYA_ENVANTERI.md) ·
-[Replay yöntemleri](../docs/arastirma/STABIL_REPLAY_HATLARI.md).
+Grafik/kart kapsamı ve eksik dosyalar ·
+Replay yöntemleri.

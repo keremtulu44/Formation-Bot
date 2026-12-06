@@ -174,3 +174,20 @@ from public.f2_formations;
 
 revoke all privileges on table public.v_f2_faz_kontrol from public, anon, authenticated;
 grant select on table public.v_f2_faz_kontrol to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 6. weekend_decisions — Hafta sonu golge karar defteri (insert-only)
+--    weekend_analysis/remote_store.py tarafindan opt-in olarak kullanilir;
+--    guncelleme/silme yetkisi verilmez (karar degismezligi).
+-- ---------------------------------------------------------------------------
+create table if not exists public.weekend_decisions (
+    id         text primary key,
+    content    jsonb not null,
+    digest     text not null,
+    created_at timestamptz not null default now()
+);
+
+alter table public.weekend_decisions enable row level security;
+revoke all privileges on table public.weekend_decisions from public, anon, authenticated;
+grant select, insert on table public.weekend_decisions to service_role;
+

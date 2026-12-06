@@ -73,5 +73,5 @@ Yataylığın **gelecekte** kaç gün süreceği ilk anda bilinmez. Yaş yalnız
 kadar değişmeden geçmiş süre olmalı. Pivot kökeni, teyit/bilinirlik ve seviye
 yaşı ayrı tutulmalı; teyit geçmişteki dip mumuna geri taşınmamalı.
 
-[Çalışma geçmişi](STABIL_CALISMA_GECMISI.md) eski araştırmaların bu modele
+Çalışma geçmişi eski araştırmaların bu modele
 hangi ölçüde cevap verdiğini ve bugün neyin doğrulanamadığını açıklar.

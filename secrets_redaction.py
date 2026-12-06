@@ -11,7 +11,7 @@ _RE_SECRET_QUERY = re.compile(
     r"(?i)([?&](?:token|secret(?:_token)?|api[_-]?key|key|k)=)[^&#\s'\"<>]+"
 )
 _RE_AUTH_HEADER = re.compile(
-    r"(?i)((?:authorization\s*:\s*bearer|x-goog-api-key\s*:)\s*)[^\s'\",;]+"
+    r"(?i)((?:authorization\s*:\s*bearer|x-goog-api-key\s*:|x-api-key\s*:|apikey\s*:|x-test-key\s*:|x-telegram-bot-api-secret-token\s*:)\s*)[^\s'\",;]+"
 )
 _REDACTED = "[REDACTED]"
 

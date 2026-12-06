@@ -91,7 +91,7 @@ BAYAT_GUVENLI_KOMUTLAR = frozenset({
 # çıkamaz. bot/commands.py bu adları PUBLIC_COMMAND_EXTRA'dan ayrıca ayıklar;
 # dinleyici son savunma hattı olarak her iki giriş yolunda da uygular.
 DM_ONLY_KOMUTLARI = frozenset({
-    "ai", "yorum", "piyasa", "test", "sohbet",
+    "ai", "yorum", "piyasa", "haber", "test", "sohbet", "kap",
     # Beklenti notu ve piyasa genişliği kişisel araçlardır; gruba açılamaz.
     "not", "notlar", "not_sonuc", "not_sil", "genislik", "bolgeler",
 })

@@ -1,6 +1,6 @@
 # Nedensel alarm kapsamı — v2 kanıt paketi
 
-Tarih: 2026-11-27. [Türkçe değerlendirme](../../../denetim/NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md).
+Tarih: 2026-11-27. Türkçe değerlendirme.
 Bu, önceki `alarm_filter_audit_2026_11_27/` terminal-rekonstrüksiyon sayımının üzerine yazılmaz; farklı, nedensel aday akışıdır. Amaç adet azaltmak değil anlamlı olayları kaçırmamaktır.
 
 ## İçerik

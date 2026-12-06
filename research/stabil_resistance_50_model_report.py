@@ -357,7 +357,7 @@ Yeni-düz ve uzun-düz mevcut araştırma sınıflandırıcısının yaşa dayal
               "comparison_manifest_sha256": sha(output/"manifest.json"), "path_manifest_sha256": sha(output/"path_manifest.json"),
               "fixed_line_manifest_sha256": sha(output/"fixed_line_manifest.json"),
               "focused_script_sha256": sha(Path(__file__)),
-              "focused_tests_sha256": sha(ROOT/"test_stabil_resistance_50_model_report.py"),
+              "focused_tests_sha256": sha(ROOT/"tests/test_stabil_resistance_50_model_report.py"),
               "output_sha256": {name: sha(output/name) for name in ("RAPOR_50.md", "focused_summary.json", "b04_fixed_line_breaks.csv.gz")}}
     (output/"focused_manifest.json").write_text(json.dumps(stamps, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps({"symbols": len(selected), "test_2026": s["main_test"]["Y2026"]["8"],

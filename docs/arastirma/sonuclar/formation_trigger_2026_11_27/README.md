@@ -1,6 +1,6 @@
 # Formasyon alarmının tetikleme yeri — 27 Kasım 2026
 
-[Değerlendirme ve düzeltme](../../../denetim/ALARM_TETIKLEME_YERI_2026-11-27.md).
+Değerlendirme ve düzeltme.
 
 - `summary.json`: 200 native seri; önek karşılaştırmaları, kod/veri hash'leri; sabit kırılım fiyatı ve olay-mumu çizgisinin kalite+kapanış kapısı farkı.
 - `gate_disagreements.csv`: değerlendirme döneminde kaliteyi geçen 110 **mum snapshot'ı**; 110 bağımsız alarm/işlem değildir. Zaman UTC açılış etiketidir.

@@ -2,7 +2,7 @@
 
 > **Durum:** üretilen rapor · **Katman:** L1 tanımlayıcı ölçüm (kural değişikliği yok)
 > **Kaynak:** `arastirma_cikti/frm.jsonl` + `frm_olay.jsonl`
-> **Kolon sözlüğü:** [KOLON_SOZLUGU.md](KOLON_SOZLUGU.md) §13 · **Soru sicili:** [YASAM_TABLOSU.md](YASAM_TABLOSU.md) §4.1
+> **Kolon sözlüğü:** [KOLON_SOZLUGU.md](KOLON_SOZLUGU.md) §13 · **Soru sicili:** YASAM_TABLOSU.md §4.1
 
 ## Kapsam
 

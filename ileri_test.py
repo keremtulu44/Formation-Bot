@@ -152,7 +152,7 @@ def kayit_olustur(data: Dict, *, simdi: Optional[datetime] = None) -> Optional[D
         "bayrak": bayrak(data),
         "mtf_uyum": data.get("mtf_uyum"),
         "mtf_destek": bool(data.get("mtf_destek")),
-        "olusturma": (simdi or datetime.now()).isoformat(timespec="seconds"),
+        "olusturma": (simdi or datetime.now(ZoneInfo("Europe/Istanbul"))).isoformat(timespec="seconds"),
         "sonuc": None,
     }
 
@@ -198,7 +198,7 @@ def sonuc_hesapla(kayit: Dict, df: Any, *, bar_sayisi: int = BAR_SAYISI) -> Opti
         index = df.index
         if getattr(index, "tz", None) is not None and bar.tzinfo is None:
             import pandas as pd
-            bar = pd.Timestamp(bar).tz_localize(index.tz)
+            bar = pd.Timestamp(bar).tz_localize("Europe/Istanbul").tz_convert(index.tz)
         elif getattr(index, "tz", None) is None and bar.tzinfo is not None:
             import pandas as pd
             bar = pd.Timestamp(bar).tz_convert("Europe/Istanbul").tz_localize(None)
@@ -313,7 +313,7 @@ def defter_yukle(*, store=None, data_dir: Optional[str] = None) -> Dict[str, Any
 def defter_kaydet(defter: Dict, *, store=None, data_dir: Optional[str] = None) -> bool:
     """İki yere bağımsız yazar; hiçbir I/O hatası çağıranı düşürmez."""
     defter["kayitlar"] = _kirp(list(defter.get("kayitlar") or []))
-    defter["kayit_zamani"] = datetime.now().isoformat(timespec="seconds")
+    defter["kayit_zamani"] = datetime.now(ZoneInfo("Europe/Istanbul")).isoformat(timespec="seconds")
     yazildi = False
     try:
         yol = defter_yolu(data_dir)

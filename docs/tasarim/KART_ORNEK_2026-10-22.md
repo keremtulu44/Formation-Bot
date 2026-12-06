@@ -1,6 +1,6 @@
 # Alarm kartı — uygulanmış sürüm (2026-10-22 · v3)
 
-> **Durum:** Uygulandı (kod + test) · önceki öneri: [KART_ORNEK_2026-10-21.md](KART_ORNEK_2026-10-21.md)
+> **Durum:** Uygulandı (kod + test) · önceki öneri: KART_ORNEK_2026-10-21.md
 > **Kod:** `notifier._format_lifecycle_alert_kart_sade` (7 blok)
 > **Bütçe:** satır ≤ 262,8 px (`_kart_esik_px()`), tavan 20 dolu satır
 > **Ölçüm bloğu:** `ampirik_referans.olcum_satirlari` — 3 satır (DM ve grup aynı)

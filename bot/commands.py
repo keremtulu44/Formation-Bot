@@ -389,6 +389,8 @@ KOMUT_YARDIM = """🤖 Formation-Bot komutları
 /not SEMBOL [süre] beklenti — AI veriyle karşılaştırır, ufuk günü 18:45'te hatırlatır. Örn: /not THYAO 3 gün 312,40 üstü
 /notlar · /not_sonuc N oldu|olmadı · /not_sil N — listele, düzelt/kapat, sil
 /genislik · /bolgeler — 20/100/200 günlük genişlik ve sektör haritası
+/kap [HISSE] — yerel arşivden son 48s KAP özeti veya tek hisse son 7g KAP bildirimi (ağsız, anında)
+/haber [HISSE] — tekniksiz KAP + web gündem AI yorumu (tüm BIST hisseleri veya genel gündem; yalnız DM)
 
 📊 BİLGİ VE DİĞER KOMUTLAR
 /durum — bot, piyasa, veri sağlığı, AI/KAP durumu ve tarama ilerlemesi
@@ -418,6 +420,7 @@ def _komut_yardim(_arguman: str) -> str:
         "📊 /formasyonlar ve /panel: son analiz ve genel görünüm\n"
         "🔎 /grafik THYAO 4s: grafik · /tara THYAO: yeni tarama\n"
         "🤖 /ai THYAO ve /sohbet: özel DM'de AI araçları\n"
+        "📰 /kap [THYAO] · 🗞 /haber [THYAO]: KAP listesi ve tekniksiz KAP+web AI yorumu (özel DM)\n"
         "📈 /karne · /durum: performans ve sistem durumu\n"
         "✖️ /iptal: devam eden hisse seçimini iptal et\n"
         "Ayrıntılı komut listesi: /yardim detay\n"
@@ -505,6 +508,86 @@ def _komut_bolgeler(_arguman: str) -> str:
 
     metin = bolge_satiri(_pkg._deque_manager_ref, hisse_sembolleri(_pkg.ACTIVE_STOCKS))
     return metin or "ℹ️ Günlük kapanış verisi henüz yok."
+
+
+def _komut_kap(arguman: str) -> str:
+    """DM'e özel salt-okunur KAP özeti: `/kap` (son 48s) veya `/kap THYAO` (son 7g)."""
+    from kap.runtime import kap_komut_yaniti
+
+    return kap_komut_yaniti(
+        arguman,
+        evren=_pkg.ACTIVE_STOCKS,
+        now=datetime.now(ISTANBUL_TZ),
+    )
+
+
+def _komut_haber(arguman: str):
+    """DM'e özel tekniksiz KAP + web gündem AI yorumu (`/haber` veya `/haber SEMBOL`)."""
+    from ai_prompt.service import is_ai_configured
+    from market_commentary.haber import parse_haber_target
+
+    symbol, parse_err = parse_haber_target(arguman)
+    if parse_err:
+        return parse_err
+    if not is_ai_configured():
+        return "🤖 Haber yorumu için AI sağlayıcısı yapılandırılmamış; AI_WRAPPER veya Gemini anahtarı gerekli."
+    if not config.EXA_API_KEY and not config.kap_baglam_enabled():
+        return "📰 Hem KAP arşivi kapalı hem EXA_API_KEY tanımlı değil; haber kaynağı yok."
+
+    notifier = _pkg._notifier_ref
+    if notifier is None or not getattr(notifier, "enabled", False):
+        return "Telegram sahibi DM teslimi kapalı; /haber yorumu gönderilemiyor."
+
+    hedef = symbol or "genel BIST"
+
+    def _start():
+        try:
+            threading.Thread(
+                target=_haber_isi_calistir,
+                args=(arguman, notifier),
+                name="haber-ai-yorumu",
+                daemon=True,
+            ).start()
+        except Exception as exc:  # noqa: BLE001 - başlatma hatası kullanıcıya bildirilir
+            _pkg.logger.warning("/haber arka plan işi başlatılamadı (%s)", type(exc).__name__)
+            try:
+                notifier.send_text("❌ Haber yorumu arka plan işi başlatılamadı.")
+            except Exception as notify_err:  # noqa: BLE001 - asıl hata loglandı
+                _pkg.logger.debug("/haber başlatma hatası iletilemedi (%s)", type(notify_err).__name__)
+
+    return ArkaPlanYaniti(
+        f"⏳ {hedef} için tekniksiz KAP + web gündem yorumu hazırlanıyor; tamamlanınca özel DM'ine gönderilecek.",
+        _start,
+    )
+
+
+def _haber_isi_calistir(arguman: str, notifier) -> None:
+    from market_commentary.haber import format_haber_message, generate_haber_commentary
+
+    try:
+        outcome = generate_haber_commentary(
+            arguman,
+            as_of=_pkg.datetime.now(ISTANBUL_TZ),
+            universe=_pkg.ACTIVE_STOCKS,
+            exa_api_key=config.EXA_API_KEY,
+        )
+        if not outcome.get("ok"):
+            reason = str(outcome.get("reason") or "unknown")
+            if reason == "busy":
+                notifier.send_text("⏳ Şu an başka bir /haber yorumu hazırlanıyor; biraz sonra tekrar dene.")
+            elif outcome.get("message"):
+                notifier.send_text(str(outcome["message"]))
+            else:
+                notifier.send_text(f"⚠️ Haber yorumu hazırlanamadı ({reason}).")
+            return
+        metin = format_haber_message(outcome["report"])
+        notifier.send_text(metin)
+    except Exception as exc:  # noqa: BLE001 - on-demand iş botu düşürmemeli
+        _pkg.logger.warning("/haber arka plan işi hata verdi (%s)", type(exc).__name__)
+        try:
+            notifier.send_text(f"❌ Haber yorumu tamamlanamadı ({type(exc).__name__}).")
+        except Exception as notify_err:  # noqa: BLE001 - asıl hata loglandı
+            _pkg.logger.debug("/haber hata bildirimi gönderilemedi (%s)", type(notify_err).__name__)
 
 
 def _komut_piyasa(arguman: str):
@@ -1939,7 +2022,6 @@ def _komut_ozet(arguman: str) -> str:
                         bos = (f"Filtre '{arguman.strip()}' için güncel tam tarama yok; "
                                "önceki sonuç kullanılmadı.\n" + bos)
                     return bos
-            st = _pkg._live_state.status()
             if not arguman.strip():
                 bos = _pkg._bos_analiz_mesaji()
             else:
@@ -3030,6 +3112,8 @@ TELEGRAM_KOMUTLARI = {
     "not_sil": _komut_not_sil,
     "genislik": _komut_genislik,
     "bolgeler": _komut_bolgeler,
+    "kap": _komut_kap,
+    "haber": _komut_haber,
     "piyasa": _komut_piyasa,
     "ai": _komut_ai,
     "yorum": _komut_ai,
@@ -3065,7 +3149,7 @@ PUBLIC_KOMUT_ISLEYICILERI = (
 
 
 _DM_ONLY_KOMUT_ISLEYICILERI = (
-    _komut_ai, _komut_test, _komut_sohbet, _komut_piyasa,
+    _komut_ai, _komut_test, _komut_sohbet, _komut_piyasa, _komut_haber, _komut_kap,
     _komut_not, _komut_notlar, _komut_not_sonuc, _komut_not_sil, _komut_genislik,
     _komut_bolgeler,
 )

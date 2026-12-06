@@ -355,6 +355,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("YENI_DOMAIN_ALARM", False, "Ayrı yeni domain alarm kanalı (varsayılan 0 = kapalı; klasik düzen)"),
         ("YENI_DOMAIN_ALARM_POLITIKA", False, "Yeni domain alarm politikası (P0/P4/P6; varsayılan P6)"),
         ("AI_YORUM_AKTIF", False, "Alarm yerine AI yorumu gönderimi (varsayılan 1 = açık; sorunda düz kart)"),
+        ("AI_ALARM_KUYRUK_AKTIF", False, "AI alarm SQLite kuyruğu — tarama AI'ı beklemez (varsayılan 1 = açık)"),
         ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
@@ -368,7 +369,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
         ("MARKET_COMMENTARY_ENABLED", False, "Günlük/haftalık DM piyasa yorumu (varsayılan 1)"),
         ("MARKET_COMMENTARY_TIME", False, "Piyasa yorumu saati (varsayılan 20:20 TSİ)"),
-        ("EXA_API_KEY", False, "Exa Search anahtarı (yalnız piyasa haberi; server-side x-api-key)"),
+        ("EXA_API_KEY", False, "Exa Search anahtarı (/piyasa ve /haber web haberleri; server-side x-api-key)"),
         ("SUPABASE_MARKET_COMMENTARY_WRITES", False, "Varsayılan 0; 1 yalnız state:market_commentary:* rapor yedeği"),
         ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
         ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
@@ -501,7 +502,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     if commentary_active and not degerler.get("EXA_API_KEY"):
         satir(WARN, "Günlük web haberli piyasa yorumu için EXA_API_KEY eksik",
               "Günlük Exa araması ve yeni haberli rapor atlanır; haftalık sentez yalnız kayıtlı günlük raporlardan üretilebilir.")
-    kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "").strip().lower()
+    kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "1").strip().lower()
     if kap_ham in {"1", "true", "yes", "on", "acik", "açık", "evet"}:
         try:
             import httpx  # noqa: F401

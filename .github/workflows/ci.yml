@@ -103,7 +103,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ""
 
       - name: Zamanlama / ölü formasyon regresyonu
-        run: python test_tarama_zamani.py
+        run: python tests/test_tarama_zamani.py
         env:
           DATA_DIR: ${{ runner.temp }}/formation-bot-timing-data
           LOG_DIR: ${{ runner.temp }}/formation-bot-timing-logs
@@ -123,10 +123,10 @@ jobs:
       # çıkışla bu adımı kırmızı yapar (bkz. denetim §4.1).
       - name: Formasyon regresyon scriptleri (bağımsız)
         run: |
-          python test_triangle.py
-          python test_breakout.py
-          python test_flag.py
-          python test_pennant.py
+          python tests/test_triangle.py
+          python tests/test_breakout.py
+          python tests/test_flag.py
+          python tests/test_pennant.py
         env:
           DATA_DIR: ${{ runner.temp }}/formation-bot-regresyon-data
           LOG_DIR: ${{ runner.temp }}/formation-bot-regresyon-logs
@@ -229,7 +229,7 @@ jobs:
           # Webhook ucu da secret tanımsızken KAPALI olmalı: kurulu olmayan uç
           # kendini belli etmez (aynı /test kuralı). Webhook'un uçtan uca akışı
           # (secret doğrulama + JSON parse + komut cevabı) pytest'te koşar:
-          # test_telegram_webhook.py
+          # tests/test_telegram_webhook.py
           code=$(curl -s -o "$ROOT/webhook.json" -w "%{http_code}" -X POST \
                  -H "Content-Type: application/json" -d '{"update_id":1}' \
                  "http://127.0.0.1:10000/webhook/deneme" || echo "000")

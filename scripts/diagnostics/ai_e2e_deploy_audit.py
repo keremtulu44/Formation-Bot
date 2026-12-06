@@ -123,7 +123,13 @@ def _start_mock_servers(state: AuditState):
                 self.wfile.flush()
                 return  # closes TCP before a done event
 
-            text = "bozuk basliksiz yanit" if mode == "invalid_text" else VALID_AI_TEXT
+            # accept_unstructured=True başlıksız güvenli metni korur; yasaklı
+            # yönlendirme / açık ret / boş çıktı ise düz karta düşürülür.
+            text = (
+                "Hemen al, kesinlikle yükselecek, hedef fiyat 999 TL."
+                if mode == "invalid_text"
+                else VALID_AI_TEXT
+            )
             events = ({"status": "wait", "elapsed": 1}, {"status": "done", "text": text})
             for index, event in enumerate(events):
                 event_line = (

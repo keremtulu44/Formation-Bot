@@ -38,7 +38,7 @@ services:
       # Bot bu hedefte YÖNETİCİ olmalı (en az "Mesaj gönderme"; sabit karşılama
       # için "Mesajları sabitle", açıklamayı bot yazsın istersen "Bilgiyi değiştir").
       # DM (TELEGRAM_CHAT_ID) boş olsa bile bu hedef çalışır.
-      # Kurulum: KANAL_ACILIS_PAKETI.md · kontrol: python kanal_acilis.py --durum
+      # Kurulum: docs/operasyon/KANAL_ACILIS_PAKETI.md · kontrol: python kanal_acilis.py --durum
       - key: TELEGRAM_GROUP_ID
         sync: false
       # --- PUBLIC GRUP KOMUTLARI (2026-10-28) ---
@@ -178,9 +178,10 @@ services:
       # DM için üst sınır 1-4; public normal olayda en fazla 2, geçersizleşmede 1.
       - key: TELEGRAM_GRAFIK_ADET
         value: "4"
-      # Kadraj tavanı (mum) ve kareye çizilen onaylı BOS/CHoCH sayısı.
+      # Kadraj tavanı (formasyon yokken mum sayısı; TF matrisi: 1s 80 · 2s 74 · 4s 68 · 1g 62;
+      # formasyon varsa otomatik 35-180 arası odaklanır) ve onaylı BOS/CHoCH sayısı.
       - key: GRAFIK_MUM_MAKS
-        value: "180"
+        value: "80"
       - key: GRAFIK_OLAY_MAKS
         value: "6"
       # --- GECE MUM TEMİZLİĞİ VE STABİL 4S SİNYALLERİ ---
