@@ -306,7 +306,8 @@ def _pinned_requirements(name):
 
 
 def test_live_pins_keep_historical_manifest_but_upgrade_known_advisories():
-    """Replay pinleri hash için sabit; canlı dosya aynı paketlerle güvenli pinleri kurar."""
+    """Replay pinleri sabit; canlı dosya duyuruları kapatıp transitif riski sınırlar."""
+    from packaging.requirements import Requirement
     from packaging.version import Version
 
     historical = _pinned_requirements("requirements.txt")
@@ -316,12 +317,20 @@ def test_live_pins_keep_historical_manifest_but_upgrade_known_advisories():
         "python-dotenv": "1.2.2",
         "pytest": "9.0.3",
     }
-    assert set(live) == set(historical)
+    # Soup Sieve, Beautiful Soup üzerinden gelen transitif bağımlılıktır.
+    assert set(live) == set(historical) | {"soupsieve"}
     for package in historical.keys() - known_fixed_minimum.keys():
         assert live[package] == historical[package], package
     for package, minimum in known_fixed_minimum.items():
         assert Version(live[package]) >= Version(minimum)
         assert Version(live[package]) > Version(historical[package])
+    soup = Requirement("soupsieve==" + live["soupsieve"])
+    (pin,) = tuple(soup.specifier)
+    assert pin.operator == "==" and Version(pin.version) >= Version("4.0.0")
+    assert soup.marker is not None
+    assert not soup.marker.evaluate({"python_full_version": "3.11.2"})
+    assert soup.marker.evaluate({"python_full_version": "3.11.5"})
+    assert soup.marker.evaluate({"python_full_version": "3.12.16"})
 
 
 def test_render_and_ci_use_the_same_live_installer():

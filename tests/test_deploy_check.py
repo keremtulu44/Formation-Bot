@@ -672,7 +672,7 @@ def test_kontrol_repo_stabil_kaynagini_dogrular(monkeypatch, capsys):
 def test_bagimlilik_guvenligi_hangi_ortami_gosterdigini_belirtir(monkeypatch, capsys):
     versions = {
         "requests": "2.34.2", "python-dotenv": "1.2.4", "pytest": "9.0.3",
-        "pip": "26.2", "setuptools": "84.1.0",
+        "pip": "26.2", "setuptools": "84.1.0", "soupsieve": "4.1.4",
     }
     monkeypatch.setattr(D, "_sayac", {D.OK: 0, D.WARN: 0, D.FAIL: 0})
     monkeypatch.setattr(D.metadata, "version", lambda name: versions[name])
@@ -682,14 +682,14 @@ def test_bagimlilik_guvenligi_hangi_ortami_gosterdigini_belirtir(monkeypatch, ca
     assert "Render build logunu" in out
     assert "tüm güvenlik açıklarını taramaz" in out
     assert D._sayac[D.WARN] == 0
-    assert D._sayac[D.OK] == 5
+    assert D._sayac[D.OK] == 6
 
 
 @pytest.mark.parametrize("value", ["2.32.3", "2.33.0rc1", "not-a-version", None])
 def test_bagimlilik_guvenligi_eski_eksik_gecersiz_veya_on_surum_uyarisi(monkeypatch, capsys, value):
     versions = {
         "requests": value, "python-dotenv": "1.2.4", "pytest": "9.0.3",
-        "pip": "26.2", "setuptools": "84.1.0",
+        "pip": "26.2", "setuptools": "84.1.0", "soupsieve": "4.1.4",
     }
 
     def fake_version(name):
@@ -701,6 +701,22 @@ def test_bagimlilik_guvenligi_eski_eksik_gecersiz_veya_on_surum_uyarisi(monkeypa
     monkeypatch.setattr(D.metadata, "version", fake_version)
     D.kontrol_bagimlilik_guvenligi()
     assert "requests" in capsys.readouterr().out
+    assert D._sayac[D.WARN] == 1
+    assert D._sayac[D.FAIL] == 0
+
+
+def test_bagimlilik_guvenligi_eski_soupsieve_ve_python_uyarisi(monkeypatch, capsys):
+    versions = {
+        "requests": "2.34.2", "python-dotenv": "1.2.4", "pytest": "9.0.3",
+        "pip": "26.2", "setuptools": "84.1.0", "soupsieve": "2.10",
+    }
+    monkeypatch.setattr(D, "_sayac", {D.OK: 0, D.WARN: 0, D.FAIL: 0})
+    monkeypatch.setattr(D.metadata, "version", lambda name: versions[name])
+    D.kontrol_bagimlilik_guvenligi()
+    out = capsys.readouterr().out
+    assert "soupsieve 2.10" in out
+    assert "En az 4.0.0" in out
+    assert "Python 3.11.5+" in out and "3.12" in out
     assert D._sayac[D.WARN] == 1
     assert D._sayac[D.FAIL] == 0
 

@@ -9,6 +9,11 @@
 
 # Veri
 yfinance==1.7.0
+# yfinance -> Beautiful Soup -> Soup Sieve: 4.0+ fixes known selector/HTML
+# denial-of-service advisories. 4.x requires Python >=3.11.5; deployment uses 3.12.
+# Older local interpreters can still install 2.x transitively and must not be
+# treated as production-ready; deploy_check.py warns for the vulnerable version.
+soupsieve==4.1.4; python_full_version >= "3.11.5"
 pandas==2.2.2
 numpy==1.26.4
 exchange-calendars==4.13.2  # XIST session/holiday/half-day calendar; unknown dates fail closed

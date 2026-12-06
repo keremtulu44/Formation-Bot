@@ -329,6 +329,7 @@ def kontrol_bagimlilik_guvenligi() -> None:
         "pytest": "9.0.3",
         "pip": "26.2",
         "setuptools": "84.1.0",
+        "soupsieve": "4.0.0",
     }
     for paket, minimum in asgari.items():
         try:
@@ -342,8 +343,10 @@ def kontrol_bagimlilik_guvenligi() -> None:
             satir(WARN, f"{paket} sürümü karşılaştırılamadı", "Paket sürümünü ve kurulumu elle doğrulayın.")
             continue
         if eski:
-            satir(WARN, f"{paket} {kurulu}: bilinen duyurular için eski sürüm",
-                  f"En az {minimum}; canlı kurulum: bash scripts/install_deploy_dependencies.sh")
+            ipucu = f"En az {minimum}; canlı kurulum: bash scripts/install_deploy_dependencies.sh"
+            if paket == "soupsieve":
+                ipucu += "; Soup Sieve 4.x için Python 3.11.5+ gerekir, deploy hedefi 3.12'dir"
+            satir(WARN, f"{paket} {kurulu}: bilinen duyurular için eski sürüm", ipucu)
         else:
             satir(OK, f"{paket} {kurulu}: bilinen asgari sürüm karşılanıyor",
                   "Bu kontrol tüm güvenlik açıklarını taramaz.")
