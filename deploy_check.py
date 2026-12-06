@@ -408,7 +408,6 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
         ("MARKET_COMMENTARY_ENABLED", False, "Günlük/haftalık DM piyasa yorumu (varsayılan 1)"),
         ("MARKET_COMMENTARY_TIME", False, "Piyasa yorumu saati (varsayılan 20:20 TSİ)"),
-        ("EXA_API_KEY", False, "Exa Search anahtarı (/piyasa ve /haber web haberleri; server-side x-api-key)"),
         ("SUPABASE_MARKET_COMMENTARY_WRITES", False, "Varsayılan 0; 1 yalnız state:market_commentary:* rapor yedeği"),
         ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
         ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
@@ -538,9 +537,13 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
               "AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar düz kart gider; ApiWrapper URL'si sabittir.")
     commentary_enabled = (degerler.get("MARKET_COMMENTARY_ENABLED") or "1").strip().lower()
     commentary_active = commentary_enabled not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
-    if commentary_active and not degerler.get("EXA_API_KEY"):
-        satir(WARN, "Günlük web haberli piyasa yorumu için EXA_API_KEY eksik",
-              "Günlük Exa araması ve yeni haberli rapor atlanır; haftalık sentez yalnız kayıtlı günlük raporlardan üretilebilir.")
+    if commentary_active and not wrapper_key:
+        satir(WARN, "Günlük web modeli için AI_WRAPPER_API_KEY eksik",
+              "Yeni günlük rapor atlanır; haftalık sentez yalnız arşivden üretilebilir. "
+              "Anahtarın ApiWrapper chat/completions yetkisi olmalıdır.")
+    elif commentary_active:
+        satir(OK, "Web isteği için ApiWrapper anahtarı tanımlı",
+              "Chat yetkisi, web sağlayıcısı, aramanın gerçekleşmesi ve kaynaklar burada doğrulanmadı.")
     kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "1").strip().lower()
     if kap_ham in {"1", "true", "yes", "on", "acik", "açık", "evet"}:
         try:

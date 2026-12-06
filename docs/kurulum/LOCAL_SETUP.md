@@ -124,7 +124,7 @@ Formation-Bot/
 ├── domain_engines/          # Market Structure, hacim, FVG, OB ve Stabil
 ├── notifier/                # Telegram teslim API/kuyrukları ve kart biçimleri (paket)
 ├── ai_prompt/               # ApiWrapper /v1/ask, Gemini fallback ve sohbet durumu
-├── market_commentary/       # Exa haber araması + günlük/haftalık DM raporu/arşivi
+├── market_commentary/       # ApiWrapper web adayları + günlük/haftalık DM raporu/arşivi
 ├── kap/                     # Alarm öncesi KAP bağlamı ve yerel SQLite arşivi
 ├── telegram_commands.py     # Gelen update, yetki kontrolü ve komut dağıtımı
 ├── telegram_menu.py         # Yan menü düğmeleri/callback çözümü

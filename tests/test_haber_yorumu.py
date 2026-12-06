@@ -219,7 +219,7 @@ def test_haber_tek_hisse_tekniksiz_ve_url_tekillestirme(tmp_path, monkeypatch):
         router=router,
     )
     assert sonuc["ok"] is True
-    # Yerel KAP zaten dolu olduğundan fazladan kap.org.tr Exa sorgusu atılmaz.
+    # Yerel KAP zaten dolu olduğundan fazladan kap.org.tr web sorgusu atılmaz.
     assert all(c["include_domains"] is None for c in searcher.calls)
     assert any("TÜRK HAVA YOLLARI" in c["query"] for c in searcher.calls)
     # Prompt teknik veri içermez.
@@ -287,28 +287,28 @@ def test_haber_evren_disi_hisse_kap_domain_arar(tmp_path, monkeypatch):
     assert any("MİGROS TİCARET" in c["query"] for c in searcher.calls)
     msg = format_haber_message(sonuc["report"])
     assert "Takip evreni dışı hisse" in msg
-    assert "resmî KAP (web)" in msg
+    assert "KAP alan adı (AI adayı)" in msg
     assert "tarih doğrulanmadı" in msg
 
 
-def test_haber_bos_kanitta_ai_cagirmaz_ve_exa_yoksa_kap_ile_calisir(tmp_path, monkeypatch):
+def test_haber_bos_kanitta_ai_cagirmaz_ve_web_yoksa_kap_ile_calisir(tmp_path, monkeypatch):
     db_path = tmp_path / "kap_arsiv.sqlite"
     simdi = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(config, "KAP_BAGLAM_AKTIF", True)
 
     router = _SahteRouter("Yorum [K1]")
-    # Ne arşiv var ne EXA_API_KEY -> AI çağrısı 0 olmalı.
+    # Ne arşiv var ne AI_WRAPPER_API_KEY -> AI çağrısı 0 olmalı.
     bos = generate_haber_commentary(
-        "", as_of=simdi, universe=["THYAO"], arsiv_yolu=db_path, exa_api_key="", router=router
+        "", as_of=simdi, universe=["THYAO"], arsiv_yolu=db_path, wrapper_api_key="", router=router
     )
     assert bos["ok"] is True
     assert bos["report"]["no_evidence"] is True
     assert len(router.calls) == 0
     bos_msg = format_haber_message(bos["report"])
-    assert "AI çağrısı yapılmadı" in bos_msg
-    assert "EXA_API_KEY" in bos_msg
+    assert "ek AI sentezi yapılmadı" in bos_msg
+    assert "AI_WRAPPER_API_KEY" in bos_msg
 
-    # Yerel KAP var ama EXA_API_KEY yok -> yalnızca yerel KAP ile AI yorumu üretir!
+    # Yerel KAP var ama AI_WRAPPER_API_KEY yok -> yalnızca yerel KAP ile AI yorumu üretir!
     _kap_ekle(
         db_path,
         index=980001,
@@ -318,14 +318,14 @@ def test_haber_bos_kanitta_ai_cagirmaz_ve_exa_yoksa_kap_ile_calisir(tmp_path, mo
         scan_at=simdi - timedelta(minutes=1),
     )
     kap_only = generate_haber_commentary(
-        "", as_of=simdi, universe=["ASELS"], arsiv_yolu=db_path, exa_api_key="", router=router
+        "", as_of=simdi, universe=["ASELS"], arsiv_yolu=db_path, wrapper_api_key="", router=router
     )
     assert kap_only["ok"] is True
     assert kap_only["report"]["no_evidence"] is False
     assert len(router.calls) == 1
     msg = format_haber_message(kap_only["report"])
     assert "GENEL BIST HABER & KAP GÜNDEMİ" in msg
-    assert "EXA_API_KEY tanımlı değil" in msg
+    assert "ApiWrapper web yapılandırılmadı" in msg
     assert "[K1]" in msg
 
 
@@ -358,21 +358,21 @@ def test_haber_atif_dogrulama_ve_kismi_web_hatasi(tmp_path, monkeypatch):
     # Bilinmeyen atıf reddedilir.
     bad_cite = generate_haber_commentary(
         "THYAO", as_of=simdi, universe=["THYAO"], arsiv_yolu=db_path,
-        exa_api_key="", router=_SahteRouter("Özet [N99]."),
+        wrapper_api_key="", router=_SahteRouter("Özet [N99]."),
     )
     assert bad_cite["ok"] is False and bad_cite["reason"] == "validation:unknown_citation"
 
     # Atıfsız yanıt reddedilir.
     no_cite = generate_haber_commentary(
         "THYAO", as_of=simdi, universe=["THYAO"], arsiv_yolu=db_path,
-        exa_api_key="", router=_SahteRouter("Kaynak vermeden yazılmış yorum."),
+        wrapper_api_key="", router=_SahteRouter("Kaynak vermeden yazılmış yorum."),
     )
     assert no_cite["ok"] is False and no_cite["reason"] == "validation:missing_citations"
 
     # Aşırı uzun yanıt reddedilir.
     too_long = generate_haber_commentary(
         "THYAO", as_of=simdi, universe=["THYAO"], arsiv_yolu=db_path,
-        exa_api_key="", router=_SahteRouter("x" * 2500 + " [K1]"),
+        wrapper_api_key="", router=_SahteRouter("x" * 2500 + " [K1]"),
     )
     assert too_long["ok"] is False and too_long["reason"] == "validation:response_too_long"
     # JSON serileştirilebilirlik (debug/log güvenliği)

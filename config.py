@@ -1024,9 +1024,8 @@ AI_WRAPPER_API_KEY = _env_str_temiz("AI_WRAPPER_API_KEY")
 AI_WRAPPER_PROTOCOL = _env_str_temiz("AI_WRAPPER_PROTOCOL") or "ask"
 AI_WRAPPER_MODEL = _env_str_temiz("AI_WRAPPER_MODEL") or "fleet"
 AI_WRAPPER_COOLDOWN_SN = _env_int("AI_WRAPPER_COOLDOWN_SN", 600, minimum=0)
-# ApiWrapper /v1/ask kendi web/araştırma alias'larına sahip olabilir; günlük
-# piyasa raporlarının kaynak/freshness doğrulamalı araması yalnız Exa ile yapılır.
-EXA_API_KEY = _env_str_temiz("EXA_API_KEY")
+# Web araştırması aynı ApiWrapper anahtarıyla, bağımsız olarak
+# /v1/chat/completions üzerindeki web modeli üzerinden istenir.
 GEMINI_API_KEY_1 = (
     _env_str_temiz("GEMINI_API_KEY_1")
     or _env_str_temiz("GEMINI_API_KEY")

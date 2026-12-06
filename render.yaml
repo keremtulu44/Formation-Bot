@@ -209,9 +209,7 @@ services:
         value: "3"
       - key: STABIL_ALARM_TAZE_DK
         value: "390"
-      # --- DM günlük/haftalık piyasa yorumu: Exa Search + mevcut AI sağlayıcıları ---
-      - key: EXA_API_KEY
-        sync: false
+      # --- DM piyasa yorumu: aşağıdaki ApiWrapper anahtarı ile web modeli ---
       - key: MARKET_COMMENTARY_ENABLED
         value: "1"
       - key: MARKET_COMMENTARY_TIME

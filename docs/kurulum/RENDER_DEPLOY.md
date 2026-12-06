@@ -51,7 +51,7 @@ bağlıdır; ekliyorsanız anahtar Secret olmalı. `BOT_PROFILE` plain/isteğe b
 | 2a | `SUPABASE_DELIVERY_WRITES` | Varsayılan `0`; `1` = **yalnız** bekleyen DM teslim kuyruğunu Supabase'e yedekle | hayır |
 | 2b | `SUPABASE_MARKET_COMMENTARY_WRITES` | Varsayılan `0`; `1` = **yalnız** `state:market_commentary:*` günlük/haftalık rapor arşivini yedekle | hayır |
 | 2e | `NOT_UZAK_YAZMA` | Varsayılan `1`; **yalnız** `state:beklenti_notlari` anahtarını yazan dar Supabase aynası (beklenti notları deploy'da silinmesin diye). `0` = notlar yalnız geçici diskte | hayır |
-| 2c | `EXA_API_KEY` | Exa Search güncel web haber/KAP araması; günlük haberli rapor için gereklidir | **evet** |
+| 2c | `AI_WRAPPER_API_KEY` | ApiWrapper `web` modeli ve günlük yorum için; chat/completions erişimli ayrı wrapper anahtarı | **evet** |
 | 2d | `MARKET_COMMENTARY_ENABLED` · `MARKET_COMMENTARY_TIME` | Varsayılan `1` · `20:20` TSİ; DM-özel günlük/haftalık ürünün anahtarı ve saati | hayır |
 | 5 | `BOT_PROFILE` | `Dengeli` | hayır |
 | 6 | `TELEGRAM_TEST_KEY` | `__` ← istediğin rastgele bir yazı (örn. `k7m2x9`) | **evet** |
@@ -72,8 +72,9 @@ bağlıdır; ekliyorsanız anahtar Secret olmalı. `BOT_PROFILE` plain/isteğe b
 Boş bırakırsan bot çalışır ama: #1/#2 boşsa eski uzak kayıtlar okunamaz;
 #2a ve #2b varsayılan `0` olduğundan yeni kayıtlar uzaktan yazılmaz. İkisi de
 ayrı ayrı açılırsa yalnız kendi belirtilen `state:*` alanlarına yazar. Günlük AI
-piyasa yorumu için #2c (Exa `EXA_API_KEY`) ayrıca gereklidir; boşsa yeni
-haberli günlük rapor üretilmez. #3/#4 boşsa DM komut/mesaj yolu kapalıdır;
+piyasa yorumu için #2c (`AI_WRAPPER_API_KEY`) gereklidir; boşsa yeni günlük
+rapor üretilmez. Botta ayrı Exa anahtarı gerekmez; web sağlayıcı ayarları
+ApiWrapper servisinde yönetilir. Web modelinin kaynak adayları bağımsız doğrulanmaz. #3/#4 boşsa DM komut/mesaj yolu kapalıdır;
 #4a tanımlıysa **public-only** yayın yine çalışır. #3 + (#4 veya #4a) birlikte
 yoksa hiçbir Telegram teslimi olmaz. #7 boşsa güncel
 Render Web Service kodu otomatik olarak bot token'ından HMAC ile webhook secret'ı

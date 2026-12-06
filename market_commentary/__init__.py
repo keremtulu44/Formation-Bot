@@ -3,7 +3,7 @@
 from .formatting import format_daily_report_message, format_weekly_report_message
 from .haber import format_haber_message, generate_haber_commentary
 from .market_data import MARKET_SYMBOLS, build_market_snapshot, build_market_snapshots
-from .news import ExaSearchClient, search_market_news
+from .news import ApiWrapperWebClient, search_market_news
 from .runtime import (
     collect_market_data,
     create_repository,
@@ -25,7 +25,7 @@ __all__ = [
     "MARKET_SYMBOLS",
     "MarketCommentaryOnlyWriter",
     "MarketCommentaryRepository",
-    "ExaSearchClient",
+    "ApiWrapperWebClient",
     "build_market_snapshot",
     "build_market_snapshots",
     "collect_market_data",

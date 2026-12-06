@@ -35,7 +35,7 @@ Formation-Bot/
 ├── state/                            ← Çoklu formasyon geçmişi, kimlik, mirror kuyruğu, /not deposu
 ├── ai_prompt/                        ← Prompt derleyici, ApiWrapper/Gemini router, SQLite alarm kuyruğu
 ├── kap/                              ← KAP bildirim arşivi & canlı bağlam
-├── market_commentary/                ← Exa destekli günlük/haftalık makro/emtia yorumu
+├── market_commentary/                ← ApiWrapper web modeliyle günlük/haftalık makro/emtia yorumu
 ├── weekend_analysis/                 ← Hafta sonu gölge analiz ve değişmez karar takibi (opt-in)
 ├── analytics/                        ← Backtest / tarihsel analiz motoru
 ├── transport/                        ← Telegram HTTP/webhook/polling taşıma katmanı

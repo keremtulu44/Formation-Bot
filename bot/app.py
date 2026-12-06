@@ -1069,7 +1069,7 @@ def main_loop():
                 _pkg.logger.error("Gün sonu analizi zamanlayıcısı hata verdi: %s", e, exc_info=True)
 
             # --- ÖZEL DM: AI GÜNLÜK / HAFTALIK PİYASA YORUMU --------------------
-            # Bu bağımsız ürün yalnız sahip DM'ine gider. Exa/AI istekleri
+            # Bu bağımsız ürün yalnız sahip DM'ine gider. Web/AI istekleri
             # tarama ve Telegram komut döngüsünü bekletmemesi için worker'dadır.
             try:
                 commentary_now = _pkg.datetime.now(ISTANBUL_TZ)
@@ -1103,7 +1103,6 @@ def main_loop():
                                 pacer=request_pacer,
                                 notifier=private_notifier,
                                 remote_reader=remote_store,
-                                exa_api_key=config.EXA_API_KEY,
                             )
                         except Exception as commentary_error:  # noqa: BLE001 - worker failures never stop the bot
                             _pkg.logger.warning(

@@ -30,7 +30,7 @@
 | [kurulum/LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) | Yerel kurulum, `python -m data`, TV/datafeed üretim hattı |
 | [kurulum/RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) | Render Web Service deploy, webhook, grup komutları, sorun giderme |
 | [kurulum/DEPLOYMENT_PATH.md](kurulum/DEPLOYMENT_PATH.md) | Deploy akışı ve `requirements-deploy.txt` pin politikası |
-| [kurulum/AI_API_ENV_REHBERI.md](kurulum/AI_API_ENV_REHBERI.md) | ApiWrapper, Gemini yedekleri ve Exa env değişkenleri |
+| [kurulum/AI_API_ENV_REHBERI.md](kurulum/AI_API_ENV_REHBERI.md) | ApiWrapper web modeli ve Gemini yedekleri için ortam değişkenleri |
 | [kurulum/MIRROR_KUYRUGU.md](kurulum/MIRROR_KUYRUGU.md) | Supabase `bot_store` / F2 ayna kuyruğu davranışı |
 | [kurulum/TERMUX_BACKFILL.md](kurulum/TERMUX_BACKFILL.md) | Android/Termux üzerinde native 1h/2h/4h/1d arşiv çekimi |
 | [kurulum/TERMUX_CAPRAZ_PIYASA.md](kurulum/TERMUX_CAPRAZ_PIYASA.md) | Termux çapraz piyasa (XU100, altın, gümüş, Brent) veri çekimi |

@@ -13,7 +13,10 @@ def test_source_times_verified_deduplicated_and_bounded():
     future={**good,'url':'https://example.com/b','published_at':'2026-11-07T00:00:00Z'}
     unknown={**good,'url':'https://example.com/c','published_at':None}
     r=search_bist_news(cutoff,searcher=Search([good,good,future,unknown]),now=cutoff)
-    assert r['status']=='available' and len(r['results'])==1
+    assert r['status']=='unverified' and len(r['results'])==1
+    assert r['search_verified'] is False
+    assert r['results'][0]['publication_time_verified'] is False
+    assert r['results'][0]['content_verified'] is False
     assert r['results'][0]['source_id']=='N1'
 
 
@@ -25,7 +28,7 @@ def test_old_retrieval_cannot_be_historical_evidence():
 
 def test_missing_or_bad_search_not_news_absence():
     now=datetime(2026,11,6,tzinfo=timezone.utc)
-    assert search_bist_news(now,now=now)['status']=='not_configured'
+    assert search_bist_news(now,wrapper_api_key='',now=now)['status']=='not_configured'
     class Broken:
         def search(self,*a,**kw): raise RuntimeError('secret')
     result=search_bist_news(now,searcher=Broken(),now=now)

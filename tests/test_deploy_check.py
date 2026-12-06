@@ -103,19 +103,25 @@ def test_kontrol_env_normal_mod_uyari(monkeypatch):
     # Normal modda WARN olmalı, FAIL değil (çünkü canlı değil)
     assert dc._sayac[dc.WARN] >= 4
     assert dc._sayac[dc.FAIL] == 0
-    assert degerler["EXA_API_KEY"] == ""
+    assert "EXA_API_KEY" not in degerler
 
 
-def test_exa_key_warning_tracks_commentary_switch(monkeypatch, capsys):
-    monkeypatch.delenv("EXA_API_KEY", raising=False)
+def test_wrapper_web_warning_tracks_commentary_switch_and_key(monkeypatch, capsys):
+    monkeypatch.delenv("AI_WRAPPER_API_KEY", raising=False)
     monkeypatch.delenv("MARKET_COMMENTARY_ENABLED", raising=False)
     monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
     dc.kontrol_env({}, canli_mod=False)
-    assert "EXA_API_KEY eksik" in capsys.readouterr().out
+    assert "Günlük web modeli için AI_WRAPPER_API_KEY eksik" in capsys.readouterr().out
 
     monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
     dc.kontrol_env({"MARKET_COMMENTARY_ENABLED": "0"}, canli_mod=False)
-    assert "EXA_API_KEY eksik" not in capsys.readouterr().out
+    assert "Günlük web modeli için AI_WRAPPER_API_KEY eksik" not in capsys.readouterr().out
+
+    monkeypatch.setattr(dc, "_sayac", {dc.OK: 0, dc.WARN: 0, dc.FAIL: 0})
+    dc.kontrol_env({"AI_WRAPPER_API_KEY": "fixture-wrapper-key"}, canli_mod=False)
+    out = capsys.readouterr().out
+    assert "Web isteği için ApiWrapper anahtarı tanımlı" in out
+    assert "doğrulanmadı" in out and "fixture-wrapper-key" not in out
 
 
 def test_401_mesajinda_anahtar_turu_ipucu():

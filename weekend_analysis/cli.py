@@ -1,7 +1,7 @@
 """Opt-in gölge çalıştırma: Python -m weekend_analysis.cli --output <yeni-dosya>.
 
 Mevcut DATA_DIR günlük önbelleği okunur; fiyat ağ isteği, Telegram, otomatik
-kayıt veya Supabase yazımı yapılmaz. AI/Exa yapılandırılmışsa istek yapılır.
+kayıt veya Supabase yazımı yapılmaz. AI/ApiWrapper yapılandırılmışsa istek yapılır.
 """
 from __future__ import annotations
 

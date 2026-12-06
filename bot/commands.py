@@ -535,8 +535,8 @@ def _komut_haber(arguman: str):
         return parse_err
     if not is_ai_configured():
         return "🤖 Haber yorumu için AI sağlayıcısı yapılandırılmamış; AI_WRAPPER veya Gemini anahtarı gerekli."
-    if not config.EXA_API_KEY and not config.kap_baglam_enabled():
-        return "📰 Hem KAP arşivi kapalı hem EXA_API_KEY tanımlı değil; haber kaynağı yok."
+    if not config.AI_WRAPPER_API_KEY and not config.kap_baglam_enabled():
+        return "📰 KAP arşivi kapalı ve web modeli için AI_WRAPPER_API_KEY tanımlı değil."
 
     notifier = _pkg._notifier_ref
     if notifier is None or not getattr(notifier, "enabled", False):
@@ -573,7 +573,6 @@ def _haber_isi_calistir(arguman: str, notifier) -> None:
             arguman,
             as_of=_pkg.datetime.now(ISTANBUL_TZ),
             universe=_pkg.ACTIVE_STOCKS,
-            exa_api_key=config.EXA_API_KEY,
         )
         if not outcome.get("ok"):
             reason = str(outcome.get("reason") or "unknown")
@@ -635,8 +634,8 @@ def _komut_piyasa(arguman: str):
     elif parcalar in ([], ["yenile"]):
         if not config.MARKET_COMMENTARY_ENABLED:
             return "🔒 AI piyasa yorumu yapılandırmada kapalı."
-        if not config.EXA_API_KEY:
-            return "📰 Güncel web/KAP haberlerini kullanmak için EXA_API_KEY yapılandırılmalı."
+        if not config.AI_WRAPPER_API_KEY:
+            return "📰 Web modeli için AI_WRAPPER_API_KEY yapılandırılmalı."
         from ai_prompt.service import is_ai_configured
 
         if not is_ai_configured():
@@ -699,17 +698,23 @@ def _piyasa_isi_calistir(task: str, notifier, yonetici) -> None:
         if not config.MARKET_COMMENTARY_ENABLED:
             notifier.send_text("🔒 AI piyasa yorumu yapılandırmada kapalı.")
             return
-        if not config.EXA_API_KEY:
-            notifier.send_text("📰 Güncel web/KAP haberleri için EXA_API_KEY yapılandırılmalı.")
+        if not config.AI_WRAPPER_API_KEY:
+            notifier.send_text("📰 Web modeli için AI_WRAPPER_API_KEY yapılandırılmalı.")
             return
         outcome = generate_daily_from_runtime(
             as_of=now,
             deque_manager=yonetici,
             pacer=_pkg.create_yahoo_pacer(),
             repository=repository,
-            exa_api_key=config.EXA_API_KEY,
         )
         if not outcome.get("ok"):
+            if outcome.get("reason") == "web_candidates_unavailable":
+                status = str((outcome.get("news") or {}).get("status") or "unknown")
+                notifier.send_text(
+                    f"📰 ApiWrapper web yanıtında kullanılabilir kaynak adayı yok ({status}); "
+                    "haber yokluğu veya aramanın gerçekleştiği doğrulanamadı."
+                )
+                return
             notifier.send_text(f"⚠️ Günlük piyasa yorumu hazırlanamadı ({outcome.get('reason', 'unknown')}).")
             return
         sent, detail = deliver_daily_report(outcome["report"], notifier)

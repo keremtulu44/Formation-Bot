@@ -17,7 +17,7 @@ from market_commentary.formatting import (
     format_weekly_report_message,
 )
 from market_commentary.market_data import build_market_snapshot
-from market_commentary.news import ExaSearchClient, _queries, search_market_news
+from market_commentary.news import ApiWrapperWebClient, _queries, search_market_news
 from market_commentary.runtime import collect_market_data, run_scheduled_commentary_cycle
 from market_commentary.service import (
     generate_daily_commentary,
@@ -172,20 +172,20 @@ def test_xu100_uses_the_existing_bist_completed_bar_policy(monkeypatch):
     assert snapshot["last_completed_hourly"]["timestamp"].startswith("2026-12-01T16:30")
 
 
-def test_exa_search_requires_a_key_and_reports_provider_without_network():
+def test_web_search_requires_wrapper_key_and_reports_provider_without_network():
     result = search_market_news(
         _local(2026, 12, 1, 20, 20),
-        exa_api_key="",
+        wrapper_api_key="",
         clock=lambda: _local(2026, 12, 1, 20, 21),
     )
 
     assert result["status"] == "not_configured"
-    assert result["provider"] == "exa"
+    assert result["provider"] == "apiwrapper_web"
     assert result["error_codes"] == ["missing_api_key"]
     assert result["results"] == []
 
 
-def test_exa_news_filters_stale_future_and_nonofficial_kap_results():
+def test_web_news_filters_stale_future_and_nonofficial_kap_candidates():
     class Searcher:
         def __init__(self):
             self.calls = []
@@ -247,13 +247,16 @@ def test_exa_news_filters_stale_future_and_nonofficial_kap_results():
     searcher = Searcher()
     news = search_market_news(
         _local(2026, 12, 1, 20, 20),
-        exa_api_key="fixture-key",
+        wrapper_api_key="fixture-key",
         searcher=searcher,
         clock=lambda: _local(2026, 12, 1, 20, 21),
     )
 
-    assert news["status"] == "ok"
-    assert news["provider"] == "exa"
+    assert news["status"] == "unverified"
+    assert news["provider"] == "apiwrapper_web"
+    assert news["search_verified"] is False
+    assert all(item["publication_time_verified"] is False and item["content_verified"] is False
+               for item in news["results"])
     assert len(searcher.calls) == len(_queries())
     kap_calls = [call for call in searcher.calls if call[1].get("include_domains")]
     assert len(kap_calls) == 1
@@ -292,69 +295,47 @@ def test_exa_news_filters_stale_future_and_nonofficial_kap_results():
     ]
 
 
-def test_exa_client_sends_secret_in_header_and_cleans_results():
+def test_web_client_sends_only_wrapper_bearer_and_nonstream_web_request():
     seen = {}
 
     def handler(request):
         seen["url"] = str(request.url)
         seen["headers"] = dict(request.headers)
         seen["payload"] = json.loads(request.content)
-        return httpx.Response(
-            200,
-            json={
-                "results": [
-                    {
-                        "title": "<b>Aktif</b>\n şirket bildirimi",
-                        "url": "https://kap.org.tr/tr/Bildirim/1",
-                        "highlights": ["<p>Başlık &amp; kısa içerik.</p>"],
-                        "publishedDate": "2026-12-01T12:00:00Z",
-                        "score": 0.75,
-                    },
-                    {
-                        "title": "Güvensiz bağlantı",
-                        "url": "http://plain.example.org/story",
-                        "highlights": ["Bu satır döndürülmemeli."],
-                    },
-                ]
-            },
-        )
+        content = json.dumps({"results": [{
+            "title": "Şirket bildirimi adayı",
+            "url": "https://kap.org.tr/tr/Bildirim/1",
+            "snippet": "Kısa model özeti.",
+            "published_at": "2026-12-01T12:00:00Z",
+        }]})
+        return httpx.Response(200, json={
+            "model": "web", "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
+        })
 
-    client = ExaSearchClient(
-        "fixture-secret",
+    client = ApiWrapperWebClient(
+        "fixture-secret", base_url="https://wrapper.example.test/v1/ask",
         transport=httpx.MockTransport(handler),
     )
     try:
         results = client.search(
-            "BIST KAP",
-            include_domains=("kap.org.tr",),
-            max_results=9,
+            "BIST KAP", include_domains=("kap.org.tr",), max_results=3,
             start_published_date="2026-11-30T00:00:00Z",
             end_published_date="2026-12-01T12:00:00Z",
         )
     finally:
         client.close()
 
-    assert seen["url"] == "https://api.exa.ai/search"
+    assert seen["url"] == "https://wrapper.example.test/v1/chat/completions"
     assert "fixture-secret" not in seen["url"]
     assert "fixture-secret" not in json.dumps(seen["payload"])
-    assert seen["headers"]["x-api-key"] == "fixture-secret"
-    assert seen["payload"]["type"] == "auto"
-    assert seen["payload"]["category"] == "news"
-    assert seen["payload"]["numResults"] == 9
-    assert seen["payload"]["includeDomains"] == ["kap.org.tr"]
-    assert seen["payload"]["startPublishedDate"] == "2026-11-30T00:00:00Z"
-    assert seen["payload"]["endPublishedDate"] == "2026-12-01T12:00:00Z"
-    assert seen["payload"]["contents"] == {"highlights": True}
-    assert results == [
-        {
-            "title": "Aktif şirket bildirimi",
-            "url": "https://kap.org.tr/tr/Bildirim/1",
-            "domain": "kap.org.tr",
-            "snippet": "Başlık & kısa içerik.",
-            "published_at": "2026-12-01T12:00:00Z",
-            "score": 0.75,
-        }
-    ]
+    assert seen["headers"]["authorization"] == "Bearer fixture-secret"
+    assert "x-api-key" not in seen["headers"]
+    assert seen["payload"]["model"] == "web"
+    assert seen["payload"]["stream"] is False
+    assert seen["payload"]["messages"][-1] == {"role": "user", "content": "BIST KAP site:kap.org.tr"}
+    system = seen["payload"]["messages"][0]["content"]
+    assert "2026-11-30T00:00:00Z" in system and "2026-12-01T12:00:00Z" in system
+    assert results[0]["url"] == "https://kap.org.tr/tr/Bildirim/1"
 
 
 def test_repository_merges_remote_copy_and_limits_remote_writer_scope(tmp_path):
@@ -434,7 +415,7 @@ def test_daily_report_compares_prior_day_and_prior_week_and_rejects_fake_citatio
         repository=repository,
         router=router,
         searcher=_OneGoldNewsSearcher(),
-        exa_api_key="fixture-key",
+        wrapper_api_key="fixture-key",
         clock=lambda: as_of,
     )
 
@@ -454,12 +435,12 @@ def test_daily_report_compares_prior_day_and_prior_week_and_rejects_fake_citatio
     rejected = generate_daily_commentary(
         frames,
         hourly,
-        as_of=_local(2026, 12, 2, 20, 20),
+        as_of=_local(2026, 12, 1, 20, 20),
         provider_info={"XAUUSD": _provider_info("XAUUSD"), "XAGUSD": _provider_info("XAGUSD")},
         repository=repository,
         router=fake_router,
         searcher=_OneGoldNewsSearcher(),
-        exa_api_key="fixture-key",
+        wrapper_api_key="fixture-key",
         clock=lambda: _local(2026, 12, 2, 20, 20),
     )
     assert rejected["ok"] is False
@@ -726,7 +707,7 @@ def test_default_fetchers_forward_pacer_context_to_each_provider_candidate(monke
     assert all(call[3]["request_context"] is marker for call in calls)
 
 
-def test_scheduled_cycle_can_deliver_archived_report_without_ai_or_exa(tmp_path, monkeypatch):
+def test_scheduled_cycle_can_deliver_archived_report_without_ai_or_web(tmp_path, monkeypatch):
     import market_commentary.runtime as runtime
     import state.persistence as persistence
 
@@ -752,7 +733,7 @@ def test_scheduled_cycle_can_deliver_archived_report_without_ai_or_exa(tmp_path,
         repository=repository,
         notifier=notifier,
         ai_ready=False,
-        exa_api_key="",
+        wrapper_api_key="",
     )
 
     assert result["ok"] is True
@@ -791,7 +772,7 @@ def test_scheduled_cycle_does_not_send_pre_close_archive_as_daily_close(
         repository=repository,
         notifier=SimpleNamespace(enabled=True),
         ai_ready=False,
-        exa_api_key="",
+        wrapper_api_key="",
     )
 
     assert result["daily_delivered"] is False
@@ -840,7 +821,7 @@ def test_monday_scheduled_cycle_backfills_and_delivers_previous_week_offline(
         repository=repository,
         notifier=SimpleNamespace(enabled=True, send_text=send_text),
         ai_ready=True,
-        exa_api_key="",  # no daily web search; weekly uses only archived daily reports
+        wrapper_api_key="",  # no daily web search; weekly uses only archived daily reports
     )
 
     assert result["ok"] is True
@@ -864,7 +845,7 @@ def test_disabled_scheduled_cycle_does_not_read_repository(monkeypatch):
         repository=ForbiddenRepository(),
         notifier=SimpleNamespace(enabled=True),
         ai_ready=True,
-        exa_api_key="fixture-key",
+        wrapper_api_key="fixture-key",
     )
     assert outcome == {"ok": False, "reason": "disabled"}
 

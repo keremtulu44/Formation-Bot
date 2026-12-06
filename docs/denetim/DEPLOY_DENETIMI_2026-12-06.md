@@ -15,6 +15,15 @@
 | **Keep-alive** | Son 100 schedule başlangıcı (5 Kasım–6 Aralık 2026 UTC) arasında medyan **437 dk**, maksimum **1560,2 dk**; **99/99** aralık 15 dakikadan uzundu. Örneklemi tam kapsanan 31 gecenin **30**'unda 02:00–02:20 İstanbul penceresinde başlangıç yoktu. Örneklenen 12 GET adımının 8'i `success`, 4'ü `skipped` idi. Eski workflow sürümü ve hedef bilinmediğinden bu veriler gerçek kesinti/uptime ölçümü değildir; bağımsız izleme ve gerekirse farklı uyandırma mekanizması gerekir. |
 | **Supabase rol yetkisi** | Kontrol edilen projede `service_role`, `bot_store` için `SELECT`, `INSERT`, `UPDATE` yanında **`DELETE` ve `TRUNCATE`** yetkisine sahip ve RLS'i atlayabiliyor. Koddaki dar yazıcı cepheleri veritabanı rolünü daraltmaz. Tablodaki bütün istemcileri ve erişim gereksinimlerini inceleyerek en az yetki politikasını değerlendirin; bu denetimde hiçbir `REVOKE` uygulanmadı. |
 
+## Web modeli düzeltmesi — 6 Aralık 2026
+
+- `/piyasa`, akşam zamanlayıcısı, `/haber` ve hafta sonu gölge yolu artık botta ayrı `EXA_API_KEY` okumaz. Web isteği `AI_WRAPPER_API_KEY` ile `POST /v1/chat/completions`, `model=web`, `stream=false` kullanır; anahtar Bearer başlığındadır. Bu, genel AI yorumunun `/v1/ask`/Gemini yedek zincirinden ayrıdır. Anahtarın chat endpoint'ine izinli olması ve ApiWrapper tarafında çalışan bir web sağlayıcısı bulunması gerekir.
+- ApiWrapper deposunun `arena/1kasim-test` dalındaki [`7029f222`](https://github.com/keremtulu44/ApiWrapper/blob/7029f2225d1818bd257491a4c1068f14c94e3aa0/app/services/completion_service.py) kaynak incelemesinde, iç web araması bazı hatalarda boş bağlamla filoya devredilebiliyor; HTTP 200 ve `model=web` aramanın gerçekleştiğine kanıt değildir. İncelenen kaynak, canlı Render servisinin o commit'i kullandığını kanıtlamaz.
+- Bot yanıtı web modelinden üretilen **doğrulanmamış adaylar** olarak işler. HTTPS/KAP alanı, parse edilebilen tarih aralığı ve atıf kimlikleri kontrol edilir; bu, URL'nin varlığını, içeriği veya gerçek yayın tarihini bağımsız doğrulamaz. Yeni rapor ve haftalık kaynak sunumunda bu sınır kullanıcıya gösterilir. Sorgu/model hatası veya aday yokluğunda yeni günlük rapor üretilmez; `/haber` yerel KAP ile ayrı devam edebilir.
+- Chat uyumlu istek, hata, zaman aşımı, yönlendirme, sahte KAP alanı, kaynak/atıf etiketleri ve komut/zamanlayıcı akışları yerel sahte sağlayıcılarla sınandı. Web değişikliğinden sonra Python 3.11 hedefli regresyon **301 geçti**, tam pytest **6279 geçti / 43 atlandı**; Ruff ve import haritası (**618 dosya, 2320 bağ**) geçti. Çevrimdışı grafik doktoru **96 OK / 8 uyarı / 0 hata**, zamanlama **102/102**, dört bağımsız formasyon betiği başarılıydı. Gerçek entrypoint'in smoke kipinde `/health` 200, `/ready` 503, kapalı `/test` ve webhook 404 döndü; dış sağlayıcılar çalıştırılmadı.
+- Dokuz günlük web isteği en çok dört eşzamanlı çalışır; 75 saniye istek başına okuma sessizliği sınırıdır, tüm iş için kesin duvar saati değildir. Render'ın kapanış süresi içinde bütün sorguların/sentezin biteceği veya tamamlanmamış raporun korunacağı garanti edilmez.
+- **Gerçek ApiWrapper anahtarıyla istek yapılmadı**; canlı modelin JSON biçimine uyması, gerçek web araması, sağlayıcı kotaları, Render ayarı ve Telegram teslimi ayrıca doğrulanmalıdır. Yeni commit'in Python 3.12 GitHub CI sonucu ayrıca doğrulanmalıdır.
+
 ## 1. Kaynak → GitHub → Render
 
 - [CI](../../.github/workflows/ci.yml) `main`/`arena/**` push'ları, PR'lar ve manuel çalıştırmada Python 3.12, deploy bağımlılıkları, Ruff, pytest, çevrimdışı doktor/grafik ve smoke kontrollerini çalıştırır. [Manuel deploy hook'u](../../.github/workflows/deploy.yml) yalnız `main` için elle çalışır ve CI kapısını atlayabilir; hook kabulü başarılı deploy değildir.
@@ -33,7 +42,7 @@
 
 ## 3. Supabase: 6 Aralık 2026 salt okunur gözlemi
 
-Yaklaşık 15:16–15:21 UTC'deki kontrolde bağlı hesapta, repodaki örnek proje adresiyle eşleşen tek proje görüldü. Projenin `db` ve `rest` servisleri `ACTIVE_HEALTHY` döndü. 16:55 UTC'deki tekrar kontrolde de aynı servisler sağlıklı, `bot_store` satır sayısı ve son güncellemesi aşağıdaki gibi, incelenen rol yetkileri değişmemişti. Render Environment'ın gerçekten bu projeyi ve hangi anahtarı kullandığı görülemedi.
+Yaklaşık 15:16–15:21 UTC'deki kontrolde bağlı hesapta, repodaki örnek proje adresiyle eşleşen tek proje görüldü. Projenin `db` ve `rest` servisleri `ACTIVE_HEALTHY` döndü. 16:55 UTC'deki tekrar kontrolde de aynı servisler sağlıklı, `bot_store` satır sayısı ve son güncellemesi aşağıdaki gibi, incelenen rol yetkileri değişmemişti. 17:32 UTC'deki salt-okunur tekrar kontrolde `db`/`rest` sağlıklı, satır sayısı ve son güncelleme yine aynıydı; bu son kontrolde rol yetkileri yeniden sorgulanmadı. Render Environment'ın gerçekten bu projeyi ve hangi anahtarı kullandığı görülemedi.
 
 - `public.bot_store` sütunları `store_key text NOT NULL`, `payload jsonb NOT NULL`, `updated_at timestamptz NOT NULL`; primary key `store_key`. RLS açık, policy sayısı 0; `anon` ve `authenticated` rollerinin tabloda SELECT/INSERT/UPDATE/DELETE/TRUNCATE yetkisi yok.
 - `service_role` RLS bypass yetkisine ve tabloda SELECT/INSERT/UPDATE/DELETE/TRUNCATE dahil geniş doğrudan grant'lere sahip. Aynı beş yetki kontrol edilen dört `f2_*` tablosunda da mevcut. `weekend_decisions` için incelenen yetkilerden SELECT/INSERT var; UPDATE/DELETE/TRUNCATE yok. Bu altı tabloda RLS açık ve `anon`/`authenticated` SELECT yetkisi yok; diğer tablolar bu sorgunun kapsamı dışındadır.
@@ -54,7 +63,7 @@ Yaklaşık 15:16–15:21 UTC'deki kontrolde bağlı hesapta, repodaki örnek pro
 
 | Kontrol | Sonuç / kapsam |
 |---|---|
-| Python 3.11 tam pytest | Önceki çalışma ağacı snapshot'ında **6154 geçti, 43 atlandı**; sonraki bazı kuyruk/doktor düzeltmelerini içermez. |
+| Python 3.11 tam pytest | Web modeli değişikliği sonrasındaki güncel kodda **6279 geçti, 43 atlandı**; çıkış kodu 0 (12 dk 20 sn). Yerel/sahte dış sağlayıcılar kullanıldı; canlı servis kanıtı değildir. |
 | Python 3.12 ilk tam pytest | Önceki snapshot'ta **6168 geçti, 43 atlandı, 5 başarısız**. Üçü ortak `/tmp/health.json`, biri ortak grafik PNG izni, biri izole kopyada Git `HEAD` olmaması nedeniyleydi. Dosya izolasyonu ve test kopyası düzeltildikten sonra ilgili **7 senaryo geçti**; bu sonuç eski tam koşuyu geriye dönük yeşil yapmaz. |
 | Python 3.12 hedefli regresyon | Kuyruk, doktor, workflow, entrypoint, shutdown, Telegram ve Supabase testlerinden **382 geçti, 1 atlandı**; daha sonraki doktor/grafik değişiklikleri için ek güncel hedefli koşuda **187 geçti**. |
 | Python 3.12 önceki tam pytest | Düşük yetkili, boş secret ortamındaki ve son Soup Sieve pinu/doktor uyarısından önceki kod snapshot'ında **6213 geçti, 43 atlandı**; çıkış kodu 0 (18 dk 25 sn). Sonraki commit'in CI sonucunu ayrıca doğrulayın. Bu sonuç canlı servis veya atlanan senaryolar için kanıt değildir. |
@@ -62,7 +71,7 @@ Yaklaşık 15:16–15:21 UTC'deki kontrolde bağlı hesapta, repodaki örnek pro
 | Python 3.12 kurulum ve doktor | Gerçek deploy kurulum betiği yerel wheel havuzuyla ve `pip check` ile tamamlandı. CI'nın çevrimdışı grafik doktoru: **97 OK, 7 uyarı, 0 hata**, 68 mumluk örnek kare ve çizilen Stabil direnç; fotoğraf gönderilmedi. Uyarılar/atlanmış canlı kontroller başarı kanıtı değildir. |
 | Python 3.12 bağımsız CI betikleri | Zamanlama/ölü formasyon **102/102**; üçgen, kırılım, bayrak ve flama betiklerinin hepsi sıfır çıkış koduyla geçti. Bunlar sahte/yerel veri testidir. |
 | Python 3.12 CI HTTP dumanı | Gerçek workflow kabuğu ve `main.py` ile `/health` ve `/health?ka=1` 200, smoke modunda `/ready` 503; kapalı `/test` ve `/webhook` 404. İlk curl başlangıçtan önce bağlantı kuramadı, workflow'un sonraki denemesi başarılı oldu. Smoke ana döngüyü ve dış sağlayıcıları çalıştırmaz. |
-| Statik ve harita | `ruff check .`, `git diff --check` ve `scripts/dosya_haritasi.py --check` başarılı; harita 617 Python dosyası / 2303 yerel import bağı içerir. |
+| Statik ve harita | Web değişikliği sonrasında `ruff check .`, `git diff --check` ve `scripts/dosya_haritasi.py --check` başarılı; harita 618 Python dosyası / 2320 yerel import bağı içerir. |
 
 Python 3.12.16 deneyinde kullanılan üçüncü taraf runtime'ın npm arşiv bütünlüğü doğrulandı ama resmî CPython binary provenansı doğrulanmadı. Düşük yetkili kullanıcı, boş secret ortamı ve yerel wheel'ler kullanıldı; ağ namespace izolasyonu platformda izinli değildi. Bu ortam Render'ın gerçek build imajının aynısı olarak sunulmamalıdır.
 

@@ -68,22 +68,31 @@ Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 
 
 ## 4. Akşam AI Piyasa Yorumu ve Haber Araştırması
 
-`/v1/ask` üzerindeki `web` sanal model sohbet için bir AI model alias'ıdır; kaynaklı günlük piyasa haberi araması ise bu projede yalnız Exa Search API üzerinden yapılır. Exa anahtarı yoksa bot haber uydurmak yerine yeni günlük haberli raporu bekletir. AI sağlayıcısı hata verirse teknik-only bir rapor haberli gibi sunulmaz.
+`/piyasa`, zamanlanmış günlük yorum, `/haber` ve hafta sonu gölge haber yolu
+**ApiWrapper `web` modeli** için `POST /v1/chat/completions` kullanır: Bearer
+`AI_WRAPPER_API_KEY`, `model: "web"`, `stream: false`. Bu çağrı genel
+`AI_WRAPPER_PROTOCOL` değerinden bağımsızdır. Anahtarın yalnız `/v1/ask` değil,
+**chat/completions** erişimine de izin vermesi gerekir. Botta ayrı `EXA_API_KEY`
+gerekmez; Exa/Tavily/Serper gibi arama sağlayıcılarının ayarları varsa bunlar
+**ApiWrapper servisinin** kendi ortamına aittir. ApiWrapper anahtarı, arama ve
+model sağlayıcılarının anahtarlarından farklıdır; sırları Git'e, URL'ye veya
+mesajlara yazmayın.
 
 ```env
-EXA_API_KEY=...
+# Yukarıdaki AI_WRAPPER_API_KEY burada da kullanılır; tekrar yazmak gerekmez.
 MARKET_COMMENTARY_ENABLED=1
 MARKET_COMMENTARY_TIME=20:20
 # İsteğe bağlı kalıcı uzak kopya; varsayılan kapalıdır.
 SUPABASE_MARKET_COMMENTARY_WRITES=0
 ```
 
-- Hafta içi varsayılan 20:20 TSİ'de AI, XAUUSD, XAGUSD ve XU100 için kapanmış günlük/saatlik mum özetlerini, göstergeleri ve kaynaklı güncel haber aramasını sentezler. Cuma haftalık sentez üretir; pazartesi önceki haftanın sentezini bağlama alır ve eksik haftalığı gerekirse arşivden telafi eder.
-- XU100 günlük mumları BIST kapanış takvimine göre filtrelenir. XAUUSD/XAGUSD 24 saatlik piyasalardır; 20:00 TSİ bu ürünlerin günlük kapanışı değildir. Rapor metal serilerinde son tamamlanmış saatlik barı ayrıca zaman damgasıyla gösterir; günlük gösterge son tamamlanmış günlük muma dayanır.
-- Rapor `DATA_DIR/market_commentary/daily/` ve `weekly/` altında tarihli JSON olarak atomik kaydedilir. Render'ın geçici diski yeniden başlatmada silinebilir. Uzak kopya istenirse `SUPABASE_MARKET_COMMENTARY_WRITES=1` açılabilir; bu ayrı dar yazıcı yalnız `state:market_commentary:*` anahtarlarına yazabilir. Varsayılan Supabase salt-okunur davranışı değişmez.
-- `/piyasa` yeni günlük rapor üretir; `/piyasa son` son kaydı gösterir; `/piyasa hafta` son haftalık raporu gösterir; `/piyasa yenile hafta` sentezi yeniden kurar. Komut DM-özelidir. Ayrıntılı AI/haber raporu public kanala veya public 18:45 özetine eklenmez; mevcut 18:45 ve 20:00 ürünleri bağımsız kalır.
-- Exa Search `POST https://api.exa.ai/search` üzerinden dokuz odaklı istek yapar: XAUUSD için dolar/faiz/enflasyon/merkez bankaları, jeopolitik risk/savaş/petrol-enerji ve arz-talep; XAGUSD için makro/jeopolitik/petrol, güneş paneli-elektronik-EV sanayi talebi ve maden arzı; XU100 için Türkiye makro/enerji/sermaye akımları. Sekiz haber sorgusu Exa `news` kategorisini kullanır; ayrı KAP sorgusu `includeDomains=["kap.org.tr"]` ile sınırlandırılır. KAP açıklaması endekse veya metallere ait doğrudan bildirim gibi sunulmaz. Anahtar yalnız server-side `x-api-key` HTTP başlığındadır; URL, istek gövdesi, log veya Telegram'a yazılmaz. Exa SDK'sı eklenmez; mevcut `httpx` istemcisi kullanılır.
-- Hafta içi arama penceresi son 24 saat, pazartesi telafi penceresi son 7 gündür; Exa'ya `startPublishedDate`/`endPublishedDate` olarak gönderilir ve yanıt sonrası aynı as-of penceresi tekrar uygulanır. Kesit sonrasına tarihlenen ve bu pencerenin dışındaki yayınlar elenir. Exa `publishedDate` bulunmayan veya zamanı doğrulanamayan kaynaklar işaretlenir; AI bunları güncel katalizör gibi sunmamalıdır. AI fiyat/yön tahmini üretmez; yalnız koşullu izleme başlıkları ve riskleri aktarır.
+- Hafta içi varsayılan 20:20 TSİ'de AI, XAUUSD, XAGUSD ve XU100 için kapanmış mum/gösterge özetleri ile web modelinin **doğrulanmamış kaynak adaylarını** sentezler. Cuma haftalık sentez, pazartesi önceki hafta bağlamı veya arşivden telafi denenir.
+- XU100 günlük mumları BIST kapanış takvimine göre filtrelenir. XAUUSD/XAGUSD 24 saatlik piyasalardır; 20:00 TSİ bu ürünlerin günlük kapanışı değildir. Son tamamlanmış saatlik ve günlük barlar ayrı gösterilir.
+- Rapor `DATA_DIR/market_commentary/daily/` ve `weekly/` altında tarihli JSON olarak atomik kaydedilir. Render'ın geçici diski yeniden başlatmada silinebilir. Uzak kopya istenirse `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*` anahtarları için dar yazıcıyı açar.
+- `/piyasa` yeni günlük rapor, `/piyasa son` son kayıt, `/piyasa hafta` haftalık kayıt, `/piyasa yenile hafta` yeni sentez içindir. `/haber [SEMBOL]` yerel KAP ve web adaylarını ayrı ele alır. Bu komutlar DM-özelidir.
+- Günlük yol dokuz odaklı `web` isteği yapar (en fazla dört eşzamanlı): metal/makro/jeopolitik/arz-talep ve XU100 için ayrı sorgular; KAP için `site:kap.org.tr` hedeflenir ve dönen URL alanı yerel kontrol edilir. Tarih aralığı ve alan adı **istek ipucudur**; ApiWrapper arama sağlayıcısının gerçek filtre uyguladığı kanıtlanmaz. Bu çağrılar sağlayıcı kotalarını ve süreyi etkileyebilir. İstemcinin 75 saniyelik okuma zaman aşımı sessizlik sınırıdır; dokuz sorgunun ve ardından gelen sentezin toplam duvar saati garantisi değildir. Yeniden başlatmada henüz tamamlanmamış iş kesilebilir.
+- Web modelinden yalnız JSON biçiminde kaynak adayları istenir; hatalı biçim, HTTP hata, farklı model veya boş aday durumunda yeni günlük rapor üretilmez. Web hatasında yerel KAP varsa `/haber` onu kullanabilir. Ayrı bir `fleet`/Gemini yanıtı web araması olarak kullanılmaz.
+- Hafta içi 24 saat, pazartesi 7 gün penceresi istenir; parse edilebilen gelecek/eski tarihler ve yanlış KAP alanları yerelde elenir. **Bu kontroller bağlantının varlığını, gerçek yayın tarihini, içeriği veya aramanın gerçekten yapıldığını doğrulamaz.** ApiWrapper iç arama arızasında normal modele dönebileceğinden HTTP 200 de kanıt değildir. Kaynaklar/iddialar model adayı olarak etiketlenir; manuel doğrulayın.
 - XAU/XAG spot serisi yoksa Yahoo'nun `GC=F`/`SI=F` vadeli yedeği ve her zaman diliminin gerçek sağlayıcı sembolü raporda açıkça belirtilir.
 
 ---

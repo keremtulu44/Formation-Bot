@@ -54,16 +54,17 @@ def _source_line(source: Mapping[str, Any]) -> str:
     title = str(source.get("title") or "Başlık yok").replace("\n", " ").strip()[:90]
     domain = str(source.get("domain") or "kaynak bilinmiyor")[:45]
     published = _local_time(source.get("published_at")) if source.get("published_at") else "yayın saati belirtilmedi"
-    kind = " · resmî KAP" if source.get("kind") == "kap" else ""
+    kind = " · KAP alanı" if source.get("kind") == "kap" else ""
+    candidate = " · kaynak/içerik doğrulanmadı" if source.get("content_verified") is not True else ""
     topic = _TOPIC_LABELS.get(str(source.get("topic") or ""), "")
     topic_text = f" · {topic}" if topic else ""
     freshness = (
         " · yayın zamanı doğrulanamadı"
-        if source.get("publication_time_verified") is False
+        if source.get("content_verified") is not True or source.get("publication_time_verified") is not True
         else ""
     )
     url = str(source.get("url") or "").strip()
-    return f"[{source_id}] {title} — {domain}{kind}{topic_text}; {published}{freshness}\n{url}"
+    return f"[{source_id}] {title} — {domain}{kind}{topic_text}{candidate}; {published}{freshness}\n{url}"
 
 
 def _daily_data_lines(report: Mapping[str, Any]) -> list[str]:
@@ -130,9 +131,15 @@ def format_daily_report_message(report: Mapping[str, Any]) -> str:
     news = report.get("news") if isinstance(report.get("news"), Mapping) else {}
     sources = news.get("results") if isinstance(news.get("results"), list) else []
     sources = [item for item in sources if isinstance(item, Mapping)]
+    meta = f"Veri kesiti: {as_of} · web isteği: {_local_time(news.get('retrieved_at'))}"
+    if sources:
+        if news.get("provider") == "apiwrapper_web":
+            meta += "\n⚠️ Web adayları AI çıktısıdır; arama, URL, içerik ve tarih bağımsız doğrulanmadı."
+        else:
+            meta += "\n⚠️ Web kaynakları, içerikleri ve tarihleri bağımsız doğrulanmadı."
     prefix = [
         f"🌙 AKŞAM PİYASA YORUMU · {day}",
-        f"Veri kesiti: {as_of} · web araması: {_local_time(news.get('retrieved_at'))}",
+        meta,
         "",
         *_daily_data_lines(report),
         "",
@@ -140,10 +147,11 @@ def format_daily_report_message(report: Mapping[str, Any]) -> str:
     suffix: list[str] = []
     status = str(news.get("status") or "unknown")
     note = {
-        "not_configured": "📰 Web haber araması yapılandırılmamış; haber doğrulaması yapılmadı.",
-        "error": "📰 Web haber araması başarısız; haber temelli iddia kullanılmadı.",
-        "empty": "📰 Arama penceresinde uygun haber sonucu bulunamadı.",
-        "partial": "📰 Web haber araması kısmi tamamlandı; kaynak durumu sınırlı.",
+        "not_configured": "📰 ApiWrapper web yapılandırılmamış; haber doğrulaması yapılmadı.",
+        "error": "📰 ApiWrapper web isteği başarısız; haber yokluğu çıkarılamaz.",
+        "empty": "📰 Web kaynağı adayı yok; haber yokluğu doğrulanamadı.",
+        "unverified_empty": "📰 Web modeli aday döndürmedi; aramanın gerçekleştiği doğrulanamadı.",
+        "partial": "📰 Web istekleri kısmi yanıt verdi; aramanın gerçekleştiği doğrulanmadı.",
     }.get(status)
     if note:
         suffix.extend(["", note])
@@ -168,9 +176,12 @@ def format_weekly_report_message(report: Mapping[str, Any]) -> str:
         period = f"{report_dates[0]} – {report_dates[-1]}"
     else:
         period = f"{report.get('week_start') or '—'} – {report.get('week_end') or '—'}"
+    meta = f"Kapsam: {period} · {len(report.get('daily_report_ids') or [])} günlük rapor"
+    if sources:
+        meta += "\n⚠️ Arşivdeki web kaynakları, içerikleri ve tarihleri bağımsız doğrulanmadı."
     prefix = [
         f"🗓 HAFTALIK PİYASA SENTEZİ · {week_id}",
-        f"Kapsam: {period} · {len(report.get('daily_report_ids') or [])} günlük rapor",
+        meta,
         "",
     ]
     suffix: list[str] = []

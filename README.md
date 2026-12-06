@@ -436,7 +436,7 @@ geçirme gerektirir.
 | `notifier/` · `grafik/` · `health_server.py` | Telegram teslim/kuyrukları, grafik üretimi ve `/health`, `/ready`, `/webhook` HTTP yüzeyi. `notifier` bir **pakettir**; kökte `notifier.py` yoktur. |
 | `telegram_commands.py` · `telegram_menu.py` | Gelen komutların güvenlik kapısı/dağıtımı ve Telegram yan menüsü. |
 | `ai_prompt/` | ApiWrapper `/v1/ask` istemcisi, sanal model seçimi, prompt doğrulama ve Gemini yedek zinciri. |
-| `market_commentary/` · `kap/` | XAUUSD/XAGUSD/XU100 günlük/haftalık yorum; haber araması yalnız Exa (`EXA_API_KEY`), freshness filtresi/arşiv ve BIST şirket açıklaması bağlamı. |
+| `market_commentary/` · `kap/` | XAUUSD/XAGUSD/XU100 günlük/haftalık yorum; haber adayları ApiWrapper `web` modeliyle (`AI_WRAPPER_API_KEY`); kaynak ve tarihler bağımsız doğrulanmaz, yerel KAP/arşiv ayrı tutulur. |
 | `reporting/` · `state/` · `transport/` · `analytics/` · `research/` | Sunum, durum, taşıma adaptörleri, performans ve çevrimdışı araştırma/replay araçları. |
 
 ### Build, deploy ve doğrulama

@@ -23,7 +23,7 @@ def generate_draft(packet: dict, news: dict, *, kap: dict | None = None, router:
     if packet.get('schema') != 'weekend-comparison-research-v1':
         raise ValueError('Bilinmeyen kanıt paketi')
     if news.get('status') not in {'available', 'not_configured', 'search_failed',
-                                  'invalid_response', 'no_verified_results',
+                                  'invalid_response', 'no_verified_results', 'unverified', 'unverified_empty',
                                   'historical_search_not_verified'}:
         raise ValueError('Bilinmeyen haber durumu')
     payload = copy.deepcopy(packet)
@@ -33,13 +33,14 @@ def generate_draft(packet: dict, news: dict, *, kap: dict | None = None, router:
     context_cutoff = datetime.fromisoformat(packet['analysis_as_of']) if packet.get('analysis_as_of') else close_cutoff
     if context_cutoff.tzinfo is None or context_cutoff < close_cutoff:
         raise ValueError('Analiz zamanı geçersiz')
-    # Exa sorgusundan bağımsız kullanıcı metni değil, sınırlı ve normalize edilmiş sonuçlar.
-    selected = news.get('results') or []
-    if news['status'] != 'available' and selected:
+    # Web çıktısı yalnız adaydır; URL/tarih biçimi gerçek kaynağı doğrulamaz.
+    selected = [{**source, 'publication_time_verified': False, 'content_verified': False}
+                for source in (news.get('results') or []) if isinstance(source, dict)]
+    if news['status'] not in {'available', 'unverified'} and selected:
         raise ValueError('Erişilemeyen haberde kaynak olamaz')
     if len(selected) > 4:
         raise ValueError('Haber sınırı aşıldı')
-    if news['status'] == 'available':
+    if news['status'] in {'available', 'unverified'}:
         try:
             news_cutoff = datetime.fromisoformat(news['as_of'])
             if news_cutoff.tzinfo is None or news_cutoff > context_cutoff or not selected:
@@ -51,7 +52,7 @@ def generate_draft(packet: dict, news: dict, *, kap: dict | None = None, router:
                     raise ValueError('Haber kaynağı doğrulanamadı')
         except (KeyError, TypeError) as exc:
             raise ValueError('Haber kaynağı eksik') from exc
-    payload['news'] = {'status': news['status'], 'results': selected}
+    payload['news'] = {'status': news['status'], 'results': selected, 'search_verified': False}
     kap = kap if kap is not None else {'status': 'not_searched', 'results': []}
     if kap.get('status') not in {'not_searched', 'disabled', 'unavailable', 'partial', 'available'}:
         raise ValueError('Bilinmeyen KAP durumu')
@@ -78,6 +79,7 @@ def generate_draft(packet: dict, news: dict, *, kap: dict | None = None, router:
     prompt = base_prompt + ('\n\nBaşlıklar: TEKNİK, İTİRAZ, GÜNDEM, İZLEME. '
               'Haber/KAP kullanırsan yalnız verilen [N1] veya [K1] kaynak kimliğini belirt. '
               'Fiyatlar seans kapanışı, haber/KAP ise analiz zamanı kesitindedir; tarih farkını belirt. '
+              'Web adayları ve aramanın gerçekleşmesi doğrulanmamıştır; bunları kesin haber gibi yazma. '
               'Haber erişimi yoksa GÜNDEM bölümünde açıkça belirt. Sayı ve rakam yazma; '
               'fiyatlar ve izleme seviyeleri kodla eklenecek. [N1]/[K1] hariç rakam kullanma. '
               'Maksimum 1200 karakter.')
@@ -113,8 +115,10 @@ def generate_draft(packet: dict, news: dict, *, kap: dict | None = None, router:
         basis = {'observed_prior_ob':'geçmiş OB sınırı', 'prior_20_session_range':'önceki 20 seans sınırı',
                  'decision_close_reference':'karar kapanışı'}.get(row.get('basis', {}).get('type'), 'belirtilmeyen referans')
         facts.append(f"{row['symbol']}: {level} TL {comparison} günlük kapanış ({basis})")
-    if news['status'] != 'available':
-        facts.append('Genel haber araştırması kullanılamadı veya doğrulanmış sonuç bulunamadı.')
+    if selected:
+        facts.append('Web adayları, aramanın gerçekleşmesi ve yayın tarihleri bağımsız doğrulanmadı.')
+    else:
+        facts.append('Genel haber araştırması kullanılamadı veya kaynak adayı bulunamadı.')
     if kap['status'] != 'available':
         facts.append('KAP bağlamı eksik veya kullanılamadı.')
     text += '\n' + '\n'.join(facts)
