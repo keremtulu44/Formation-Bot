@@ -1126,8 +1126,11 @@ def domain_kuyruk_teslimi(notifier: Any, teslim: Mapping[str, Any], *,
     aday_veri["recent_bar_opens"] = tuple(aday_veri.get("recent_bar_opens") or ())
     cand = DomainAlarmCandidate(**aday_veri)
     duz = str(teslim.get("duz_metin") or "")
-    dm_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_dm_enabled()) else duz
+    dm_ai_kullanildi = bool(ai_mesaj and config.ai_yorum_dm_enabled())
+    dm_metin = ai_mesaj if dm_ai_kullanildi else duz
     pub_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_public_enabled()) else duz
+    from kap.runtime import kap_ipucu_ekle
+    dm_metin = kap_ipucu_ekle(dm_metin, cand.symbol, skip_if_ai_mentions_kap=dm_ai_kullanildi)
     kimlik = snapshot_from_json(teslim.get("identity") or {})
     with _STATE_LOCK:
         sonuc = _deliver_message(
@@ -1278,6 +1281,12 @@ def dispatch_domain_alarm_candidates(
             except Exception as ai_err:  # noqa: BLE001 - AI hatasında düz kart gider
                 logger.warning("Yeni domain AI yorumu atlandı (%s %s): %s",
                                cand.symbol, cand.timeframe, type(ai_err).__name__)
+        from kap.runtime import kap_ipucu_ekle
+        dm_metin = kap_ipucu_ekle(
+            dm_metin,
+            cand.symbol,
+            skip_if_ai_mentions_kap=(dm_metin != duz_metin),
+        )
         sonuc = _deliver_message(
             notifier, duz_metin,
             dm_text=dm_metin,

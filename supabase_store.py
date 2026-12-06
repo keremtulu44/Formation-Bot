@@ -183,7 +183,7 @@ class SupabaseStore:
             return None
         if not project_url or not service_key:
             logger.error(
-                "Supabase env eksik: SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY birlikte gerekli; "
+                "Supabase env eksik: SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY veya SUPABASE_SECRET_KEY gerekli; "
                 "yerel cache ile devam edilecek"
             )
             return None

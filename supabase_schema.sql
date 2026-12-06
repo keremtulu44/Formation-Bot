@@ -17,6 +17,10 @@ create table if not exists public.bot_store (
 
 -- İstemci rolleri tabloya erişemez. RLS policy bilerek eklenmiyor:
 -- Render'daki sunucu service_role kullanır ve Supabase'de RLS'i bypass eder.
+-- Aşağıdaki GRANT eski/geniş service_role yetkilerini KALDIRMAZ: örneğin
+-- DELETE/TRUNCATE başka bir grant veya varsayılan yetkiyle zaten açık olabilir.
+-- Uygulamadaki dar yazıcılar veritabanı izni değildir; canlı ACL'leri ayrıca
+-- denetleyin ve olası REVOKE işlemini diğer istemcileri incelemeden uygulamayın.
 alter table public.bot_store enable row level security;
 revoke all privileges on table public.bot_store from public, anon, authenticated;
 grant select, insert, update on table public.bot_store to service_role;
@@ -174,3 +178,20 @@ from public.f2_formations;
 
 revoke all privileges on table public.v_f2_faz_kontrol from public, anon, authenticated;
 grant select on table public.v_f2_faz_kontrol to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 6. weekend_decisions — Hafta sonu golge karar defteri (insert-only)
+--    weekend_analysis/remote_store.py tarafindan opt-in olarak kullanilir;
+--    guncelleme/silme yetkisi verilmez (karar degismezligi).
+-- ---------------------------------------------------------------------------
+create table if not exists public.weekend_decisions (
+    id         text primary key,
+    content    jsonb not null,
+    digest     text not null,
+    created_at timestamptz not null default now()
+);
+
+alter table public.weekend_decisions enable row level security;
+revoke all privileges on table public.weekend_decisions from public, anon, authenticated;
+grant select, insert on table public.weekend_decisions to service_role;
+

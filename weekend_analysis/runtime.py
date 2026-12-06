@@ -24,8 +24,7 @@ def run_from_manager(manager, *, as_of: datetime, router=None, searcher=None, no
         if frame is None or frame.empty:
             missing.append(symbol); continue
         frames[symbol]=frame.copy(deep=True)
-    result=run_shadow(frames,as_of=as_of,exa_api_key=config.EXA_API_KEY,
-                      searcher=searcher,router=router,kap_enabled=config.kap_baglam_enabled(),now=now)
+    result=run_shadow(frames,as_of=as_of,searcher=searcher,router=router,kap_enabled=config.kap_baglam_enabled(),now=now)
     result['missing_symbols']=missing
     result['source_verification']='manager snapshot; sağlayıcı ve kurumsal işlem doğrulanmadı'
     return result

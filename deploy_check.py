@@ -5,7 +5,7 @@ Kullanım (yerelde, telefondan Termux'ta veya Render Shell'de):
 
     python deploy_check.py
     python deploy_check.py --url https://formation-bot-xxxx.onrender.com
-    python deploy_check.py --url https://formation-bot-xxxx.onrender.com --test-key k7m2x9
+    python deploy_check.py --url https://formation-bot-xxxx.onrender.com --test-endpoint
     python deploy_check.py --env-file .env --send-test-message
     python deploy_check.py --skip-network          # sadece dosya/env kontrolü
 
@@ -21,7 +21,9 @@ Ne yapar:
      getWebhookInfo ile KOMUT YOLU: webhook kayıtlı mı, teslim hatası
      (`last_error_message`) var mı, bekleyen güncelleme birikmiş mi? —
      "DM'den komut yazıyorum, cevap gelmiyor" sorusunun ilk bakılacak yeri.
-  5. Render: https://<servis>.onrender.com/health ayakta mı; /test ucu açık mı.
+  5. Render: https://<servis>.onrender.com/health ayakta mı? /test yalnız açık
+     --test-endpoint (veya eski --test-key) isteğiyle denenir ve mesaj gönderir.
+     Test anahtarı --test-endpoint için ortamdan/.env'den okunur.
 
 Çıkış kodu 0 = kritik hata yok, 1 = en az bir HATA var (uyarılar kodu bozmaz).
 Canlı modda (--url) token + (DM veya public hedef) eksikse HATA; yalnızca DM
@@ -125,8 +127,20 @@ def _oku_env_dosyasi(yol: Path) -> dict:
     return veri
 
 
+def _ham_env_degeri(anahtar: str, dosya_env: dict) -> str:
+    # python-dotenv override=False: süreçte tanımlı boş değer bile önceliklidir.
+    return os.environ[anahtar] if anahtar in os.environ else dosya_env.get(anahtar, "")
+
+
 def env_degeri(anahtar: str, dosya_env: dict) -> str:
-    return _anahtari_temizle(os.environ.get(anahtar) or dosya_env.get(anahtar) or "")
+    return _anahtari_temizle(_ham_env_degeri(anahtar, dosya_env))
+
+
+def _supabase_etkin_anahtar(dosya_env: dict) -> str:
+    # SupabaseStore.from_env ham anahtarlar arasında seçim yapıp sonra temizler.
+    ham = (_ham_env_degeri("SUPABASE_SERVICE_ROLE_KEY", dosya_env)
+           or _ham_env_degeri("SUPABASE_SECRET_KEY", dosya_env))
+    return _anahtari_temizle(ham)
 
 
 def _env_bool(deger, varsayilan: bool = False) -> bool:
@@ -135,6 +149,26 @@ def _env_bool(deger, varsayilan: bool = False) -> bool:
     if not ham:
         return bool(varsayilan)
     return ham not in {"0", "false", "no", "off", "kapali", "kapalı"}
+
+
+def _supabase_yazma_alanlari(dosya_env: dict) -> list[tuple[str, str]]:
+    """Yapılandırılmış dar yazıcılar; bağlantı/yazma başarısı burada doğrulanmaz."""
+    def acik(ad: str, varsayilan: bool) -> bool:
+        # config._env_bayrak ile aynı; tanımlı boş değer bayrağı kapatır.
+        if ad not in os.environ and ad not in dosya_env:
+            return varsayilan
+        ham = _ham_env_degeri(ad, dosya_env)
+        return str(ham).strip().lower() not in {
+            "", "0", "false", "off", "no", "none", "hayir", "hayır", "kapali", "kapalı"}
+
+    alanlar = []
+    if acik("SUPABASE_DELIVERY_WRITES", False):
+        alanlar.append(("teslim", "state:notification_delivery"))
+    if acik("NOT_AKTIF", True) and acik("NOT_UZAK_YAZMA", True):
+        alanlar.append(("not aynası", "state:beklenti_notlari"))
+    if acik("SUPABASE_MARKET_COMMENTARY_WRITES", False):
+        alanlar.append(("piyasa yorumu", "state:market_commentary:*"))
+    return alanlar
 
 
 def _jwt_rolu(anahtar: str) -> str:
@@ -252,7 +286,8 @@ def kontrol_repo() -> None:
         hisseler = sorted({p.stem for p in data_dir.glob("*.json") if not p.stem.endswith("_gunluk")})
         if hisseler:
             satir(OK, f"yerel önbellek: {len(hisseler)} sembol (bot_data/)",
-                  "Seed ilk açılışı hızlandırabilir. Yeni durum geçici diskte tutulur; Supabase'e yazılmaz.")
+                  "Seed ilk açılışı hızlandırabilir. Yeni OHLCV ve genel durum geçici diskte tutulur; "
+                  "dar not/teslim/piyasa yorumu yedekleri ayrı ayarlanır.")
         else:
             satir(WARN, "bot_data boş", "İlk açılışta tüm evren (hisse + endeks + makro) Yahoo'dan çekilir; "
                    "birkaç dakika sürer.")
@@ -294,6 +329,7 @@ def kontrol_bagimlilik_guvenligi() -> None:
         "pytest": "9.0.3",
         "pip": "26.2",
         "setuptools": "84.1.0",
+        "soupsieve": "4.0.0",
     }
     for paket, minimum in asgari.items():
         try:
@@ -307,8 +343,10 @@ def kontrol_bagimlilik_guvenligi() -> None:
             satir(WARN, f"{paket} sürümü karşılaştırılamadı", "Paket sürümünü ve kurulumu elle doğrulayın.")
             continue
         if eski:
-            satir(WARN, f"{paket} {kurulu}: bilinen duyurular için eski sürüm",
-                  f"En az {minimum}; canlı kurulum: bash scripts/install_deploy_dependencies.sh")
+            ipucu = f"En az {minimum}; canlı kurulum: bash scripts/install_deploy_dependencies.sh"
+            if paket == "soupsieve":
+                ipucu += "; Soup Sieve 4.x için Python 3.11.5+ gerekir, deploy hedefi 3.12'dir"
+            satir(WARN, f"{paket} {kurulu}: bilinen duyurular için eski sürüm", ipucu)
         else:
             satir(OK, f"{paket} {kurulu}: bilinen asgari sürüm karşılanıyor",
                   "Bu kontrol tüm güvenlik açıklarını taramaz.")
@@ -320,6 +358,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     beklenti = [
         ("SUPABASE_URL", False, "İsteğe bağlı: Supabase → Settings → API → Project URL (sonda /rest/v1 OLMADAN)"),
         ("SUPABASE_SERVICE_ROLE_KEY", False, "İsteğe bağlı eski uzak cache/state okuması için service_role JWT veya sb_secret_... anahtarı"),
+        ("SUPABASE_SECRET_KEY", False, "SERVICE_ROLE_KEY boşsa kullanılabilen alternatif Supabase secret anahtarı"),
         ("TELEGRAM_BOT_TOKEN", True, "@BotFather → /newbot → 'Use this token'"),
         # DM hedefi artık koşullu zorunlu: public hedef varsa public-only kurulum
         # geçerlidir. Aşağıda token + hedef birlikte doğrulanır; burada opsiyonel
@@ -338,7 +377,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("BOT_PROFILE", False, "Dengeli / Hassas / Seçici"),
         ("TELEGRAM_TEST_KEY", False, "İsteğe bağlı: /test ucunu açar (telefondan Telegram testi)"),
         ("SUPABASE_STORE_PREFIX", False, "Varsayılan formation-bot: ; aynı tabloyu paylaşan 2. kopya için değiştirin"),
-        ("SUPABASE_DELIVERY_WRITES", False, "Varsayılan 0: hiçbir uzak yazı yok. 1 = YALNIZ state:notification_delivery yedeğine izin"),
+        ("SUPABASE_DELIVERY_WRITES", False, "Varsayılan 0: teslim yedeği kapalı; 1 = yalnız state:notification_delivery yedeğine izin"),
         ("BOT_INSTANCE_ID", False, "Varsayılan hostname:pid; salt okunur modda uzak çoklu örnek tespiti kapalıdır"),
         ("PUBLIC_COMMANDS_ENABLED", False, "Public GRUP komutları (varsayılan 1 = açık): yalnız grup YÖNETİCİLERİ okuma komutlarını çalıştırır"),
         ("PUBLIC_COMMAND_CHATS", False, "Boş = TELEGRAM_GROUP_ID; virgülle çok sohbet (-100…,@grup_adi)"),
@@ -355,6 +394,7 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("YENI_DOMAIN_ALARM", False, "Ayrı yeni domain alarm kanalı (varsayılan 0 = kapalı; klasik düzen)"),
         ("YENI_DOMAIN_ALARM_POLITIKA", False, "Yeni domain alarm politikası (P0/P4/P6; varsayılan P6)"),
         ("AI_YORUM_AKTIF", False, "Alarm yerine AI yorumu gönderimi (varsayılan 1 = açık; sorunda düz kart)"),
+        ("AI_ALARM_KUYRUK_AKTIF", False, "AI alarm SQLite kuyruğu — tarama AI'ı beklemez (varsayılan 1 = açık)"),
         ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
         ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
@@ -368,7 +408,6 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("AI_WRAPPER_COOLDOWN_SN", False, "ApiWrapper hata sonrası soğuma süresi, saniye (varsayılan 600)"),
         ("MARKET_COMMENTARY_ENABLED", False, "Günlük/haftalık DM piyasa yorumu (varsayılan 1)"),
         ("MARKET_COMMENTARY_TIME", False, "Piyasa yorumu saati (varsayılan 20:20 TSİ)"),
-        ("EXA_API_KEY", False, "Exa Search anahtarı (yalnız piyasa haberi; server-side x-api-key)"),
         ("SUPABASE_MARKET_COMMENTARY_WRITES", False, "Varsayılan 0; 1 yalnız state:market_commentary:* rapor yedeği"),
         ("GEMINI_API_KEY_1", False, "1. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
         ("GEMINI_API_KEY_2", False, "2. ücretsiz Gemini yedek anahtarı (varsayılan model: gemini-2.5-flash)"),
@@ -498,10 +537,14 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
               "AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar düz kart gider; ApiWrapper URL'si sabittir.")
     commentary_enabled = (degerler.get("MARKET_COMMENTARY_ENABLED") or "1").strip().lower()
     commentary_active = commentary_enabled not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
-    if commentary_active and not degerler.get("EXA_API_KEY"):
-        satir(WARN, "Günlük web haberli piyasa yorumu için EXA_API_KEY eksik",
-              "Günlük Exa araması ve yeni haberli rapor atlanır; haftalık sentez yalnız kayıtlı günlük raporlardan üretilebilir.")
-    kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "").strip().lower()
+    if commentary_active and not wrapper_key:
+        satir(WARN, "Günlük web modeli için AI_WRAPPER_API_KEY eksik",
+              "Yeni günlük rapor atlanır; haftalık sentez yalnız arşivden üretilebilir. "
+              "Anahtarın ApiWrapper chat/completions yetkisi olmalıdır.")
+    elif commentary_active:
+        satir(OK, "Web isteği için ApiWrapper anahtarı tanımlı",
+              "Chat yetkisi, web sağlayıcısı, aramanın gerçekleşmesi ve kaynaklar burada doğrulanmadı.")
+    kap_ham = (degerler.get("KAP_BAGLAM_AKTIF") or "1").strip().lower()
     if kap_ham in {"1", "true", "yes", "on", "acik", "açık", "evet"}:
         try:
             import httpx  # noqa: F401
@@ -551,39 +594,36 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         satir(OK, "Public-only Telegram kurulumu",
               "DM/comut hedefi yok; grup/kanal yayını ve public komutları "
               "TELEGRAM_GROUP_ID/TELEGRAM_CHANNEL_ID ile çalışır.")
-    supabase_var = bool(degerler.get("SUPABASE_URL") and degerler.get("SUPABASE_SERVICE_ROLE_KEY"))
+    supabase_anahtar = _supabase_etkin_anahtar(dosya_env)
+    supabase_var = bool(degerler.get("SUPABASE_URL") and supabase_anahtar)
     if not supabase_var:
         satir(WARN, "Supabase kapalı olacak",
               "Analiz yine çalışır; eski uzak kayıtlar okunamaz.")
     # Salt okunur uyarı yalnızca uzak store tanımlıysa anlamlıdır. Supabase
     # hiç yoksa aynı risk zaten yukarıdaki uyarıda bildirildi; iki kez basılmaz.
     if supabase_var:
-        not_ayna = _env_bool(degerler.get("NOT_UZAK_YAZMA"), varsayilan=True) and _env_bool(
-            degerler.get("NOT_AKTIF"), varsayilan=True)
-        if _env_bool(degerler.get("SUPABASE_DELIVERY_WRITES"), varsayilan=False):
-            satir(WARN, "Yalnız teslim kuyruğu Supabase'e yedeklenir",
-                  "SUPABASE_DELIVERY_WRITES=1: yalnız state:notification_delivery yazılır; "
-                  "geçici DATA_DIR silinirse yeni önbellek, karne ve diğer bildirim durumları kaybolabilir. "
-                  "Uzak çoklu örnek tespiti de kapalıdır.")
-        elif not_ayna:
-            satir(WARN, "Yalnız beklenti notları Supabase'e yedeklenir",
-                  "NOT_UZAK_YAZMA=1: yalnız state:beklenti_notlari yazılır (dar cephe); "
-                  "geçici DATA_DIR silinirse yeni önbellek, karne ve bildirim durumu kaybolabilir. "
-                  "Uzak çoklu örnek tespiti kapalıdır.")
+        alanlar = _supabase_yazma_alanlari(dosya_env)
+        if alanlar:
+            satir(WARN, "Supabase dar yazma ayarları açık",
+                  "Etkin yazma alanları: " + ", ".join(alan for _, alan in alanlar) + ". "
+                  "Bu yalnız ayardır; bağlantı ve yazma başarısı doğrulanmadı. Genel durum, "
+                  "önbellek ve karne yerel kalır; uzak çoklu örnek tespiti kapalıdır.")
         else:
             satir(WARN, "Yeni durum Supabase'e yedeklenmez",
                   "Bot salt okunur çalışır; geçici DATA_DIR silinirse yeni önbellek, karne, "
                   "beklenti notları ve bildirim durumu kaybolabilir. "
-                  "Teslim kuyruğu için SUPABASE_DELIVERY_WRITES=1, notlar için NOT_UZAK_YAZMA=1; "
+                  "Teslim, not ve piyasa yorumları için ayrı dar yazma ayarları vardır; "
                   "uzak çoklu örnek tespiti yine kapalıdır.")
-    anahtar = degerler.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    anahtar = supabase_anahtar
+    anahtar_adi = ("SUPABASE_SERVICE_ROLE_KEY" if _ham_env_degeri("SUPABASE_SERVICE_ROLE_KEY", dosya_env)
+                   else "SUPABASE_SECRET_KEY")
     rol = _jwt_rolu(anahtar)
     tur = anahtar_turu(anahtar) if anahtar else ""
     if anahtar.startswith("sb_publishable_"):
-        satir(WARN, f"SUPABASE_SERVICE_ROLE_KEY 'publishable' anahtar ({tur})",
+        satir(WARN, f"{anahtar_adi} 'publishable' anahtar ({tur})",
               "RLS açıkken bu anahtar 401/403 alır; service_role JWT veya 'sb_secret_...' kullanın.")
     elif rol == "anon":
-        satir(WARN, f"SUPABASE_SERVICE_ROLE_KEY 'anon' rolünde ({tur})",
+        satir(WARN, f"{anahtar_adi} 'anon' rolünde ({tur})",
               "service_role JWT veya 'sb_secret_...' kullanın; anon anahtar tabloya yazamaz.")
     elif rol == "service_role":
         satir(OK, f"Supabase anahtarı service_role rolünde ({tur})")
@@ -632,6 +672,7 @@ def _heartbeat_kontrol(kok: str, basliklar: dict, onek: str) -> None:
     except ImportError:
         return
     anahtar = f"{onek}state:heartbeat"
+    gizli = basliklar.get("apikey", "")
     try:
         r = requests.get(
             f"{kok}/rest/v1/bot_store",
@@ -640,10 +681,10 @@ def _heartbeat_kontrol(kok: str, basliklar: dict, onek: str) -> None:
             timeout=12,
         )
     except Exception as exc:  # noqa: BLE001
-        satir(WARN, "Heartbeat okunamadı", f"{type(exc).__name__}: {_kisa(exc)}")
+        satir(WARN, "Heartbeat okunamadı", f"{type(exc).__name__}: {_kisa(exc, 180, gizli, kok)}")
         return
     if r.status_code != 200:
-        satir(WARN, "Heartbeat okunamadı", f"HTTP {r.status_code}: {_kisa(r.text)}")
+        satir(WARN, "Heartbeat okunamadı", f"HTTP {r.status_code}: {_kisa(r.text, 180, gizli, kok)}")
         return
     yas_sn = None
     try:
@@ -663,7 +704,7 @@ def _heartbeat_kontrol(kok: str, basliklar: dict, onek: str) -> None:
 def kontrol_supabase(url: str, anahtar: str, onek: str = None) -> None:
     bolum("3) SUPABASE")
     if not url or not anahtar:
-        satir(WARN, "Atlandı", "SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY birlikte gerekli.")
+        satir(WARN, "Atlandı", "SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY veya SUPABASE_SECRET_KEY gerekli.")
         return
 
     try:
@@ -728,7 +769,8 @@ def kontrol_supabase(url: str, anahtar: str, onek: str = None) -> None:
     # Bot salt okunur modda; tanılama da Supabase'e test satırı yazmamalı.
     # Uzak heartbeat artık güncellenmez, dolayısıyla canlılık için /health kullanılır.
     if r.status_code == 200:
-        satir(OK, "Supabase salt okunur", "Yazma testi atlandı; canlılık için Render /health kullanın.")
+        satir(OK, "Supabase okuma kontrolü tamamlandı",
+              "Ana store salt okunur. Yazma testi atlandı; canlılık için Render /health kullanın.")
 
 
 def kontrol_telegram(token: str, chat_id: str, mesaj_gonder: bool,
@@ -765,7 +807,7 @@ def kontrol_telegram(token: str, chat_id: str, mesaj_gonder: bool,
                 and isinstance(sonuc, dict) and sonuc.get("id")):
             satir(FAIL, "getMe yanıtı geçersiz", _kisa(r.text, 160, token, chat_id))
             return
-        kullanici = sonuc.get("username", "?")
+        kullanici = _kisa(sonuc.get("username", "?"), 100, token)
         satir(OK, f"Token geçerli (bot: @{kullanici})")
     elif r.status_code == 401:
         satir(FAIL, "Token reddedildi (HTTP 401)",
@@ -850,9 +892,26 @@ def _webhook_sir_gizle(metin: str) -> str:
     return "".join(cikti)
 
 
-def _webhook_adres_gizle(url: str) -> str:
-    """Eski biçimdeki sırlı yolu (…/webhook/<secret>) maskeler; sır ekrana düşmez."""
-    return _kisa(_webhook_sir_gizle((url or "").strip()), 120)
+def _webhook_adres_gizle(url: str, token: str = "") -> str:
+    """Kayıtlı adresin yalnız origin ve standart /webhook yolunu göster.
+
+    Eski ya da başka bir uygulamanın kullandığı yolda/query'de bilinmeyen bir
+    sır olabilir; yalnızca belirli anahtar adlarını maskelemek yeterli değildir.
+    """
+    adres = str(url or "").strip()
+    kaynak = _guvenli_url_kaynagi(adres)
+    if kaynak == "[URL gizlendi]":
+        return kaynak
+    try:
+        parsed = urlsplit(adres)
+        yol = parsed.path
+        if yol and yol not in ("/", "/webhook", "/webhook/"):
+            yol = "/[REDACTED]"
+        sorgu = "?[REDACTED]" if parsed.query else ""
+        parca = "#[REDACTED]" if parsed.fragment else ""
+        return _kisa(kaynak + yol + sorgu + parca, 120, token)
+    except (TypeError, ValueError):
+        return "[URL gizlendi]"
 
 
 def _direnc_dumanini_raporla(meta: dict, token: str = "", chat_id: str = "") -> None:
@@ -899,10 +958,26 @@ def kontrol_grafik(token: str, chat_id: str, mesaj_gonder: bool, *,
     if not mesaj_gonder and not otomatik_grafik_acik(os.environ.get("TELEGRAM_GRAFIK")):
         satir(OK, "Otomatik alarm grafikleri kapalı", "/grafik komutu yine çalışır. "
               "Fotoğraf göndermeyi denemek için: --grafik-test --send-test-message")
+    # Her doktor koşusu kendine ait dizin kullanır; sabit /tmp/grafik_*.png
+    # başka kullanıcı/koşuyla çakışabilir ve eski bir kareye güvenilemez.
+    import tempfile
+
+    try:
+        gecici = tempfile.TemporaryDirectory(prefix="formation-doctor-")
+    except OSError as exc:
+        satir(FAIL, "Grafik geçici dizini kullanılamadı", _kisa(exc, 160, token, chat_id))
+        return
+    with gecici as dizin:
+        _kontrol_grafik_uretim(token, chat_id, mesaj_gonder, hisse, tf, public_hedef, dizin)
+
+
+def _kontrol_grafik_uretim(token: str, chat_id: str, mesaj_gonder: bool,
+                           hisse: str, tf: str, public_hedef: str, dizin: str) -> None:
+    """Doktor karesini izole dizine üret; çağıran dizini gönderimden sonra siler."""
     try:
         import grafik_uret
 
-        sonuc = grafik_uret.kare_uret(hisse, tf, zone=True)
+        sonuc = grafik_uret.kare_uret(hisse, tf, zone=True, cikti=str(Path(dizin) / "kare.png"))
     except SystemExit as exc:               # `_cerceve_yukle` uyumluluğu
         satir(WARN, "Kare çizilmedi", f"{_kisa(exc, 160, token, chat_id)} · "
               "ilk tarama öncesi önbellek boş olabilir (normal).")
@@ -938,10 +1013,6 @@ def kontrol_grafik(token: str, chat_id: str, mesaj_gonder: bool, *,
 
     ok, aciklama = foto_gonder(sonuc["yol"], chat_id=teslim_hedefi, token=token,
                                caption=f"{hisse} · {tf} · kurulum dumanı")
-    try:
-        os.remove(sonuc["yol"])
-    except OSError:
-        pass
     if ok:
         satir(OK, "sendPhoto kabul edildi", "Telegram medya akışı çalışıyor (caption + foto).")
     else:
@@ -968,11 +1039,11 @@ def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
     try:
         r = requests.post(f"https://api.telegram.org/bot{token}/getWebhookInfo", timeout=12)
     except Exception as exc:  # noqa: BLE001
-        satir(WARN, "Webhook durumu okunamadı", f"{type(exc).__name__}: {_kisa(exc)}")
+        satir(WARN, "Webhook durumu okunamadı", f"{type(exc).__name__}: {_kisa(exc, 180, token)}")
         return
     if getattr(r, "status_code", 0) != 200:
         satir(WARN, f"getWebhookInfo beklenmeyen yanıt (HTTP {getattr(r, 'status_code', '?')})",
-              _kisa(getattr(r, "text", ""), 160))
+              _kisa(getattr(r, "text", ""), 160, token))
         return
     try:
         bilgi = ((r.json() or {}).get("result") or {})
@@ -989,14 +1060,14 @@ def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
         satir(FAIL, "Webhook kayıtlı ama yapılandırılmış secret yok",
               "Bu dağıtım webhook modunda değilse getUpdates 409 Conflict alır ve komutlar "
               "çalışmaz. Secret'ı ekleyin veya mevcut kaydı temizleyin; canlı mod için `/health` → komut.mod'u doğrulayın. "
-              f"Kayıtlı adres: {_webhook_adres_gizle(url)}")
+              f"Kayıtlı adres: {_webhook_adres_gizle(url, token)}")
     elif url and not webhook_secret_tanimli:
-        satir(WARN, f"Webhook kayıtlı: {_webhook_adres_gizle(url)}",
+        satir(WARN, f"Webhook kayıtlı: {_webhook_adres_gizle(url, token)}",
               "Secret bu makinede görünmüyor; Render otomatik üretmiş olabilir. Gerçek işlem modunu "
               "/health → komut.mod ve komut.dinleyici_canli alanlarından doğrulayın.")
     elif url:
-        satir(OK, f"Webhook kayıtlı: {_webhook_adres_gizle(url)}",
-              "Komutlar Telegram → /webhook üzerinden gelir (sunucu ayakta olmalı).")
+        satir(OK, f"Webhook kayıtlı: {_webhook_adres_gizle(url, token)}",
+              "Yalnız Telegram kaydı doğrulandı; /health ve yetkili sohbetten komut yolunu da deneyin.")
     elif webhook_secret_tanimli:
         satir(WARN, "Webhook bekleniyor ama Telegram'da kayıtlı değil",
               "Bot açılışta setWebhook yapamamış (RENDER_EXTERNAL_URL/HTTPS?). Komutlar "
@@ -1014,7 +1085,7 @@ def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
               "Yerel/systemd kullanımında beklenen mod. 15 dakikadan eski komutlar açılışta çalıştırılmaz.")
 
     if bekleyen:
-        satir(WARN, f"Telegram'da bekleyen güncelleme: {bekleyen}",
+        satir(WARN, f"Telegram'da bekleyen güncelleme: {_kisa(bekleyen, 40, token)}",
               "Bot bunları işlemiyor: servis uykuda/çökmüş ya da webhook adresi hatalı "
               "olabilir. /health → komut alanına ve Render loglarına bakın.")
 
@@ -1026,7 +1097,7 @@ def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
             except (TypeError, ValueError):
                 yas = None
         yas_metni = "" if yas is None else f" ({yas // 60} dk önce)"
-        gizli_hata = _kisa(_webhook_sir_gizle(son_hata), 160)
+        gizli_hata = _kisa(_webhook_sir_gizle(son_hata), 160, token, url)
         if yas is not None and yas > 3600:
             satir(WARN, f"Telegram webhook teslim hatası (eski){yas_metni}", gizli_hata)
         else:
@@ -1051,7 +1122,7 @@ def kontrol_komut_menusu(token: str, dm_chat_id: str = "") -> None:
         import acilis_metinleri as metinler
         import telegram_komut_menusu as menuler
     except Exception as exc:  # noqa: BLE001
-        satir(WARN, "Komut menüsü kontrolü atlandı", f"{type(exc).__name__}: {_kisa(exc)}")
+        satir(WARN, "Komut menüsü kontrolü atlandı", f"{type(exc).__name__}: {_kisa(exc, 180, token)}")
         return
 
     def _oku(method: str, **govde):
@@ -1111,7 +1182,7 @@ def kontrol_komut_menusu(token: str, dm_chat_id: str = "") -> None:
               "Bu düğme komut listesini gizler. `commands` tipine çevirmek için açılış eşitlemesini "
               "bekleyin ya da `python kanal_acilis.py --komutlar-uygula` çalıştırın.")
     else:
-        satir(WARN, "Menü düğmesi tipi beklenmedik", _kisa(str(sonuc), 120))
+        satir(WARN, "Menü düğmesi tipi beklenmedik", _kisa(str(sonuc), 120, token))
 
 
 def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
@@ -1141,7 +1212,7 @@ def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
         r = requests.post(f"https://api.telegram.org/bot{token}/getChat",
                           json={"chat_id": grup_id}, timeout=12)
     except Exception as exc:  # noqa: BLE001
-        satir(FAIL, "Public hedefe ulaşılamadı", f"{type(exc).__name__}: {_kisa(exc)}")
+        satir(FAIL, "Public hedefe ulaşılamadı", f"{type(exc).__name__}: {_kisa(exc, 180, token)}")
         return False
     veri = (r.json() or {}) if r.status_code == 200 else {}
     sohbet = veri.get("result") or {}
@@ -1149,11 +1220,11 @@ def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
         ipucu = "Bot hedefe ekli değil ya da adres yanlış (@... / -100...)."
         if "channel" in (r.text or "") or "chat not found" in (r.text or "").lower():
             ipucu = "Bot kanala eklenmeli ve YÖNETİCİ yapılmalı (kanal → Yöneticiler → Bot Ekle)."
-        satir(FAIL, f"Public hedef bulunamadı ({grup_id})", ipucu)
+        satir(FAIL, f"Public hedef bulunamadı ({_kisa(grup_id, 100, token)})", ipucu)
         return False
     baslik = sohbet.get("title") or sohbet.get("username") or grup_id
     tip = sohbet.get("type", "?")
-    satir(OK, f"Public hedef bulundu: {baslik} ({tip})")
+    satir(OK, f"Public hedef bulundu: {_kisa(baslik, 100, token)} ({_kisa(tip, 50, token)})")
 
     # Bot kimliği + üyelik durumu
     uye = {}
@@ -1166,7 +1237,7 @@ def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
             if ru.status_code == 200:
                 uye = (ru.json() or {}).get("result") or {}
     except Exception as exc:  # noqa: BLE001
-        satir(WARN, "Üyelik durumu okunamadı", f"{type(exc).__name__}: {_kisa(exc)}")
+        satir(WARN, "Üyelik durumu okunamadı", f"{type(exc).__name__}: {_kisa(exc, 180, token)}")
 
     durum = str(uye.get("status") or "?")
     if durum in ("administrator", "creator"):
@@ -1194,14 +1265,16 @@ def kontrol_public_hedef(token: str, grup_id: str, chat_id: str = "",
                 satir(OK, "Grup metin ve fotoğraf izni var", "Komut yönetici doğrulaması için bot yöneticiliği önerilir.")
                 ready = True
             elif metin is False or fotograf is False:
-                satir(FAIL, "Grup metin/fotoğraf izni kısıtlı", f"metin={metin}, fotoğraf={fotograf}")
+                satir(FAIL, "Grup metin/fotoğraf izni kısıtlı",
+                      _kisa(f"metin={metin}, fotoğraf={fotograf}", 120, token))
             else:
-                satir(WARN, "Grup metin/fotoğraf izni doğrulanamadı", f"metin={metin}, fotoğraf={fotograf}")
+                satir(WARN, "Grup metin/fotoğraf izni doğrulanamadı",
+                      _kisa(f"metin={metin}, fotoğraf={fotograf}", 120, token))
     elif durum == "left":
         satir(FAIL, "Bot hedefte YOK (left)",
               "Botu kanala/grupa ekleyin; kanalda ayrıca YÖNETİCİ yapın (Mesaj gönderme izni).")
     else:
-        satir(FAIL, f"Bot yönetici değil (status={durum})",
+        satir(FAIL, f"Bot yönetici değil (status={_kisa(durum, 60, token)})",
               "Kanal → Yöneticiler → Bot Ekle → 'Mesaj gönderme' (+ sabit mesaj için 'Mesajları sabitle').")
 
     if tip == "channel" and uye and not uye.get("can_post_messages"):
@@ -1307,7 +1380,7 @@ def kontrol_render_komut_durumu(health: dict) -> None:
     elif mod in {"yoklama", "polling"}:
         if canli is False or (canli is None and komut.get("calisiyor") is False):
             satir(FAIL, "Telegram polling dinleyicisi durmuş",
-                  "Loglarda HTTP 401 token hatası veya HTTP 409 (aynı token'ı dinleyen ikinci süreç) arayın.")
+                  "HTTP 401 token hatasını veya HTTP 409 için ikinci süreç/kayıtlı webhook'u kontrol edin.")
         elif canli is True or komut.get("calisiyor") is True:
             satir(WARN, "Telegram komut yolu polling modunda",
                   "Dinleyici çalışıyor; Render Free servisi uyursa getUpdates servisi uyandıramaz. Webhook modunu kullanın.")
@@ -1447,7 +1520,7 @@ def kontrol_render(url: str, test_key: str) -> None:
               _kisa(r.text, 180, test_key, url, hedef))
 
     if not test_key:
-        satir(OK, "/test ucu denenmedi", "Göndermeyi doğrulamak için: --test-key <TELEGRAM_TEST_KEY>")
+        satir(OK, "/test ucu denenmedi", "Gerçek mesaj göndermek için anahtarı ortamda tutup --test-endpoint kullanın.")
         return
 
     try:
@@ -1455,6 +1528,9 @@ def kontrol_render(url: str, test_key: str) -> None:
         r = requests.get(
             hedef.rsplit("/health", 1)[0] + "/test",
             headers={"X-Test-Key": test_key},
+            # Requests özel başlıkları origin değişiminde kendiliğinden
+            # silmez; yönlendirmeyi izlemek test anahtarını sızdırabilir.
+            allow_redirects=False,
             timeout=60,
         )
     except Exception as exc:  # noqa: BLE001
@@ -1474,7 +1550,7 @@ def kontrol_render(url: str, test_key: str) -> None:
         satir(FAIL, "/test kapalı (HTTP 404)",
               "Render → Environment → TELEGRAM_TEST_KEY ekleyin (secret), servis yeniden deploy edilsin.")
     elif r.status_code == 403:
-        satir(FAIL, "Anahtar yanlış (HTTP 403)", "Render'daki TELEGRAM_TEST_KEY ile --test-key aynı olmalı.")
+        satir(FAIL, "Anahtar yanlış (HTTP 403)", "Yerel TELEGRAM_TEST_KEY Render'daki değerle aynı olmalı.")
     elif r.status_code == 503:
         satir(WARN, "Bot henüz başlamadı (HTTP 503)", "Servis uyanıyor; 30 sn sonra tekrar deneyin.")
     else:
@@ -1488,7 +1564,10 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("--url", help="Render servis adresi (https://<servis>.onrender.com)")
-    ap.add_argument("--test-key", default="", help="TELEGRAM_TEST_KEY değeri (/test ucunu dener)")
+    ap.add_argument("--test-key", default="", help="Eski seçenek: /test'e gerçek mesaj isteği yapar; "
+                    "sır komut satırında görünür, bunun yerine --test-endpoint kullanın")
+    ap.add_argument("--test-endpoint", action="store_true",
+                    help="/test ile gerçek Telegram mesajı gönder; TELEGRAM_TEST_KEY ortamdan/.env'den okunur")
     ap.add_argument("--env-file", default=".env", help="Okunacak .env dosyası (varsayılan: .env)")
     ap.add_argument("--send-test-message", action="store_true",
                     help="Telegram'a gerçek bir test mesajı gönder")
@@ -1498,6 +1577,10 @@ def main() -> int:
     ap.add_argument("--skip-network", action="store_true",
                     help="Supabase/Telegram/Render çağrılarını atla (sadece dosya + env)")
     args = ap.parse_args()
+    if args.test_endpoint and not args.url:
+        ap.error("--test-endpoint için --url gerekli")
+    if args.test_endpoint and args.skip_network:
+        ap.error("--test-endpoint --skip-network ile birlikte kullanılamaz")
 
     print("Formation-Bot kurulum doktoru")
     print("Kritik sırlar (token/anahtar) hiçbir zaman yazdırılmaz; yalnızca varlık ve uzunluk bilgisi.")
@@ -1514,6 +1597,7 @@ def main() -> int:
     kontrol_repo()
     kontrol_bagimlilik_guvenligi()
     degerler = kontrol_env(dosya_env, canli_mod=canli_mod)
+    supabase_anahtar = _supabase_etkin_anahtar(dosya_env)
 
     public_hedef = (degerler.get("TELEGRAM_GROUP_ID", "")
                     or degerler.get("TELEGRAM_CHANNEL_ID", "")).strip()
@@ -1523,7 +1607,7 @@ def main() -> int:
         bolum("AĞ KONTROLLERİ")
         satir(WARN, "--skip-network verildi", "Supabase/Telegram/Render kontrolleri atlandı.")
     else:
-        kontrol_supabase(degerler.get("SUPABASE_URL", ""), degerler.get("SUPABASE_SERVICE_ROLE_KEY", ""),
+        kontrol_supabase(degerler.get("SUPABASE_URL", ""), supabase_anahtar,
                          degerler.get("SUPABASE_STORE_PREFIX", ""))
         kontrol_telegram(
             degerler.get("TELEGRAM_BOT_TOKEN", ""),
@@ -1548,7 +1632,12 @@ def main() -> int:
             dm_hedef,
             public_komut_acik=_public_komut_acik(degerler),
         )
-        kontrol_render(args.url or "", args.test_key or degerler.get("TELEGRAM_TEST_KEY", ""))
+        # /test GET olsa da gerçek Telegram mesajı gönderir. Ortamdaki anahtarın
+        # bulunması tek başına gönderim izni değildir; açık operatör isteği gerekir.
+        test_anahtari = args.test_key or (degerler.get("TELEGRAM_TEST_KEY", "") if args.test_endpoint else "")
+        if args.test_endpoint and not test_anahtari:
+            satir(FAIL, "/test anahtarı yok", "TELEGRAM_TEST_KEY ortamda veya .env dosyasında tanımlı olmalı.")
+        kontrol_render(args.url or "", test_anahtari)
 
     if args.grafik_test:
         # Çizim çevrimdışı çalışır (yalnız önbellek okunur); fotoğraf gönderimi
@@ -1563,22 +1652,20 @@ def main() -> int:
     # göstermez. Ağ kontrollerinin ayrıntısı yukarıdaki satırlarda kalır.
     token_var = bool(degerler.get("TELEGRAM_BOT_TOKEN"))
     telegram_tanimli = bool(token_var and (dm_hedef or public_hedef))
-    supabase_tanimli = bool(degerler.get("SUPABASE_URL") and degerler.get("SUPABASE_SERVICE_ROLE_KEY"))
+    supabase_tanimli = bool(degerler.get("SUPABASE_URL") and supabase_anahtar)
     kanal_hedefi = public_hedef
     if telegram_tanimli and not dm_hedef:
         ozet_telegram = "TANIMLI (PUBLIC-ONLY)"
     else:
         ozet_telegram = "TANIMLI" if telegram_tanimli else "EKSİK/YOK"
-    not_ayna = (_env_bool(degerler.get("NOT_UZAK_YAZMA"), varsayilan=True)
-                and _env_bool(degerler.get("NOT_AKTIF"), varsayilan=True))
+    alanlar = _supabase_yazma_alanlari(dosya_env)
     if not supabase_tanimli:
         ozet_supabase = "EKSİK/YOK"
-    elif _env_bool(degerler.get("SUPABASE_DELIVERY_WRITES"), varsayilan=False):
-        ozet_supabase = ("TANIMLI (teslim + not aynası yazılır)" if not_ayna
-                         else "TANIMLI (yalnız teslim yedeği yazılır)")
+    elif alanlar:
+        adlar = " + ".join(ad for ad, _ in alanlar)
+        ozet_supabase = f"TANIMLI (ana store salt okunur; {adlar} yazma ayarı açık)"
     else:
-        ozet_supabase = ("TANIMLI (salt okunur + not aynası)" if not_ayna
-                         else "TANIMLI (salt okunur)")
+        ozet_supabase = "TANIMLI (salt okunur)"
     ozet_kanal = "YOK"
     if kanal_hedefi:
         if args.skip_network:

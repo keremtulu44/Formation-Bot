@@ -266,9 +266,10 @@ def _parse_summary_hours() -> List[dt_time]:
                 continue
             h, m = ham.split(":")
             saatler.append(dt_time(int(h), int(m)))
-        return saatler
-    except Exception:
-        return [dt_time(9, 55), dt_time(18, 45)]
+        return saatler or [dt_time(18, 45)]
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        # Bozuk ayar beklenmedik bir sabah özeti üretmesin; kod varsayılanı.
+        return [dt_time(18, 45)]
 
 
 def _parse_deferred_alert_digest_time() -> dt_time:
@@ -1217,7 +1218,7 @@ def _gece_onerisi_gonder(tutarlilik_sonuc: dict, olcum_sonuc: dict,
     try:
         import oneri
         kaydedildi = oneri.kaydet({
-            "gun": gun or _pkg.datetime.now().date().isoformat(),
+            "gun": gun or _pkg.datetime.now(_pkg.ISTANBUL_TZ).date().isoformat(),
             "metin": metin,
             "karar": (olcum_sonuc or {}).get("karar") or "",
             "ozet": " · ".join(s for s in satirlar if s),

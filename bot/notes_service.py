@@ -233,13 +233,20 @@ def ufuk_ayristir(metin: str, now: datetime) -> Tuple[int, str, str]:
         kalan = (ham[:m.start()] + " " + ham[m.end():]).strip()
         return max(1, min(gun, MAKS_UFUK_GUN)), kalan, f"{adet} {birim}"
     m = _TARIH_DESEN.match(ham)
-    if m and m.group(2).casefold() in _AY_ADLARI:
+    ay_key = m.group(2).replace("İ", "i").replace("I", "ı").lower() if m else ""
+    if m and ay_key in _AY_ADLARI:
+        ay_no = _AY_ADLARI[ay_key]
+        gun_no = int(m.group(1))
         try:
-            hedef = date(now.year, _AY_ADLARI[m.group(2).casefold()], int(m.group(1)))
+            hedef = date(now.year, ay_no, gun_no)
         except ValueError:
             raise ValueError("Tarih geçersiz.") from None
         if hedef < now.date():
-            hedef = date(now.year + 1, hedef.month, hedef.day)
+            try:
+                hedef = date(now.year + 1, hedef.month, hedef.day)
+            except ValueError:
+                # 29 Şubat gibi artık yıl tarihi ertesi yılda yoksa en yakın artık yıla veya hata ver.
+                raise ValueError("Tarih geçersiz (ertesi yıl artık yıl değil).") from None
         baslangic = now.date() if (_islem_gunu_mu(now.date()) and now.hour < 18) else _sonraki(now.date())
         gun = _islem_gunu_sayisi(baslangic, hedef)
         if gun <= 0:

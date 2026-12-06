@@ -193,7 +193,7 @@ class KarneDefteri:
                          quality: float, bar_zamani, now: datetime = None,
                          stable_id: Optional[str] = None) -> bool:
         """Canlı formasyonu sayar. Aynı hisse/TF/formasyon TTL içinde tekrar sayılmaz."""
-        now = now or datetime.now(ISTANBUL_TZ)
+        now = istanbul(now or datetime.now(ISTANBUL_TZ))
         anahtar = f"{stock}|{tf}|{pattern}"
         onceki = self._formasyon_zamanlari.get(anahtar)
         if onceki:
@@ -277,7 +277,7 @@ class KarneDefteri:
     # --- bakım ---
     def buda(self, now: datetime = None, saklama_gun: int = None) -> int:
         """Eski kayıtları atar (dosya sınırsız büyümesin). Silinen sayısını döner."""
-        now = now or datetime.now(ISTANBUL_TZ)
+        now = istanbul(now or datetime.now(ISTANBUL_TZ))
         sinir = now - timedelta(days=max(7, int(saklama_gun or KARNE_SAKLAMA_GUN)))
         silinen = []
         for kimlik, kayit in self._kayitlar.items():
@@ -353,7 +353,8 @@ class KarneDefteri:
 
     def aralikta(self, baslangic: datetime, bitis: datetime = None) -> List[dict]:
         """kayit_zaman'ı aralıkta olan kayıtlar (kayıt anı bazlı pencere)."""
-        bitis = bitis or datetime.now(ISTANBUL_TZ)
+        baslangic = istanbul(baslangic)
+        bitis = istanbul(bitis or datetime.now(ISTANBUL_TZ))
         sonuc = []
         for kayit in self._kayitlar.copy().values():
             try:

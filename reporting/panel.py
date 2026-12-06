@@ -129,6 +129,10 @@ def panel_raporu(arguman: str, durum, formations, aktif_hisseler, tarama_suruyor
             tf_parcalari.append(f"{tf} 0/{len(satir_hisseler)}")
     satirlar.append(" · ".join(tf_parcalari))
     satirlar.append(panel_durum_sayilari(filtreli))
+    from reporting.bolgeler import sektor_yogunluk_satiri
+    yogunluk = sektor_yogunluk_satiri(filtreli)
+    if yogunluk:
+        satirlar.append(yogunluk)
     # P1: günlük aday hunisi (kayıp sayaçlar) panelde görünür — /durum'daki 🔎 hunisi ile aynı kaynak.
     try:
         hsat = _huni_satiri(daily_stats if daily_stats is not None else st.get("_daily_stats") or {})

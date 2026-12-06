@@ -2,7 +2,7 @@
 
 **Yeniden kayıt:** 2026-11-01. Önceki dosya bulunamadığından konuşmadan yeniden oluşturuldu.
 A01–H06 kimlik dizisi ve araştırma ayrımları kaydedildi; soru ifadeleri özetlenerek yeniden yazıldı. **Soru metinlerinin ve kimlik→ölçüm eşlemesinin eski dosyayla birebirliği doğrulanamadı.** Aşağıdaki sicil kurtarılacak orijinalle karşılaştırılması gereken araştırma taslağıdır; eski dosyanın bayt-kopyası veya çalıştırılmış cevap kodu değildir.
-[Ana rehber](STABIL_REHBERI.md) · [Davranış modeli](STABIL_DAVRANIS_MODELI.md) · [Çalışma geçmişi](STABIL_CALISMA_GECMISI.md).
+[Ana rehber](STABIL_REHBERI.md) · [Davranış modeli](STABIL_DAVRANIS_MODELI.md) · Çalışma geçmişi.
 
 ## Ortak sözleşme
 
@@ -114,7 +114,7 @@ Eski S01–S32 karar kapısı bu yeni soru ad alanına otomatik uygulanmaz.
 Önceki konuşmada **33 operasyonel ölçüm / 8 proxy / 7 açık** durum raporlandı.
 Proxy başlıklar: B01/B02/B03/B05/C01/F05/F06/H03. Açık başlıklar:
 B06/F01/F03/H01/H02/H05/H06. Sonuç dosyaları şu anda bulunmadığı için bu
-dağılım yeniden hesaplanmış değil; [kanıt durumu](STABIL_DOSYA_ENVANTERI.md).
+dağılım yeniden hesaplanmış değil; kanıt durumu.
 
 Cevap şablonu: **TANIM → VERİ → KARŞILAŞTIRMA → TABLO → KARŞI ÖRNEK → SINIR → SONUÇ**.
 İzinli sonuçlar: betimsel ayrım / belirgin ayrım yok / dönemlere göre değişiyor /

@@ -552,7 +552,7 @@ def run(archive: Path, resistance: Path, output: Path, symbols: list[str] | None
             ROOT/"research/stabil_support_resistance_compare.py", ROOT/"research/stabil_support_resistance_report.py",
             ROOT/"research/stabil_support_resistance_verify.py", ROOT/"research/stabil_replay.py", ROOT/"research/stabil_bhv48.py",
             ROOT/"research/stabil_resistance_replay.py", ROOT/"research/stabil_resistance_report.py",
-            ROOT/"test_stabil_support_resistance_compare.py", output/"PLAN.md") if p.exists()},
+            ROOT/"tests/test_stabil_support_resistance_compare.py", output/"PLAN.md") if p.exists()},
         "outputs_sha256": {name: sha(output/name) for name in ("events_4h.csv.gz", "events_native_daily.csv.gz", "legacy_like_checkpoints.csv.gz")},
         "environment": {"python": platform.python_version(), "pandas": pd.__version__, "numpy": np.__version__,
                         "exchange_calendars": __import__("exchange_calendars").__version__},

@@ -1,10 +1,11 @@
 # Formation-Bot — BIST Formasyon Radarı
 
-> ARGENT v0.4.6 Pine Script'in Python portu. BIST hisselerinde üçgen/kema/bayrak/flama
+> ARGENT v0.4.6 Pine Script'in Python portu. BIST hisselerinde üçgen/kama/bayrak/flama
 > formasyonlarını tespit eder, state makinesiyle takip eder ve Telegram'dan bildirir.
 > Pine ile **birebir** uyum hedefi; her reddedilme sebebi Türkçe loglanır (explainable).
 
 **[Mimari merkez](docs/mimari/README.md)** — dosya bağımlılıkları, domain → alarm → Telegram akışı ve değişiklik yapmadan önce izlenecek kontrol yolu.
+**[Dokümantasyon dizini](docs/README.md)** · **[Depo yapısı](docs/YAPI.md)**
 
 ## Hızlı başlangıç
 
@@ -14,8 +15,9 @@ cp .env.example .env                         # TELEGRAM_BOT_TOKEN / TELEGRAM_CHA
 python3 main.py                              # canlı bot (heartbeat + SIGTERM destekli)
 python3 canli_tarama.py                      # Aktif evren x 4 TF canlı tarama raporu
 python3 canli_tarama.py --cache              # internet yok: bot_data cache ile tarar
-python3 test_tarama_zamani.py                # Faz 1+2 regresyon (90 kontrol)
-python3 test_pennant.py                      # flama regresyon (6 test)
+python3 -m pytest -q                         # tüm birim testleri (tests/ altında)
+python3 tests/test_tarama_zamani.py          # Faz 1+2 regresyon (102 kontrol)
+python3 tests/test_pennant.py                # flama regresyon (6 test)
 ```
 
 Profil seçimi: `.env` içinde `BOT_PROFILE=Dengeli` (Hassas / Dengeli / Seçici).
@@ -46,14 +48,14 @@ yarım kalmış bir birleştirmeden kalmıştır. Bu betik o durumu temizler.
 **[Stabil ana rehberi](docs/arastirma/STABIL_REHBERI.md)** →
 [özgün Python TXT](domain_engines/05_stabil.txt) ·
 [native kaynak notu](domain_engines/STABIL_KAYNAK_NOTU.md) ·
-[kullanılan replay hatları](docs/arastirma/STABIL_REPLAY_HATLARI.md) ·
+kullanılan replay hatları ·
 [direnç/destek araştırması](docs/arastirma/stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md) ·
-[yerel direnç grafik/teslim denetimi](docs/tasarim/STABIL_DIRENC_GORSEL_TESLIM_DENETIMI_2026-11-07.md) ·
-[2026-11-07 genel kontrol](docs/denetim/STABIL_DIRENC_GENEL_KONTROL_2026-11-07.md) ·
+yerel direnç grafik/teslim denetimi ·
+2026-11-07 genel kontrol ·
 [önceki davranış modeli](docs/arastirma/STABIL_DAVRANIS_MODELI.md) ·
-[yeni destek sonrası soru taslağı](docs/arastirma/STABIL_DESTEK_SONRASI_DAVRANIS_SORU_PLANI_2026-11-07.md) ·
+yeni destek sonrası soru taslağı ·
 [48 soru](docs/arastirma/STABIL_DAVRANIS_SORULARI.md) ·
-[dosya/kurtarma envanteri](docs/arastirma/STABIL_DOSYA_ENVANTERI.md).
+dosya/kurtarma envanteri.
 
 **Mevcut durum (2026-11-07):** Stabil native runtime ve günlük destek/trend
 sonuçları mevcut. Ayrı, yönce terslenmiş günlük direnç hesabı yerel `/grafik`
@@ -99,8 +101,8 @@ içinde **704/704 dosya**, `eksik=0`, `resample_kullanildi=false`.
 |---|---|
 | Verinin gelişi + doğrulama kanıtı | [NATIVE veri gelişi raporu](docs/denetim/NATIVE_VERI_GELISI_2026-11-19.md) |
 | Çekim/probe/push akışı | [TERMUX_BACKFILL.md](docs/kurulum/TERMUX_BACKFILL.md) |
-| Native replay planı ve kabul kriterleri | [NATIVE_TF_REPLAY_PLANI_2026-11-18.md](docs/arastirma/NATIVE_TF_REPLAY_PLANI_2026-11-18.md) |
-| Eski türetimli sonuçların statüsü | [DZ_REPLAY_SONUCLARI_2026-10-28.md](docs/arastirma/DZ_REPLAY_SONUCLARI_2026-10-28.md) |
+| Native replay planı ve kabul kriterleri | NATIVE_TF_REPLAY_PLANI_2026-11-18.md |
+| Eski türetimli sonuçların statüsü | DZ_REPLAY_SONUCLARI_2026-10-28.md |
 
 Veriler ajan tarafında **canlı provider çağrısıyla üretilmedi**; ajan yalnızca
 gelen dosyaları okudu. **Replay bu turda koşulmadı**; native seriler hazır, replay
@@ -172,23 +174,23 @@ Bot, sinyal defterini **tamamen yerel** tutar: `DATA_DIR/karne_defteri.json`
 Regresyon: `test_karne.py` (30 test).
 
 **Canlı notu (Render):** `DATA_DIR` varsayılan `/tmp` olduğundan defter
-redeploy/restart'ta kaybolabilir. Bot şu anda Supabase'i **yalnız okur**:
+redeploy/restart'ta kaybolabilir. Supabase ana deposu **salt okunurdur**:
 varsa eski `state:karne_defteri` kaydı açılışta yerelle birleştirilebilir, ancak
 yeni karne verisi Supabase'e yedeklenmez. Kalıcılık gerekiyorsa uygun bir kalıcı
 disk ve `DATA_DIR` gerekir; Supabase tanımlamak tek başına yeterli değildir.
 
 ## Replay araştırma sonuçları
 
-**174 hisse kırılım ve teyit Replay'i:** [ayrıntılı sonuç, yöntem ve veri rehberi](docs/arastirma/KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md) — aday/teyit karşılaştırması, yukarı-aşağı ve zaman dilimleri, sansür, kontrol ve ham veriler. Ölçüm tarihsel araştırmadır; canlı bildirim teslimi veya yatırım getirisi değildir.
+**174 hisse kırılım ve teyit Replay'i:** ayrıntılı sonuç, yöntem ve veri rehberi — aday/teyit karşılaştırması, yukarı-aşağı ve zaman dilimleri, sansür, kontrol ve ham veriler. Ölçüm tarihsel araştırmadır; canlı bildirim teslimi veya yatırım getirisi değildir.
 
 **Yeni native arşiv (2026-11-19):** 176 sembol için 1h/2h/4h/1d native OHLCV
 Termux'tan geldi ve [doğrulama raporu](docs/denetim/NATIVE_VERI_GELISI_2026-11-19.md)
 ile kaydedildi. Eski 2h/4h türetimli `DZ` sonuçları native replay sonucu sayılmaz;
 native replay veriler geldikten sonra ayrı turda koşulacak.
 
-Verilerin hangi amaçlarla kullanılabileceği ve güvenilirlik sınırları: [veri envanteri ve kullanım değerlendirmesi](docs/arastirma/VERI_KULLANIM_VE_GUVENILIRLIK_2026-10-30.md).
+Verilerin hangi amaçlarla kullanılabileceği ve güvenilirlik sınırları: veri envanteri ve kullanım değerlendirmesi.
 
-Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/SON_REPLAY_SONUCLARI.md). Özel karşılaştırmanın [okunabilir raporu](docs/arastirma/DEPLOY_PIYASA_PILOTU.md), [tekli CSV verileri](docs/arastirma/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
+Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/SON_REPLAY_SONUCLARI.md). Özel karşılaştırmanın okunabilir raporu, [tekli CSV verileri](docs/arastirma/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
 
 ## Araştırma ve replay ölçüm hattı
 
@@ -197,14 +199,14 @@ sonuçları soru–cevap + kapı kararı biçiminde belgeler. Üç katman:
 
 1. **DZ replay (nedensel zone oynatma)** — `python run_directional_zone_replay.py`
    lokal `bot_data` cache'inden OB/FVG bölgelerini as-of oynatır: **177 sembol × 4 TF
-   = 708 seri, 0 hata** → [DZ_REPLAY_SONUCLARI_2026-10-28.md](docs/arastirma/DZ_REPLAY_SONUCLARI_2026-10-28.md).
+   = 708 seri, 0 hata** → DZ_REPLAY_SONUCLARI_2026-10-28.md.
    `dz_*` CSV çıktıları `scripts/backfill/dz_yukleme.py` ile Supabase tablolarına eşlenir.
 2. **Soru seti S01–S32** — ham JSONL'i `python scripts/backfill/arastirma_kosu.py`
    üretir (`arastirma_cikti*/`, git'e girmez); sorular dış AI'a tek parça prompt
-   olarak verilir ([AI_SORU_URETICI_PROMPT.md](docs/arastirma/AI_SORU_URETICI_PROMPT.md)),
-   cevap sözleşmesi [REPLAY_SORU_SETI_2026-10-29.md](docs/arastirma/REPLAY_SORU_SETI_2026-10-29.md)'de,
+   olarak verilir (AI_SORU_URETICI_PROMPT.md),
+   cevap sözleşmesi REPLAY_SORU_SETI_2026-10-29.md'de,
    motor `python research/soru_cevaplama.py` ile yanıtları
-   [REPLAY_SORU_YANITLARI_2026-10-29.md](docs/arastirma/REPLAY_SORU_YANITLARI_2026-10-29.md)'ye
+   REPLAY_SORU_YANITLARI_2026-10-29.md'ye
    yazar. Karar eşiği (§0): **<5 puan RED · 5–12 yalnız kart metni · ≥12 kural/rozet**;
    sonuç JSON'u kova bazeline
    ([SORU_KOVA_BASELINE_2026-10-29.json](docs/arastirma/SORU_KOVA_BASELINE_2026-10-29.json))
@@ -216,10 +218,10 @@ sonuçları soru–cevap + kapı kararı biçiminde belgeler. Üç katman:
    kapı yoksa eski kart birebir korunur. Örnek kartlar: `python scripts/ornek_kartlar.py`
    · regresyon: `test_kart_yorum.py` + `test_kart_metin.py` + `test_soru_kapisi.py`
    · dış AI'a verilecek yalnız-yorum paketi:
-   [AI_SONUC_YORUM_TALIMATI.md](docs/arastirma/AI_SONUC_YORUM_TALIMATI.md).
+   AI_SONUC_YORUM_TALIMATI.md.
 
 Kod/Supabase denetimi ve kart dışı Replay kullanım önerileri:
-[DENETIM_VE_REPLAY_ONERILERI_2026-10-29.md](docs/arastirma/DENETIM_VE_REPLAY_ONERILERI_2026-10-29.md).
+DENETIM_VE_REPLAY_ONERILERI_2026-10-29.md.
 
 Belge zinciri: [docs/README.md](docs/README.md) (harita) →
 [docs/arastirma/README.md](docs/arastirma/README.md) (ölçüm özeti) →
@@ -331,16 +333,23 @@ Kurulumun neresinde takıldığını tek komutla görmek için:
 
 ```bash
 python deploy_check.py --url https://<servis-adin>.onrender.com
-python deploy_check.py --url https://<servis-adin>.onrender.com --test-key <TELEGRAM_TEST_KEY>
+# Yalnız bilerek gerçek mesaj göndermek için; TELEGRAM_TEST_KEY ortamda/.env'de olmalı:
+python deploy_check.py --url https://<servis-adin>.onrender.com --test-endpoint
 ```
 
+Normal kontrolde, ortamda anahtar olsa bile `/test` çağrılmaz. `--test-endpoint`
+gerçek Telegram mesajı gönderir; HTTPS kullanın, sırrı komut satırına veya URL'ye
+yazmayın. Test anahtarlı istek, başlık başka sunucuya taşınmasın diye HTTP
+redirect'lerini izlemez.
 Her satır ✅/⚠️/❌ ile biter, ❌ satırının altında ne yapılacağı yazar; token ve
 anahtar değerleri hiçbir zaman ekrana basılmaz. Özet satırındaki `TANIMLI`,
 yalnızca ortam değişkenlerinin bulunduğunu gösterir; erişim ve teslim için
 ayrıntılı satırları okuyun. Ağ kontrolü açıksa kanalın yönetici/mesaj izni de
 sorgulanır. Çıkış kodu 0, uyarılar dahil bütün servislerin hazır olduğunu
-garantilemez. Deploy öncesi kontrol GitHub tarafındadır: `.github/workflows/ci.yml` her push'ta aynı Python 3.12 sürümüyle
-kurulumu, testleri ve `PORT` verilip `/health`'in 200 döndüğünü doğrular.
+garantilemez. GitHub CI (`.github/workflows/ci.yml`), `main`/`arena/**`
+push'larında ve PR'larda Python 3.12 ile kurulum, test ve çevrimdışı `/health`
+duman kontrolü yapar. Render'ın CI sonucunu deploy kapısı olarak kullanması için
+Dashboard ayarını ayrıca doğrulayın; patch Python sürümü farklı olabilir.
 
 Keep-alive iş akışında (`.github/workflows/keepalive.yml`) **5 dakikalık cron
 hedefi** vardır; varsayılan ping pencereleri İstanbul saatiyle 08:00–23:00 ve
@@ -360,7 +369,7 @@ yalnız saat filtresini kaldırır, 7/24 çalışma sağlamaz. Sonuçları
 > uptime için gereklidir ama tek başına Telegram'ın polling servisini uyandırmaz.
 > 6 Kasım kontrolünde de son 100 schedule başlangıcı arasındaki 99 aralığın
 > tamamı 15 dakikayı aştı (medyan 290,6 dk); yeşil iş sonucu ping kanıtı değildir.
-> Ayrıntılı kanıt ve operasyon adımları: [deploy denetimi](docs/kurulum/DEPLOY_CANLI_ONCESI_2026-11-06.md).
+> Ayrıntılı kanıt ve operasyon adımları: deploy denetimi.
 
 İki çalışma seçeneği:
 
@@ -376,16 +385,25 @@ yalnız saat filtresini kaldırır, 7/24 çalışma sağlamaz. Sonuçları
 
 Telegram komutları için Render **Environment** bölümüne `TELEGRAM_BOT_TOKEN` ve
 `TELEGRAM_CHAT_ID` ekleyin (secret değerleri Git'e veya sohbete koymayın).
-`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlıdır ve
-varsayılan olarak salt okunur çalışır: eski cache/durum okunabilir, fakat yeni
-OHLCV, karne, heartbeat veya genel state yazılmaz. İki ayrı opt-in vardır:
+`BOT_PROFILE` isteğe bağlıdır. Supabase entegrasyonu da isteğe bağlıdır; ana
+store salt okunurdur: eski cache/durum okunabilir, fakat yeni OHLCV, karne,
+heartbeat veya genel state yazılmaz. İki ayrı opt-in vardır:
 `SUPABASE_DELIVERY_WRITES=1` yalnız bekleyen teslim kuyruğunu,
 `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız günlük/haftalık piyasa yorumu
-arşivini yazar. Render'ın geçici diski restart/deploy'da yerel geçmişi,
-bekleyen bildirimleri ve cooldown durumunu
-sıfırlayabilir; kalıcı disk kullanılması ayrı yapılandırma gerektirir. Uzak
-çoklu örnek tespiti de salt okunur modda kapalıdır. Yeniden başlatılan analiz
-snapshot'ı güncel sonuç diye kullanılmaz; `/panel` yeni veriyle tarama başlatır.
+arşivini yazar. Ayrıca `NOT_AKTIF=1` ve `NOT_UZAK_YAZMA=1` (varsayılanlar)
+ile yalnız beklenti notları için dar bir uzak ayna kullanılabilir; kapatmak için
+`NOT_UZAK_YAZMA=0` kullanın. Bu ayarlar yazma başarısını garanti etmez.
+Render'ın geçici diski restart/deploy'da yerel geçmişi, bekleyen bildirimleri
+ve cooldown durumunu sıfırlayabilir. AI kuyruğuna kabul edilmiş bir kart henüz
+Telegram'a gönderilmemiş olabilir; disk silinirse iş ve kart kaybolabilir. Kalıcı
+disk kullanılması ayrı yapılandırma ve mount doğrulaması gerektirir; yalnızca bir
+dizin yolu yazmak yeterli değildir. Normal formasyon DM kuyruğu belirsiz Telegram
+isteğini yeniden deneyebilir; çift teslim olasılığı vardır. Özel Stabil/domain
+outbox'ları farklı olarak belirsiz sonucu incelemeye alır. Ayrıntılar:
+[deploy zinciri ve teslim sınırları](docs/kurulum/DEPLOYMENT_PATH.md#6-kalıcılık-ve-rollback-sınırı).
+Uzak çoklu örnek tespiti de salt okunur modda
+kapalıdır. Yeniden başlatılan analiz snapshot'ı güncel sonuç diye kullanılmaz;
+`/panel` yeni veriyle tarama başlatır.
 
 ### Takvim kaynağı ve sınırı
 
@@ -418,7 +436,7 @@ geçirme gerektirir.
 | `notifier/` · `grafik/` · `health_server.py` | Telegram teslim/kuyrukları, grafik üretimi ve `/health`, `/ready`, `/webhook` HTTP yüzeyi. `notifier` bir **pakettir**; kökte `notifier.py` yoktur. |
 | `telegram_commands.py` · `telegram_menu.py` | Gelen komutların güvenlik kapısı/dağıtımı ve Telegram yan menüsü. |
 | `ai_prompt/` | ApiWrapper `/v1/ask` istemcisi, sanal model seçimi, prompt doğrulama ve Gemini yedek zinciri. |
-| `market_commentary/` · `kap/` | XAUUSD/XAGUSD/XU100 günlük/haftalık yorum; haber araması yalnız Exa (`EXA_API_KEY`), freshness filtresi/arşiv ve BIST şirket açıklaması bağlamı. |
+| `market_commentary/` · `kap/` | XAUUSD/XAGUSD/XU100 günlük/haftalık yorum; haber adayları ApiWrapper `web` modeliyle (`AI_WRAPPER_API_KEY`); kaynak ve tarihler bağımsız doğrulanmaz, yerel KAP/arşiv ayrı tutulur. |
 | `reporting/` · `state/` · `transport/` · `analytics/` · `research/` | Sunum, durum, taşıma adaptörleri, performans ve çevrimdışı araştırma/replay araçları. |
 
 ### Build, deploy ve doğrulama
@@ -440,7 +458,7 @@ geçirme gerektirir.
 | Yol | Sorumluluk |
 |---|---|
 | `bot_data/` · `backfill_data/` · `capraz_piyasa_data/` | Seed/cache ve araştırma verileri; hangi dizinin Git'te taşındığını `git status` ile ayrıca doğrulayın. Render geçici diski kalıcı depolama değildir. |
-| `supabase_schema.sql` · `supabase_store.py` | Tek JSONB store şeması ve istemcisi. Varsayılan okuma; dar remote write ayarları ayrı opt-in'dir. |
+| `supabase_schema.sql` · `supabase_store.py` | Tek JSONB store şeması ve istemcisi. Ana store salt okunur; not aynası varsayılan açık, diğer dar yazıcılar opt-in'dir. |
 | `docs/README.md` · `docs/YAPI.md` · `docs/mimari/README.md` | Belge indeksi, depo düzeni ve runtime bağımlılık/çağrı haritası. |
 | `directional_zone_replay.py` · `run_directional_zone_replay.py` · `research/` | OB/FVG ve alarm davranışları için as-of replay/ölçüm; canlı teslim kanıtı değildir. |
 
@@ -457,9 +475,9 @@ geçirme gerektirir.
 ## Güncel işletim notları (2026-11-19)
 
 README dışındaki belgeler için güncel durum/yaş etiketi **[docs/README.md](docs/README.md)**
-tek kaynaktır. Son deploy incelemesi: [DEPLOY_STABIL_KONTROLU_2026-11.md](docs/denetim/DEPLOY_STABIL_KONTROLU_2026-11.md);
-son genel kontrol: [GENEL_KONTROL_2026-11-18.md](docs/denetim/GENEL_KONTROL_2026-11-18.md);
-tam TV + Yahoo deploy yolu: [DEPLOY_HAZIRLIK_2026-11-18.md](docs/denetim/DEPLOY_HAZIRLIK_2026-11-18.md);
+tek kaynaktır. Son deploy incelemesi: DEPLOY_STABIL_KONTROLU_2026-11.md;
+son genel kontrol: GENEL_KONTROL_2026-11-18.md;
+tam TV + Yahoo deploy yolu: DEPLOY_HAZIRLIK_2026-11-18.md;
 native veri arşivinin gelişi: [NATIVE_VERI_GELISI_2026-11-19.md](docs/denetim/NATIVE_VERI_GELISI_2026-11-19.md).
 Üretim veri hattı **Yahoo birincil + tvDatafeed reaktif yedek** olarak deploy'a
 hazır; TV pinleri CI/Render manifestlerinde, kaynak etiketi `/health` içinde,
@@ -499,8 +517,8 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
 
 - Render'ın varsayılan `DATA_DIR`'i geçici olabilir; restart/redeploy yeni yerel
   cache, bildirim kuyruğu, cooldown ve karne verisini kaybettirebilir. Supabase
-  varsayılanı salt okunurdur; iki ayrı opt-in yalnız teslim kuyruğu veya
-  `state:market_commentary:*` arşivine yazabilir.
+  ana store'u salt okunurdur; iki ayrı opt-in teslim kuyruğu veya piyasa yorumu
+  arşivine yazabilir. Not aynası da varsayılan açık ayrı bir dar yazıcıdır.
 - Public metin kuyruğu, günlük sayaç ve serileştirilebilen bekleyen grafik
   snapshot'ı yerel günlük duruma yazılır; ancak yazım/serileştirme başarısızsa,
   gün değişirse veya yerel disk silinirse restart'ta korunacağı garanti edilmez.
@@ -516,7 +534,7 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
 - Stabil `▼`, dikey/kademeli destek proxy'sinde yukarı deneme için yapı risk
   uyarısıdır; kesin düşüş/satış tahmini değildir. Proxy görsel çizginin kesin
   geometrisi olarak doğrulanmış değildir; yatay `▲` kuralları korunur. Detay:
-  [STABIL_DIKEY_UYARI_2026-11-05.md](docs/tasarim/STABIL_DIKEY_UYARI_2026-11-05.md).
+  STABIL_DIKEY_UYARI_2026-11-05.md.
   Kapanmış arşiv mumlarıyla ok/hacim/OB/FVG araştırması: [Stabil replay raporu](docs/arastirma/stabil_ok_replay_2026_11_05/RAPOR.md).
 - `/health` liveness ve komut modunu bildirir; veri tazeliği, Telegram mesajının
   kullanıcıya ulaştığı veya taramanın yatırım sonucu verdiği garantisi değildir.

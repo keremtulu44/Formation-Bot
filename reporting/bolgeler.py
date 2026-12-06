@@ -110,3 +110,44 @@ def bolge_satiri(deque_manager: Any, semboller: Iterable[str], *,
         except Exception:  # noqa: BLE001 - tek sembol hatası haritayı bozmaz
             continue
     return bolge_metni(bolge_hesapla(cerceveler, periyot=periyot), periyot=periyot)
+
+
+def sektor_yogunluk_satiri(
+    formations: Iterable[Any] | None,
+    *,
+    min_adet: int = 2,
+    durum_onekleri: tuple[str, ...] = ("KIRILIM", "RETEST"),
+    maks_sektor: int = 3,
+) -> str:
+    """Aynı sektörde `min_adet`+ tekil hisse kırılım/retestteyse tek özet satır döner.
+
+    Geçersiz/başarısız durumlar sayılmaz; aynı hisse birden fazla TF'de varsa 1 sayılır.
+    Yoğunlaşma yoksa `""` döner (mesajlara fazladan gürültü eklemez).
+    """
+    esik = max(2, int(min_adet or 2))
+    sektor_hisseleri: Dict[str, set[str]] = {}
+    for kayit in formations or ():
+        if not isinstance(kayit, Mapping):
+            continue
+        durum = str(kayit.get("state") or "").upper()
+        if not durum or durum.startswith("BASARISIZ") or "GECERSIZ" in durum:
+            continue
+        if not any(durum.startswith(onek) for onek in durum_onekleri):
+            continue
+        sembol = str(kayit.get("stock") or kayit.get("stock_name") or "").strip().upper()
+        if not sembol:
+            continue
+        sektor = SEKTOR_HARITASI.get(sembol)
+        if not sektor:
+            continue
+        sektor_hisseleri.setdefault(sektor, set()).add(sembol)
+
+    yogun = sorted(
+        ((sek, len(hs)) for sek, hs in sektor_hisseleri.items() if len(hs) >= esik),
+        key=lambda x: (-x[1], x[0]),
+    )
+    if not yogun:
+        return ""
+    parcalar = [f"{sek} {n}" for sek, n in yogun[: max(1, int(maks_sektor or 1))]]
+    return "🏭 Sektör yoğunluğu: " + " · ".join(parcalar)
+

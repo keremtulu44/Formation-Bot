@@ -428,7 +428,7 @@ Bu tablo, aynı motoru (`ArgentEngine.process(df, tam_yeniden=True)`) replay ede
 defterin **offline** karşılığını üretir.
 
 > **Soru eşlemesi:** hangi kolonun hangi FRM sorusunu cevapladığı
-> [YASAM_TABLOSU.md](YASAM_TABLOSU.md) §4.1'de. Bu bölüm kolonları tanımlar, orası eşler.
+> YASAM_TABLOSU.md §4.1'de. Bu bölüm kolonları tanımlar, orası eşler.
 
 **Yeni matematik yok.** Motor zaten "geri test = canlı birebir" diyor; yapılan iş
 sarmalayıcıdır.

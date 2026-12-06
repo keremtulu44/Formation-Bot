@@ -1,5 +1,10 @@
 # Domain destekli hafta sonu analizi — uygulama planı
 
+> **6 Aralık güncellemesi:** Aşağıdaki tarihli planın doğrudan Exa istemcisiyle
+> ilgili maddeleri güncel değildir. Hafta sonu gölge yolu artık ApiWrapper `web`
+> modelini kullanır; arama, içerik ve tarih bağımsız doğrulanmamış adaylardır.
+> Eski kesitlerde tarihsel kanıt kabul edilmez; insan incelemesi hâlâ zorunludur.
+
 ## Ürün sözleşmesi
 Son beş tamamlanmış BIST seansında iki karşılaştırılabilir hissede fiyat/hacim, Stabil, formasyon, Market Structure, OB ve FVG kanıtlarını birleştir; benzer fiyat davranışındaki ayrışmayı, en güçlü karşı kanıtı ve kapanış esaslı koşullu izleme planını kısa kart olarak anlat. Genel BIST gündemi Exa ile, KAP ise yalnız ilgili şirketler için ele alınır. Haber fiyatın kesin sebebi veya hacim para akışı diye sunulmaz. Kaynak eksikse teknik yorum açık uyarıyla sürer. Olay yoksa zorunlu kart yok. Önceki yoruma yanıt ayrı takip kartıdır; öğrenen hafıza yok. Özel/genel hedef içerik aynıdır; yayın sıklığı ve zamanlaması belirlenmedi.
 
@@ -39,5 +44,5 @@ Araştırma köprüleri sabit başlangıçlı günlük replay; gerçek alarm, ca
 - `plan.py` geçmiş OB ya da önceki 20 seans sınırından kapanış koşulları oluşturur; karar anında zaten doğru olan yönde karar kapanışını referans alır. Bu otomatik bir yatırım tavsiyesi veya doğrulanmış en iyi plan değildir.
 - `draft.py` AI yanıtındaki kaynak kimlikleri dışındaki sayıları reddeder; fiyat/hacim ve plan seviyelerini kodla ekler. Bu, yazıyla ifade edilen yanlış sayıları, yanıltıcı iddiaları veya haber nedenselliğini doğrulamaz; insan incelemesi zorunludur.
 - `remote_store.py` ve `supabase_schema.sql` ayrı insert-only takip sicilini tanımlar. Bağlı Supabase projesinde tablo oluşturuldu ve SQL yetkileri kontrol edildi; gerçek bot projesi eşleşmesi ve REST yazma davranışı doğrulanmadı. `review.py` açık onayla karar kaydı ve geçmiş kartı yeni analize taşımadan ayrı takip raporu üretir; otomatik teslim yok.
-- `python -m weekend_analysis.cli --output <yeni-dosya>` mevcut yerel günlük önbellekle isteğe bağlı gölge denemedir; AI/Exa yapılandırılmışsa dış istek yapabilir, Telegram'a göndermez. Aynı süreçte eşzamanlı gölge analiz engellenir; farklı süreçler ve günlük wrapper kotası için merkezi sınır yoktur.
+- `python -m weekend_analysis.cli --output <yeni-dosya>` mevcut yerel günlük önbellekle isteğe bağlı gölge denemedir; AI/ApiWrapper yapılandırılmışsa dış istek yapabilir, Telegram'a göndermez. Aynı süreçte eşzamanlı gölge analiz engellenir; farklı süreçler ve günlük wrapper kotası için merkezi sınır yoktur.
 - Üretim kapıları hâlâ kapalıdır: scheduler ve güvenilir çift hedefli teslim, gerçek servis ve Render testi, kalıcılık uçtan uca sınaması, canlı/replay paritesi, sektör ve kurumsal işlem doğruluğu, bütün geçmiş motor girdilerinin kalitesi ve insan onayı çözülmedi. Yayın sıklığına karar verilmediği için otomatik yayın açılmadı.

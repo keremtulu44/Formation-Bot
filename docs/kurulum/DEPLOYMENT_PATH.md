@@ -3,7 +3,7 @@
 > **Durum:** Yürürlükte — depo dosyaları ve kod akışı 2026-12-01'de denetlendi.
 > Bu belge repodaki yapılandırmanın ne yaptığını açıklar; Render Dashboard'daki
 > mevcut servis ayarlarını veya canlı başarıyı uzaktan kanıtlamaz. Bu çalışma
-> kapsamında canlı deploy ve canlı Exa/ApiWrapper/Telegram isteği yapılmadı.
+> kapsamında canlı deploy ve canlı ApiWrapper/Telegram isteği yapılmadı.
 
 ## Kısa yol
 
@@ -35,7 +35,7 @@ olmaz; main üzerinde elle tetiklenen, CI'yi atlayabilen kurtarma hook'udur.
   formasyon regresyon scriptleri, çevrimdışı kurulum/grafik doktoru ve gerçek
   entrypoint üzerinden `/health`, `/ready`, `/test` smoke kontrolünü yürütür.
   Smoke test `BOT_HEALTH_SMOKE_ONLY=1` ile ana döngüyü ve dış servis çağrılarını
-  kapatır; ürünün Yahoo, Exa, AI veya Telegram ile canlı çalıştığını kanıtlamaz.
+  kapatır; ürünün Yahoo, ApiWrapper/AI veya Telegram ile canlı çalıştığını kanıtlamaz.
 - CI yeşili, yalnız o commit'in tanımlı yerel/test kapılarını geçtiğini gösterir.
   Render deploy'un başladığı veya tamamlandığı ayrı bir gözlemdir.
 
@@ -66,7 +66,7 @@ Render liveness yanıtı gelebilir.
   200 döndürür. `commit`/`branch` Render'ın gördüğü sürümü teşhis eder.
 - `GET /ready`: ilk başlangıç tamamlanana kadar veya kapanışta 503; hazır olunca
   200. CI smoke-only modunda 503 **beklenen** sonuçtur.
-- `/health` 200 olması taramanın başarılı olduğunu, Exa/AI anahtarının geçerli
+- `/health` 200 olması taramanın başarılı olduğunu, ApiWrapper/AI anahtarının geçerli
   olduğunu ya da Telegram mesajının teslim edildiğini tek başına kanıtlamaz.
   `deploy_check.py --url https://<servis>.onrender.com` ve Telegram durum/teslim
   gözlemleri ayrı yapılır.
@@ -87,18 +87,24 @@ Render liveness yanıtı gelebilir.
   `AI_TECHNICAL_TASK_MODEL`, piyasa sentezi `AI_MARKET_TASK_MODEL` kullanır
   (ikisinin varsayılanı `deep`). `deploy_check.py` bu ayarları doğrular.
 - Günlük/haftalık piyasa yorumu için `MARKET_COMMENTARY_ENABLED` varsayılanı `1`,
-  saat `20:20` TSİ'dir. Günlük haberli rapor için **Exa tek arama sağlayıcısıdır**;
-  `EXA_API_KEY` Render'da secret olmalı. İstek `https://api.exa.ai/search`
-  adresine gider, anahtar yalnız `x-api-key` başlığındadır. Anahtar yoksa yeni
-  günlük haberli rapor atlanır; AI'nin web alias'ı Exa arama adaptörünün yerine
-  geçmez. Başka bir web-search anahtarı/sağlayıcısı yapılandırılmamıştır.
-  Eski Dashboard servisinde `TAVILY_API_KEY` kalmışsa kod bunu okumaz: kaldırıp
-  yerine secret olarak `EXA_API_KEY` girin; eski isim uyumluluk alias'ı değildir.
+  saat `20:20` TSİ'dir. `/piyasa`, `/haber` ve gölge haber yolu aynı
+  `AI_WRAPPER_API_KEY` ile ApiWrapper `POST /v1/chat/completions`, `model=web`,
+  `stream=false` kullanır. Anahtar chat erişimli olmalı; Bot Render servisinde
+  ayrı `EXA_API_KEY` gerekmez. Arama sağlayıcısı ayarları ApiWrapper tarafındadır.
+  Web hatası/boş aday yeni günlük raporu durdurur. Model çıktısındaki URL, içerik,
+  yayın zamanı veya aramanın gerçekleşmesi bağımsız doğrulanmış değildir.
 - `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` eski uzak veriyi okumak için
-  opsiyoneldir; servis anahtarı secret'tır. Yeni yazma varsayılan kapalıdır.
-  `SUPABASE_DELIVERY_WRITES=1` yalnız `state:notification_delivery`,
-  `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız `state:market_commentary:*`
-  anahtarlarını ayrı ayrı opt-in yazar.
+  opsiyoneldir; servis anahtarı secret'tır (`SUPABASE_SECRET_KEY` de desteklenir).
+  Ana store yeni genel durum yazmaz. `NOT_AKTIF=1` ve `NOT_UZAK_YAZMA=1`
+  varsayılanları, uygun kimlik bilgileri varsa yalnız `state:beklenti_notlari`
+  için dar bir yazıcı kurar. `SUPABASE_DELIVERY_WRITES=1` yalnız
+  `state:notification_delivery`, `SUPABASE_MARKET_COMMENTARY_WRITES=1` yalnız
+  `state:market_commentary:*` için ayrı opt-in yazıcılardır. Bu kısıtlar
+  **uygulama katmanındadır**, veritabanı rolünün yetkilerini daraltmaz:
+  `service_role` RLS'i atlayabilir ve mevcut ACL'lerde daha geniş yetkilere sahip
+  olabilir. `supabase_schema.sql` içindeki GRANT, eski fazla hakları kaldırmaz.
+  Ayarların varlığı, tablo izinleri veya yazma başarısının kanıtı değildir;
+  erişimi ve olası yetki daraltmayı diğer istemcilerle birlikte gözden geçirin.
 
 Environment örneği ve kodla karşılaştırma: [`.env.example`](../../.env.example),
 [`config.py`](../../config.py), [`deploy_check.py`](../../deploy_check.py) ve
@@ -127,12 +133,12 @@ komut satırı URL'sine veya loga kopyalamayın.
 bash scripts/install_deploy_dependencies.sh
 ruff check .
 python -m pytest -q
-python test_tarama_zamani.py
+python tests/test_tarama_zamani.py
 python deploy_check.py --skip-network
 python scripts/diagnostics/ai_e2e_deploy_audit.py
 ```
 
-AI denetim scripti yerel/mocked sözleşmeyi doğrular; canlı ApiWrapper/Exa
+AI denetim scripti yerel/mocked sözleşmeyi doğrular; canlı ApiWrapper
 kimlik doğrulaması değildir. Bu betikler yerel çalışma ağacını sınar; Render'a
 deploy etmez.
 
@@ -145,21 +151,39 @@ deploy etmez.
    beklenen deploy commit'iyle eşleştirin; startup tamamlandıktan sonra `/ready`
    için HTTP 200 bekleyin.
 4. `python deploy_check.py --url https://<servis>.onrender.com` ile dışarıdan
-   health/commit ve yapılandırılmış servis kontrollerini çalıştırın. Uyarıları ve
-   kontrol edilen alanların kapsamını okuyun; bu komut da gerçek Telegram teslimini
-   tek başına ispatlamaz.
+   health/commit ve yapılandırılmış servis kontrollerini çalıştırın. Bu varsayılan
+   kontrolde test anahtarı ortamda bulunsa da `/test` çağrılmaz; uyarılar ve
+   atlanan kontroller gerçek Telegram teslimini tek başına ispatlamaz. Bilerek
+   gerçek test mesajı istenirse ortamda/.env'de `TELEGRAM_TEST_KEY` ile ayrıca
+   `--test-endpoint` kullanılabilir; sırrı komut satırına yazmayın.
 5. Render loglarında startup hatası/worker hatası olmadığına bakın. Sonra özel
    Telegram DM'de `/durum` ve uygun durumda `/piyasa` ile ürün yolunu ayrıca
-   kontrol edin. Exa, ApiWrapper ve Telegram gerçek istekleri ancak bu açık canlı
-   kontrol sırasında gerçekleşir.
+   kontrol edin. ApiWrapper ve Telegram gerçek istekleri ancak bu açık canlı
+   kontrol sırasında gerçekleşir; çıktıdaki web adaylarını ayrıca doğrulayın.
 
 ## 6. Kalıcılık ve rollback sınırı
 
 Render'daki varsayılan `DATA_DIR` (`/tmp/formation-bot-data`) geçicidir; yeniden
 başlatma/redeploy sonrasında yerel raporlar, KAP arşivi, teslim/outbox durumu veya
-cache kaybolabilir. Blueprint tek başına kalıcı disk bağlamaz. İhtiyaç varsa
-kalıcı disk ve doğru `DATA_DIR`'i ayrıca tasarlayın ya da yalnız belgelenen dar
-Supabase write opt-in'lerini açın; genel state yazımı açılmış sayılmaz.
+cache kaybolabilir. Bekleyen AI işi kabul edildiğinde kart **henüz gönderilmemiş**
+olabilir; geçici disk silinirse hem iş hem gönderilmemiş kart kaybolabilir. Dar
+DM teslim yedeği AI SQLite kuyruğunu veya public/diğer yerel kuyrukları yedeklemez.
+Blueprint tek başına kalıcı disk bağlamaz. İhtiyaç varsa uygun disk/mount ile hem
+`DATA_DIR` hem ayrı ayarlanmışsa `AI_ALARM_KUYRUK_DIZINI` doğrulanmalıdır. Bir yol
+belirlemek, o yolun kalıcı olduğunu kanıtlamaz. Yalnız belgelenen Supabase dar
+aynalara güvenilebilir; genel state yazımı açılmış sayılmaz ve her aynanın yazma
+başarısı ayrıca doğrulanmalıdır.
+
+**Teslim/yeniden deneme sınırı:** AI işinin `complete` olması, sonucun teslim
+katmanına aktarıldığını gösterir; Telegram mesajı ulaştı demek değildir. Özel
+Stabil/domain outbox'ları belirsiz sonucu yerel dosya korunursa incelemeye alır.
+Normal formasyon DM teslim kuyruğu ise timeout gibi belirsiz hatalarda yeniden
+deneyebilir; Telegram ilk isteği işlemişse çift mesaj mümkündür. Politikayı
+operasyon gereksinimine göre ayrıca değerlendirin; kesin-bir-kez garantisi yoktur.
+Kapanışta işçi en çok 5 saniye beklenir; devam eden teslimin depo kilidi süreç
+yaşadığı sürece tutulur, ama süreç normal çıkarsa veya zorla durdurulursa daemon
+iş de yarıda kalabilir. Bu süre Render'ın kapanış sınırını veya kalıcı diski
+kanıtlamaz.
 
 Sorun halinde önce Render **Deploys/Events** ve `/health` commit alanını kontrol
 edin. Gerekirse Dashboard'dan önceki bilinen iyi commit/deploy'a geri dönüp aynı

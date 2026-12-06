@@ -189,7 +189,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
 
         # A7: anahtar artık başlıktan okunur (URL/erişim loglarına düşmesin).
         provided = self._test_anahtari()
-        if not provided and getattr(self.server, "test_key_query", True):
+        if not provided and getattr(self.server, "test_key_query", False):
             # Geriye dönük: telefon yer imleri için ?k= hâlâ kabul edilir ama
             # sır URL'de kalır; başlığa geçilmesi logla hatırlatılır.
             provided = parse_qs(urlparse(self.path).query).get("k", [""])[0]
@@ -503,12 +503,17 @@ def start_render_health_server(environ=None, test_sender=None,
     çağırdığı için bu davranış yalnız monitörleri etkiler).
     """
     environ = os.environ if environ is None else environ
-    raw_port = environ.get("PORT")
+    raw_port = str(environ.get("PORT") or "").strip()
     if not raw_port:
         logger.info("PORT env yok; Render health endpoint başlatılmadı")
         return None
 
-    port = int(raw_port)
+    try:
+        port = int(raw_port)
+    except ValueError as exc:
+        raise ValueError(f"Geçersiz PORT ortam değişkeni: {raw_port!r}") from exc
+    if not (0 <= port <= 65535):
+        raise ValueError(f"PORT 0..65535 aralığında olmalı: {port}")
     server = ThreadingHTTPServer(("0.0.0.0", port), _HealthHandler)
     server.daemon_threads = True
     # Handler sınıfına değil sunucuya tak: instance attribute binding sorunu olmaz.
@@ -537,7 +542,10 @@ def start_render_health_server(environ=None, test_sender=None,
             server.trusted_proxy_networks.append(ipaddress.ip_network(raw_network.strip(), strict=False))
         except ValueError:
             logger.warning("Geçersiz HEALTH_TRUSTED_PROXY_CIDRS girdisi yok sayıldı")
-    server.test_key_query = (environ.get("TELEGRAM_TEST_KEY_QUERY", "0") or "").strip() not in ("0", "false", "False")
+    server.test_key_query = (
+        str(environ.get("TELEGRAM_TEST_KEY_QUERY", "0") or "0").strip().lower()
+        not in ("0", "false", "no", "off", "kapali", "kapalı")
+    )
     thread = Thread(
         target=server.serve_forever,
         kwargs={"poll_interval": 0.5},

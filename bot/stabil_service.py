@@ -108,9 +108,9 @@ def _bars_since_last_sent(df_4h_closed: pd.DataFrame, last_bar_open_iso: str | N
         target = pd.Timestamp(last_bar_open_iso)
         idx_ts = pd.DatetimeIndex(df_4h_closed.index)
         if target.tzinfo is not None and idx_ts.tz is None:
-            target = target.tz_localize(None)
+            target = target.tz_convert("Europe/Istanbul").tz_localize(None)
         elif target.tzinfo is None and idx_ts.tz is not None:
-            target = target.tz_localize(idx_ts.tz)
+            target = target.tz_localize("Europe/Istanbul").tz_convert(idx_ts.tz)
         elif target.tzinfo is not None and idx_ts.tz is not None:
             target = target.tz_convert(idx_ts.tz)
         pos = int(idx_ts.searchsorted(target, side="left"))
@@ -630,9 +630,14 @@ def stabil_kuyruk_teslimi(notifier: Any, teslim: Mapping[str, Any], *,
     from notification_delivery import snapshot_from_json
 
     duz = str(teslim.get("duz_metin") or "")
-    dm_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_dm_enabled()) else duz
+    dm_ai_kullanildi = bool(ai_mesaj and config.ai_yorum_dm_enabled())
+    dm_metin = ai_mesaj if dm_ai_kullanildi else duz
     pub_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_public_enabled()) else duz
     kimlik = snapshot_from_json(teslim.get("identity") or {})
+    _kap_sembol = str((teslim.get("isaret") or {}).get("symbol") or kimlik.get("stock_name") or "")
+    if _kap_sembol:
+        from kap.runtime import kap_ipucu_ekle
+        dm_metin = kap_ipucu_ekle(dm_metin, _kap_sembol, skip_if_ai_mentions_kap=dm_ai_kullanildi)
     grafik = snapshot_from_json(teslim["graphics_public"]) if teslim.get("graphics_public") else None
     with _STATE_LOCK:
         sonuc = _deliver_stabil_message_result(
@@ -765,6 +770,12 @@ def dispatch_stabil_scan_candidates(
                         pub_metin = ai_text
             except Exception as ai_err:  # noqa: BLE001 - AI hatasında düz kart gider
                 logger.warning("Stabil AI yorumu atlandı (%s): %s", cand.symbol, type(ai_err).__name__)
+        from kap.runtime import kap_ipucu_ekle
+        dm_metin = kap_ipucu_ekle(
+            dm_metin,
+            cand.symbol,
+            skip_if_ai_mentions_kap=(dm_metin != metin),
+        )
         sonuc = _deliver_stabil_message_result(
             notifier, metin,
             dm_text=dm_metin,

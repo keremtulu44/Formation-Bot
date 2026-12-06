@@ -1,4 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
 # Termux kurulumu - pandas build + jiter/rust hatası çözümü
 # 2026-11-18: NATIVE 1h/2h/4h/1d arşivi için TV/datafeed pinleri eklendi.
 

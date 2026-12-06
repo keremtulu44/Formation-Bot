@@ -745,7 +745,6 @@ class ChatCompletionsClient:
                     and now - self._models_cached_at < self.models_cache_seconds):
                 return self._models_cache
 
-            started = now
             timeout = self._timeout_for(max_wall_seconds)
             headers = {
                 "Authorization": f"Bearer {self._api_key}",
@@ -1027,6 +1026,8 @@ class GeminiFreeClient:
         if not key:
             raise ValueError("Gemini API anahtarı boş olamaz")
         mdl = _clean_env_value(model) or DEFAULT_GEMINI_MODEL
+        while mdl.startswith("models/"):
+            mdl = mdl[len("models/"):].strip()
         if not mdl:
             raise ValueError("Gemini model adı boş olamaz")
         root = (_clean_env_value(base_url) or DEFAULT_GEMINI_BASE_URL).rstrip("/")
@@ -1079,6 +1080,10 @@ class GeminiFreeClient:
         base_read = _validated_read_timeout(read_timeout, self.read_timeout)
 
         chosen_model = str(model).strip() if model and str(model).strip() else self.model
+        while chosen_model.startswith("models/"):
+            chosen_model = chosen_model[len("models/"):].strip()
+        if not chosen_model:
+            chosen_model = self.model
         url = (
             self.endpoint_url
             if chosen_model == self.model

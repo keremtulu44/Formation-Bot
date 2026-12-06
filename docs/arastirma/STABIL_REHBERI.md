@@ -18,18 +18,18 @@
 - 48-soru aggregate çıktıları `stabil_100_sonuclar/` altında mevcuttur. 2026-11-01 manifesti: 100 sembol, 107.441 H4 checkpoint, 10.417 ilk-görülen destek olayı, 48 soru, 642 satır; `user_confirmed_regime=false`. Tam native checkpoint paketi, kaynak hashleri ve kesin veri kesim zamanı yoktur.
 - `stabil_live_systematic_results.json` ayrı 50/53 non-macro canlı-universe çalışmasıdır; 100-sembol davranış replay'iyle birleştirilmez.
 - Bu kanıtlar runtime/kod ve mevcut aggregate dosyaları gösterir; eski konuşma sayılarını, her geçmiş ölçümün üretimini, canlı veri kalitesini veya production deploy'u doğrulamaz. Önceki 107.446 checkpoint / 4.074 satır konuşma sayımı ile mevcut manifest farklıdır.
-- Bu oturumun salt-okunur [alarm/istek context planı](ALARM_CONTEXT_API_PLANI.md) ve [ASTOR tarihsel örneği](samples/ALARM_CONTEXT_ASTOR_2026-10-16.md) ayrı prototiptir; canlı alarm davranışını değiştirmez.
+- Bu oturumun salt-okunur alarm/istek context planı ve [ASTOR tarihsel örneği](samples/ALARM_CONTEXT_ASTOR_2026-10-16.md) ayrı prototiptir; canlı alarm davranışını değiştirmez.
 
 ## Nereden başlamalı?
 
 | Amaç | Belge |
 |---|---|
 | Stabil'in özgün matematik kaynağı | [05_stabil.txt](../../domain_engines/05_stabil.txt) · [kaynak/entegrasyon notu](../../domain_engines/STABIL_KAYNAK_NOTU.md) |
-| Hangi replay sistemi, hangi iş için kullanıldı? | [Replay hatları ve yeniden kullanım sözleşmesi](STABIL_REPLAY_HATLARI.md) |
+| Hangi replay sistemi, hangi iş için kullanıldı? | Replay hatları ve yeniden kullanım sözleşmesi |
 | Fiyat ile çizgi ilişkisi hakkında kullanıcının gözlemi | [Davranış modeli](STABIL_DAVRANIS_MODELI.md) |
 | Bu gözlemi sınayacak ayrıntılı sorular | [48 soruluk sicil](STABIL_DAVRANIS_SORULARI.md) |
-| Hangi koşu yapıldığı söylendi, ne sonuç raporlandı? | [Çalışma geçmişi ve sonuç kayıtları](STABIL_CALISMA_GECMISI.md) |
-| Hangi dosya var, hangisi kurtarılmalı? | [Dosya/kanıt envanteri](STABIL_DOSYA_ENVANTERI.md) |
+| Hangi koşu yapıldığı söylendi, ne sonuç raporlandı? | Çalışma geçmişi ve sonuç kayıtları |
+| Hangi dosya var, hangisi kurtarılmalı? | Dosya/kanıt envanteri |
 | Projenin genel araştırmaları | [Araştırma dizini](README.md) · [tüm replay sonuç dizini](SON_REPLAY_SONUCLARI.md) |
 | Projeye/belge haritasına dönüş | [Proje README](../../README.md) · [belge README](../README.md) |
 
@@ -78,7 +78,7 @@ Doğru zincir:
 Her kapanışta bütün geçmişi baştan çalıştıran ilk yöntem terk edildiği
 raporlandı. Mevcut genel araştırmanın arşiv, ölçüm ve raporlama sözleşmesi
 kullanıldı; fakat OB/FVG'nin update motoru doğrudan Stabil motoru değildir.
-Ayrıntılar [replay hatları](STABIL_REPLAY_HATLARI.md) dosyasında.
+Ayrıntılar replay hatları dosyasında.
 
 ## Sonuçların yorumu ve yayın durumu
 
@@ -93,7 +93,7 @@ Telegram gönderimi, Supabase işlemi veya alarm/kart kodu değişikliği yapıl
 
 ## Devir teslim kontrol listesi
 
-1. [Envanterdeki](STABIL_DOSYA_ENVANTERI.md) tarihsel eksik **araştırma artefaktlarını** güncel checkout'ta ayrıca kontrol et; var olan runtime'ı yeniden kurtarma işi gibi ele alma.
+1. Envanterdeki tarihsel eksik **araştırma artefaktlarını** güncel checkout'ta ayrıca kontrol et; var olan runtime'ı yeniden kurtarma işi gibi ele alma.
 2. Özgün TXT hashini ve kaynak/runtime parity testini denetle.
 3. Native prefix eşitliği ve gelecek-mum mutasyonu testlerini çalıştır; API kontratı için `test_api_readonly_contract_poc.py` yalnız yerel ASTOR kanıtıdır.
 4. Gerçek kapanış, sol/sağ sansür, olay sequence görünürlüğü ve bilinmeyen yaşları doğrula.

@@ -200,7 +200,7 @@ def run(output: Path) -> dict[str, Any]:
               "İlk güvenli kapanış eşitlik de olabilir; kesin alt/üst kapanış ve ihlal tarafından fiyat önce güvenli tarafa geçen alt dalın sonraki sonuçları [makine özetinde](fixed_line_summary.json), tüm olaylar [CSV'dedir](fixed_line_paths.csv.gz). Seçim, [ek planda](EK_YOL_PLANI.md) açıklandığı gibi önceki sonuçlar görüldükten sonra yapılmış keşifsel analizdir.", ""])
     (output/"sabit_cizgi_yollari.md").write_text(report, encoding="utf-8")
     proof = {"path_manifest_sha256": sha(output/"path_manifest.json"), "plan_sha256": sha(output/"EK_YOL_PLANI.md"),
-             "script_sha256": sha(Path(__file__)), "test_sha256": sha(ROOT/"test_stabil_resistance_50_fixed_line_paths.py"),
+             "script_sha256": sha(Path(__file__)), "test_sha256": sha(ROOT/"tests/test_stabil_resistance_50_fixed_line_paths.py"),
              "outputs_sha256": {name: sha(output/name) for name in ("fixed_line_paths.csv.gz", "fixed_line_summary.json", "sabit_cizgi_yollari.md")}}
     (output/"fixed_line_manifest.json").write_text(json.dumps(proof, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

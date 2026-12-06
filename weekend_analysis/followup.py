@@ -5,6 +5,7 @@ bağlıdır. Bu modül otomatik yayın, AI hafızası veya Supabase yazması yap
 """
 from __future__ import annotations
 
+from contextlib import closing
 from datetime import date, datetime, timedelta
 import hashlib
 import json
@@ -51,7 +52,7 @@ def save_decision(path: Path, card: dict) -> str:
     serialized, digest = validate_decision(card)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path, timeout=10) as db:
+    with closing(sqlite3.connect(path, timeout=10)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, content TEXT NOT NULL, digest TEXT NOT NULL)')
         db.execute('INSERT OR IGNORE INTO decisions (id,content,digest) VALUES (?,?,?)', (card['id'], serialized, digest))
         existing = db.execute('SELECT digest FROM decisions WHERE id=?', (card['id'],)).fetchone()
@@ -64,7 +65,7 @@ def load_decision(path: Path, card_id: str) -> dict | None:
     if not Path(path).is_file():
         return None
     uri = Path(path).resolve().as_uri() + '?mode=ro'
-    with sqlite3.connect(uri, uri=True) as db:
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         row = db.execute('SELECT content,digest FROM decisions WHERE id=?', (card_id,)).fetchone()
     if not row:
         return None

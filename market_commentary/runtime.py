@@ -149,7 +149,8 @@ def generate_daily_from_runtime(
     repository: MarketCommentaryRepository,
     router: Any = None,
     searcher: Any = None,
-    exa_api_key: str | None = None,
+    wrapper_api_key: str | None = None,
+    wrapper_base_url: str | None = None,
     fetch_daily=None,
     fetch_hourly=None,
     clock=None,
@@ -168,7 +169,8 @@ def generate_daily_from_runtime(
         repository=repository,
         router=router,
         searcher=searcher,
-        exa_api_key=exa_api_key if exa_api_key is not None else config.EXA_API_KEY,
+        wrapper_api_key=wrapper_api_key,
+        wrapper_base_url=wrapper_base_url,
         clock=clock,
     )
 
@@ -239,7 +241,7 @@ def run_scheduled_commentary_cycle(
     notifier: Any = None,
     remote_reader: Any = None,
     repository: MarketCommentaryRepository | None = None,
-    exa_api_key: str | None = None,
+    wrapper_api_key: str | None = None,
     ai_ready: bool | None = None,
 ) -> dict[str, Any]:
     """Run one bounded evening cycle; call from a background thread, not the scan loop."""
@@ -258,7 +260,8 @@ def run_scheduled_commentary_cycle(
         except Exception as exc:  # noqa: BLE001 - a missing AI adapter only suppresses generation
             logger.warning("Piyasa yorumu AI hazırlık kontrolü başarısız (%s)", type(exc).__name__)
             ai_ready = False
-    exa_key = str(exa_api_key if exa_api_key is not None else config.EXA_API_KEY).strip()
+    from ai_prompt.client import _clean_env_value
+    web_key = _clean_env_value(config.AI_WRAPPER_API_KEY if wrapper_api_key is None else wrapper_api_key)
 
     daily_report = repository.load_daily(cutoff.date())
     daily_outcome: dict[str, Any] | None = None
@@ -269,14 +272,14 @@ def run_scheduled_commentary_cycle(
         microsecond=0,
     )
     daily_as_of = _commentary_stamp(daily_report.get("as_of")) if daily_report else None
-    if ai_ready and exa_key and (daily_as_of is None or daily_as_of < target_time):
+    if ai_ready and web_key and (daily_as_of is None or daily_as_of < target_time):
         try:
             daily_outcome = generate_daily_from_runtime(
                 as_of=cutoff,
                 deque_manager=deque_manager,
                 pacer=pacer,
                 repository=repository,
-                exa_api_key=exa_key,
+                wrapper_api_key=web_key,
             )
         except Exception as exc:  # noqa: BLE001 - the weekly archive path should still be attempted
             logger.warning("Akşam günlük piyasa raporu üretilemedi (%s)", type(exc).__name__)
@@ -295,8 +298,8 @@ def run_scheduled_commentary_cycle(
             )
     elif not ai_ready:
         logger.info("AI piyasa yorumu bekletildi: AI sağlayıcısı yapılandırılmamış")
-    elif not exa_key:
-        logger.info("AI piyasa yorumu bekletildi: EXA_API_KEY yok; haberli rapor üretilmedi")
+    elif not web_key:
+        logger.info("AI piyasa yorumu bekletildi: ApiWrapper web anahtarı yok; yeni rapor üretilmedi")
 
     daily_delivered = False
     if daily_report and getattr(notifier, "enabled", False):

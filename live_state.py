@@ -18,6 +18,9 @@ from __future__ import annotations
 import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+_ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
 
 
 SON_TARAMA_SURUMU = 1
@@ -93,7 +96,7 @@ class LiveState:
     def mark_started(self, ts: Optional[datetime] = None) -> None:
         with self._lock:
             if self._status["baslangic"] is None:
-                self._status["baslangic"] = (ts or datetime.now()).isoformat()
+                self._status["baslangic"] = (ts or datetime.now(_ISTANBUL_TZ)).isoformat()
 
     def begin_scan(self, ts: Optional[datetime] = None, manuel: bool = False,
                    beklenen_hisse: Optional[int] = None, scope=None,
@@ -102,7 +105,7 @@ class LiveState:
             self._pending = {}
             self._pending_scope = {str(s).upper() for s in scope} if scope is not None else None
             self._pending_replace_all = bool(replace_all)
-            baslangic = (ts or datetime.now()).isoformat()
+            baslangic = (ts or datetime.now(_ISTANBUL_TZ)).isoformat()
             self._status["tarama_suruyor"] = True
             self._status["aktif_tarama_sirasi"] = 0
             self._status["aktif_tarama_sembolu"] = None
@@ -142,7 +145,7 @@ class LiveState:
     def finish_scan(self, ts: Optional[datetime] = None, **extra: Any) -> None:
         """Başarılı/işlenebilir bir taramayı atomik olarak yayımla."""
         with self._lock:
-            bitis = (ts or datetime.now()).isoformat()
+            bitis = (ts or datetime.now(_ISTANBUL_TZ)).isoformat()
             if self._pending_replace_all or self._pending_scope is None:
                 self._formations = self._pending
             else:
@@ -183,7 +186,7 @@ class LiveState:
             self._pending = {}
             self._pending_scope = None
             self._pending_replace_all = True
-            bitis = (ts or datetime.now()).isoformat()
+            bitis = (ts or datetime.now(_ISTANBUL_TZ)).isoformat()
             self._status["tarama_suruyor"] = False
             self._status["aktif_tarama_sirasi"] = 0
             self._status["aktif_tarama_sembolu"] = None

@@ -312,7 +312,6 @@ class DeliveryOutbox:
 
     def reserve_public(self, data):
         """AI kuyruğundaki iş için public geçmişinde yer ayır; tekrar ise False."""
-        from public_target_review import target_key
         with self.lock:
             if self.public_duplicate(data):
                 return False

@@ -66,12 +66,17 @@ class NotDefteri:
             return self._uygula(veri)
 
     def _uygula(self, veri: Any) -> int:
+        eklenen, _ = self._uygula_detay(veri)
+        return eklenen
+
+    def _uygula_detay(self, veri: Any) -> tuple[int, bool]:
         if not isinstance(veri, dict):
-            return 0
+            return 0, False
         kayitlar = veri.get("kayitlar")
         if not isinstance(kayitlar, list):
-            return 0
+            return 0, False
         eklenen = 0
+        degisti = False
         for ham in kayitlar:
             if not isinstance(ham, dict):
                 continue
@@ -81,16 +86,25 @@ class NotDefteri:
                 continue
             onceki = self._kayitlar.get(kimlik)
             # Aynı kimlik iki yerde varsa en yeni güncelleme kazanır.
-            if onceki is None or str(ham.get("guncelleme") or "") >= str(onceki.get("guncelleme") or ""):
-                self._kayitlar[kimlik] = dict(ham)
+            yeni_ts = str(ham.get("guncelleme") or "")
+            eski_ts = str(onceki.get("guncelleme") or "") if onceki is not None else ""
+            if onceki is None or yeni_ts >= eski_ts:
+                yeni_kayit = dict(ham)
                 if onceki is None:
                     eklenen += 1
+                    degisti = True
+                elif yeni_kayit != onceki:
+                    degisti = True
+                self._kayitlar[kimlik] = yeni_kayit
             self._son_id = max(self._son_id, kimlik)
         try:
+            eski_son = self._son_id
             self._son_id = max(self._son_id, int(veri.get("son_id") or 0))
+            if self._son_id != eski_son:
+                degisti = True
         except (TypeError, ValueError):
             pass
-        return eklenen
+        return eklenen, degisti
 
     def kaydet(self) -> bool:
         with self._kilit:
@@ -200,7 +214,7 @@ class NotDefteri:
     def birlestir(self, veri: Any) -> int:
         """Uzak aynayı yerelle birleştirir; eklenen kayıt sayısını döner."""
         with self._kilit:
-            eklenen = self._uygula(veri)
-            if eklenen:
+            eklenen, degisti = self._uygula_detay(veri)
+            if degisti:
                 self.kaydet()
             return eklenen

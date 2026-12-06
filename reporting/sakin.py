@@ -197,6 +197,9 @@ def gunluk_ozet_sakin(aktif_formasyonlar, gun_ozeti=None, *, piyasa=None, movers
         if satir:
             satirlar.append(satir)
 
+    from reporting.bolgeler import sektor_yogunluk_satiri
+    _yogunluk = sektor_yogunluk_satiri(snapshot)
+
     teyitli = _kaliteye_gore([f for f in snapshot if f.get("state") == "KIRILIM_TEYITLI"])
     retest = _kaliteye_gore([f for f in snapshot if f.get("state") == "RETEST_BASARILI"])
     sikisan = _kaliteye_gore([
@@ -220,6 +223,8 @@ def gunluk_ozet_sakin(aktif_formasyonlar, gun_ozeti=None, *, piyasa=None, movers
     _bolum("✅ Teyitli kırılım", teyitli)
     _bolum("🎯 Retest başarılı", retest)
     _bolum("⚡ Sıkışanlar", sikisan, ekli=True)
+    if _yogunluk and len(satirlar) + 1 < SATIR_TAVANI - 4:
+        satirlar.append(_yogunluk)
     if not (teyitli or retest or sikisan):
         _ara_satir(satirlar)
         satirlar.append("Şu an öne çıkan teyitli olay ya da sıkışma yok."
@@ -276,6 +281,10 @@ def gun_sonu_sakin(durum, formations, aktif_hisseler, *, simdi=None, adet: int =
     sayilar = _durum_sayilari(kayitlar)
     if sayilar:
         satirlar.append(" · ".join(f"{n} {ad}" for ad, n in sayilar))
+    from reporting.bolgeler import sektor_yogunluk_satiri
+    yogunluk_gs = sektor_yogunluk_satiri(kayitlar)
+    if yogunluk_gs:
+        satirlar.append(yogunluk_gs)
     if str(st.get("son_tarama_durumu") or "") == "basarisiz":
         satirlar.append("⚠️ Son tarama eksik/başarısız; sayılar eski olabilir")
 

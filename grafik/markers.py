@@ -77,9 +77,9 @@ def _rvol_rozetleri(ax, goruntu: Mapping[str, Any], n: int,
     ("çok fazla etiket olmamalı"). En sert iki kuruma yazılır; patlamalar kalan
     yeri doldurur.
 
-    TAZELİK ÖNCELİĞİ (kullanıcı, 2026-10-16): rozet yalnız geçmişi filtrelemez —
-    HER YÖNÜN **EN TAZE** uygun mumu rozet alır. Yerleşim sırasında önde olduğu
-    için onu ne aralık kuralı ne bütçe düşürebilir. Ölçüm (kural öncesi): son
+    TAZELİK ÖNCELİĞİ (kullanıcı, 2026-10-16): her yönün en yeni uygun mumu
+    önce denenir. İki taze rozet çakışırsa en yeni mum kazanır; kota, toplam
+    bütçe ve çizim için gerekli veri geçerlidir. Ölçüm (kural öncesi): son
     mumun rozeti dört gerçek karede de düşüyordu (GARAN 4s son bar x0,16 ·
     THYAO x0,18 · AKBNK x0,17) — yani yeni gelen sinyal gecikiyordu.
 
@@ -93,7 +93,8 @@ def _rvol_rozetleri(ax, goruntu: Mapping[str, Any], n: int,
     esik = float(_ortam_sayi("GRAFIK_RVOL_ROZET_ESIK", float(SABITLER["rvol_rozet_esik"])))
     esik_dusuk = float(_ortam_sayi("GRAFIK_RVOL_ROZET_ESIK_DUSUK",
                                    float(SABITLER["rvol_rozet_esik_dusuk"])))
-    maks = int(SABITLER["rvol_rozet_maks"])
+    maks = max(0, int(_ortam_sayi("GRAFIK_RVOL_ROZET_MAKS",
+                                  float(SABITLER["rvol_rozet_maks"]))))
     # Rozet genişliği ~40 px ≙ 6-7 bar (1080 px / 80 mum); 7 bar aralık yeter.
     min_ara = max(4, int(SABITLER["rvol_rozet_ara"]))
     # Pivot etiketi (HH/HL/LH/LL) olan mumda rozet ALTTA onunla çakışır (ölçüm:
@@ -164,28 +165,23 @@ def _rvol_rozetleri(ax, goruntu: Mapping[str, Any], n: int,
     dususler.sort(key=lambda t: (-t[0], t[1]))
     # --- TAZELİK ÖNCELİĞİ ---------------------------------------------------------
     # Kullanıcı: "bu sistem sadece geçmişi filtreler, yeni geleni geciktirebilir".
-    # Kural: her yönün EN TAZE uygun mumu rozet alır; eskiler kalan yerleri
-    # sertliğe göre doldurur. Taze adaylar listede ÖNDE olduğu için ne aralık
-    # kuralı ne bütçe onları düşürebilir (aralık çakışmasında düşen ESKİ olur).
+    # Her yönün EN TAZE uygun mumu önce denenir; eskiler kalan yerleri
+    # sertliğe göre doldurur. Taze adaylar çakışırsa en yeni mum önceliklidir.
     taze_artis = max(artislar, key=lambda t: t[1]) if artislar else None
     taze_dusus = max(dususler, key=lambda t: t[1]) if dususler else None
     artislar = [t for t in artislar if t is not taze_artis]
     dususler = [t for t in dususler if t is not taze_dusus]
-    # Bütçe: kuruma kotası `rvol_rozet_dusus_maks` (kullanıcı: "en fazla 2") —
-    # taze kuruma kota içinde GARANTİ; kalan yerler en sert ESKİ kurumalara.
-    # Toplam `rvol_rozet_maks`: patlamalar kalan yeri doldurur, böylece birkaç
-    # sert kuruma belirgin bir hacim patlamasını kareden atamaz. HAVUZ KIRPILMAZ:
-    # aralık kuralı adayları eledikçe sıradaki mum devreye girmeli (kırpma +
-    # aralık birlikte rozet sayısını 8'den 2'ye düşürüyordu).
+    # Kuruma kotası ve toplam bütçe yalnız gerçekten çizilen rozetleri sayar.
+    # Aday havuzunu önceden kırpma: sert bir aday aralık nedeniyle elenirse
+    # sıradaki uygun mum onun yerini alabilmelidir.
     dusus_maks = max(0, int(_ortam_sayi("GRAFIK_RVOL_ROZET_DUSUS_MAKS",
                                         float(SABITLER["rvol_rozet_dusus_maks"]))))
-    # Kota 0 = "kuruma rozeti kapalı": tazelik garantisi de kotaya uyar (kapalıyken
-    # taze kuruma da yazılmaz) — kaçış kapısı sürpriz üretmez.
+    # Kota 0 = kuruma kapalı. İki taze aday çakışırsa yön değil en yeni mum
+    # önceliklidir; bütçe ve okunurluk aralığı yine uygulanır.
     taze_dusus_kota = taze_dusus if dusus_maks > 0 else None
-    kalan_dusus = max(0, dusus_maks - (1 if taze_dusus_kota is not None else 0))
-    taze = [t for t in (taze_artis, taze_dusus_kota) if t is not None]
-    adaylar = taze + sorted(artislar + dususler[:kalan_dusus],
-                            key=lambda t: (-t[0], t[1]))
+    taze = sorted((t for t in (taze_artis, taze_dusus_kota) if t is not None),
+                  key=lambda t: -t[1])
+    adaylar = taze + sorted(artislar + dususler, key=lambda t: (-t[0], t[1]))
     cizilen = 0
     sayac = {"artis": 0, "dusus": 0}
     yerlesik: list[int] = []
@@ -194,12 +190,13 @@ def _rvol_rozetleri(ax, goruntu: Mapping[str, Any], n: int,
     for sertlik, i, deger, yon in adaylar:
         if cizilen >= maks:
             break
+        if yon < 0 and sayac["dusus"] >= dusus_maks:
+            continue
         # Bitişik mumlarda rozetler yatayda üst üste biner (ölçüm: iki komşu bar
         # `⚡ x2,2 ⚡ x2,3`). Aynı bölgede EN SERT hacim kalır; en az `min_ara`
         # bar aralık bırakılır — okunurluk hacim bilgisinden önce gelir.
         if any(abs(i - j) < min_ara for j in yerlesik):
             continue
-        yerlesik.append(i)
         # Rozet mumun ALTINA oturur; çakışma ölçümü (kalite kapısı) temiz kalsın
         # diye referans, komşu mumların (±2 bar) EN DÜŞÜK fitili — komşu fitil
         # rozetin üstüne binmez (ölçüm: 7 rozet çakışıyordu).
@@ -257,6 +254,7 @@ def _rvol_rozetleri(ax, goruntu: Mapping[str, Any], n: int,
                               edgecolor=(PALET["mum_yukselen"] if yon > 0
                                          else PALET["mum_dusen"]),
                               linewidth=0.6, alpha=0.9))
+        yerlesik.append(i)
         cizilen += 1
         rozetler.append({"bar": int(i), "yon": "artis" if yon > 0 else "dusus",
                          "deger": _rvol_katı(deger)})

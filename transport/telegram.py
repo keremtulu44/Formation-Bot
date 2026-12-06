@@ -424,8 +424,12 @@ def komut_katmanini_kur(notifier, isleyici=None, *, komutlar, yardim_metni, tara
             return {"mod": "webhook", "listener": None, "processor": isleyici}
         else:
             logger.warning("Webhook kurulamadi - yoklama moduna donuluyor")
-    # Yoklama moduna dönerken eski webhook kaydı kalırsa getUpdates 409 alır.
-    delete_webhook_fn(token=notifier.token)
+    # Başarısız silme, yoklamanın mutlaka çalışacağı anlamına gelmez: kayıtlı
+    # webhook kalmışsa getUpdates 409 ile durabilir. Ağ geri gelince mevcut
+    # polling yine de başarılı olabileceğinden dene, ama riski görünür kıl.
+    if not delete_webhook_fn(token=notifier.token):
+        logger.warning("Webhook kaydı silinemedi; yoklama 409 ile durabilir. "
+                       "/health komut.dinleyici_canli ve Telegram webhook kaydını kontrol edin")
     if isleyici.start():
         logger.info(f"Telegram komutları aktif (yoklama): {liste} "
                     f"({_kapsam_metni(dm_hedef, public_yolu)})")

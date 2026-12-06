@@ -1,6 +1,6 @@
 # Alarm dengesi, filtre etkisi ve replay güvenilirliği
 
-> **Devam çalışması:** [Nedensel alarm kapsamı: seçilenler, bastırılanlar ve gecikme](NEDENSEL_ALARM_KAPSAMASI_2026-11-27.md). Aşağıdaki eski sayımlar retrospektif proxy olarak korunur; adet azalması kalite artışı değildir. Onarılmış aday akışının yeni kohortlarını bu tablolara karıştırmayın.
+> **Devam çalışması:** Nedensel alarm kapsamı: seçilenler, bastırılanlar ve gecikme. Aşağıdaki eski sayımlar retrospektif proxy olarak korunur; adet azalması kalite artışı değildir. Onarılmış aday akışının yeni kohortlarını bu tablolara karıştırmayın.
 
 **Tarih:** 27 Kasım 2026. **Aşama:** mevcut sistemi teşhis; yeni canlı filtre seçimi değil.
 **İstek:** daha dengeli, daha net alarmlar; önce mevcut eksikler ve eklenen filtrelerin günlük ortalamaya etkisi.

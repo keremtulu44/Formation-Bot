@@ -304,7 +304,7 @@ def run(output: Path, workers: int) -> dict[str, Any]:
     path_manifest = {"comparison_manifest_sha256": sha(output/"manifest.json"),
                      "input_events_sha256": sha(output/"events_4h.csv.gz"),
                      "source_sha256": {str(p.resolve().relative_to(ROOT)): sha(p) for p in (
-                         ROOT/"research/stabil_support_resistance_paths.py", ROOT/"test_stabil_support_resistance_paths.py", output/"YOL_PLANI.md")},
+                         ROOT/"research/stabil_support_resistance_paths.py", ROOT/"tests/test_stabil_support_resistance_paths.py", output/"YOL_PLANI.md")},
                      "outputs_sha256": {name: sha(output/name) for name in ("break_paths_24.csv.gz", "break_path_summary.json", "yol_bulgulari.md")}}
     (output/"path_manifest.json").write_text(json.dumps(path_manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps({"path_rows": len(paths), "Y2026": all_summaries["2026"]}, ensure_ascii=False, indent=2))

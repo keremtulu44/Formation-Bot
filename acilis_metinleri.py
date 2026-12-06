@@ -99,6 +99,8 @@ DM_KOMUT_MENUSU = (
     ("not_sil", "Beklenti notunu sil (DM)"),
     ("genislik", "Piyasa genişliği 20/100/200 gün (DM)"),
     ("bolgeler", "Sektör haritası: 20 günlük ortalamanın üstü (DM)"),
+    ("kap", "Hisse veya son 48s KAP bildirimleri (DM)"),
+    ("haber", "Tekniksiz KAP + web gündem AI yorumu (DM)"),
     ("yardim", "Tüm komutlar ve kısayollar"),
 )
 

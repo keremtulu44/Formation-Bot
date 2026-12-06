@@ -412,7 +412,7 @@ python -m research.stabil_resistance_replay --workers 4
 python -m research.stabil_resistance_report
 python -m research.stabil_resistance_examples
 python -m research.stabil_resistance_verify
-pytest -q test_stabil_resistance_replay.py
+pytest -q tests/test_stabil_resistance_replay.py
 ```
 
 Çalışma yalnız yerel arşiv ve araştırma dosyalarını kullanır; canlı bot, Telegram,

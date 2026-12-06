@@ -16,18 +16,18 @@ from weekend_analysis.plan import watch_plan
 _LOCK = threading.Lock()
 
 
-def run_shadow(frames, *, as_of: datetime, exa_api_key='', searcher=None,
+def run_shadow(frames, *, as_of: datetime, wrapper_api_key=None, wrapper_base_url=None, searcher=None,
                router=None, kap_enabled=False, kap_archive=None, now=None):
     if not _LOCK.acquire(blocking=False):
         return {'ok':False, 'reason':'already_running', 'mode':'shadow', 'delivered':False}
     try:
-        return _run_shadow(frames, as_of=as_of, exa_api_key=exa_api_key, searcher=searcher,
-                           router=router, kap_enabled=kap_enabled, kap_archive=kap_archive, now=now)
+        return _run_shadow(frames, as_of=as_of, wrapper_api_key=wrapper_api_key,
+                           wrapper_base_url=wrapper_base_url, searcher=searcher, router=router, kap_enabled=kap_enabled, kap_archive=kap_archive, now=now)
     finally:
         _LOCK.release()
 
 
-def _run_shadow(frames, *, as_of, exa_api_key, searcher, router, kap_enabled, kap_archive, now):
+def _run_shadow(frames, *, as_of, wrapper_api_key, wrapper_base_url, searcher, router, kap_enabled, kap_archive, now):
     """Tek adayda en fazla bir AI isteği; başarısızlıkta teslim yapılmaz."""
     chosen=select_pairs(frames,as_of=as_of,max_pairs=1)
     if not chosen['packets']:
@@ -43,7 +43,8 @@ def _run_shadow(frames, *, as_of, exa_api_key, searcher, router, kap_enabled, ka
         raise ValueError('Analiz zamanı gelecekte olamaz')
     packet['analysis_as_of'] = as_of.isoformat()
     packet['watch_plan'] = watch_plan(packet)
-    news=search_bist_news(as_of,api_key=exa_api_key,searcher=searcher,now=actual_now)
+    news=search_bist_news(as_of,wrapper_api_key=wrapper_api_key,wrapper_base_url=wrapper_base_url,
+                          searcher=searcher,now=actual_now)
     symbols=[item['symbol'] for item in packet['stocks']]
     kap=collect_kap(symbols,as_of=as_of,archive=kap_archive,enabled=kap_enabled)
     draft=generate_draft(packet,news,kap=kap,router=router)

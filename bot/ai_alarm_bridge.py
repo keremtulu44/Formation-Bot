@@ -1,13 +1,15 @@
-"""AI alarm kuyruğu köprüsü: tarama → kalıcı kuyruk → AI → teslim.
+"""AI alarm kuyruğu köprüsü: tarama → SQLite kuyruk → AI → teslim.
 
 Tarama AI'ı beklemez. Olay SQLite kuyruğuna alınır; işçi AI'ı çalıştırır ve
-sonucu (AI'lı ya da düz kart) teslim katmanına devreder. Üç kural:
+sonucu (AI'lı ya da düz kart) teslim katmanına devreder. Sınırlar:
 
-  * Kuyruğa alınamazsa çağıran düz kartı hemen gönderir; alarm kaybolmaz.
-  * Teslim idempotent outbox'lara devredilir; Telegram'ın kesin bir kez
-    garantisi olmadığı için belirsiz gönderim otomatik tekrarlanmaz.
-  * Geçici diskte redeploy bekleyen işleri siler; bu sınır kuyruk durumunda
-    görünür kılınır.
+  * Kuyruğa alınamazsa çağıran senkron AI/düz kart yedeğine döner; bu yol
+    bekleyebilir ve gerçek Telegram teslimi ayrıca doğrulanmalıdır.
+  * Kuyruk tamamlanması Telegram teslimi değildir. Özel alarm outbox'ları
+    belirsiz gönderimi incelemeye alır; normal formasyon DM teslim kuyruğu
+    belirsiz isteği tekrar deneyebilir. Kesin bir kez teslim garantisi yoktur.
+  * Geçici diskte redeploy bekleyen işleri silebilir; kart henüz gönderilmemiş
+    olabilir. Yol ayarı tek başına disk kalıcılığını kanıtlamaz.
 """
 from __future__ import annotations
 
@@ -72,13 +74,13 @@ def kuyruk_aktif() -> bool:
 # --- yaşam döngüsü -----------------------------------------------------------
 
 def baslat(notifier: Any, *, data_dir: str | None = None) -> bool:
-    """Kuyruğu ve işçiyi başlat. Başlatılamazsa False: alarmlar düz kartla gider."""
+    """Kuyruğu ve işçiyi başlat. Başlatılamazsa çağıran senkron yedeği kullanır."""
     global _RUNTIME
     with _KILIT:
         if _RUNTIME is not None:
             return True
         if not bool(getattr(config, "AI_ALARM_KUYRUK_AKTIF", True)):
-            logger.info("AI alarm kuyruğu kapalı (AI_ALARM_KUYRUK_AKTIF=0); düz kart gönderilecek")
+            logger.info("AI alarm kuyruğu kapalı (AI_ALARM_KUYRUK_AKTIF=0); senkron yedek yolu kullanılacak")
             return False
         dizin = (str(getattr(config, "AI_ALARM_KUYRUK_DIZINI", "") or "").strip()
                  or data_dir or str(getattr(config, "DATA_DIR", ".")))
@@ -95,13 +97,13 @@ def baslat(notifier: Any, *, data_dir: str | None = None) -> bool:
                 handoff_backoff=float(getattr(config, "AI_ALARM_TESLIM_TEKRAR_SN", 15)),
             )
             worker.start()
-        except Exception as exc:  # noqa: BLE001 - kuyruk yoksa düz kart yolu çalışır
+        except Exception as exc:  # noqa: BLE001 - kuyruk yoksa senkron yedek çalışır
             if store is not None:
                 try:
                     store.close()
                 except Exception as kapatma_hatasi:  # noqa: BLE001
                     logger.debug("AI alarm deposu kapatılamadı: %s", type(kapatma_hatasi).__name__)
-            logger.error("AI alarm kuyruğu başlatılamadı (%s); alarmlar düz kartla gönderilecek",
+            logger.error("AI alarm kuyruğu başlatılamadı (%s); senkron yedek yolu kullanılacak",
                          type(exc).__name__)
             return False
         _RUNTIME = _Runtime(store, worker, notifier)
@@ -126,6 +128,24 @@ def baslat(notifier: Any, *, data_dir: str | None = None) -> bool:
         return True
 
 
+def _depoyu_kapat(rt: _Runtime) -> None:
+    try:
+        rt.store.close()
+    except Exception as exc:  # noqa: BLE001 - kapanışı bozmasın
+        logger.warning("AI alarm deposu kapatılamadı: %s", type(exc).__name__)
+
+
+def _teslim_bitince_kapat(rt: _Runtime) -> None:
+    # Gecikmiş ağ yanıtı tamamlanıp SQLite durumuna yazılmadan kilidi bırakma.
+    # Daemon, ana süreç normal ya da zorla bitince sonlanabilir; bu yaklaşım
+    # kalıcı disk veya Telegram'ın kesin-bir-kez teslim garantisi sağlamaz.
+    try:
+        if rt.worker.wait_stopped():
+            _depoyu_kapat(rt)
+    except Exception as exc:  # noqa: BLE001 - kilidi erken bırakmaktansa koru
+        logger.warning("AI alarm kapanış beklemesi başarısız: %s", type(exc).__name__)
+
+
 def durdur() -> None:
     global _RUNTIME
     with _KILIT:
@@ -133,15 +153,17 @@ def durdur() -> None:
         _RUNTIME = None
     if rt is None:
         return
+    tamamlandi = False
     try:
-        rt.worker.stop(5.0)
+        tamamlandi = rt.worker.stop(5.0)
     except Exception as exc:  # noqa: BLE001 - kapanışı bozmasın
         logger.warning("AI alarm işçisi durdurulamadı: %s", type(exc).__name__)
-    finally:
-        try:
-            rt.store.close()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("AI alarm deposu kapatılamadı: %s", type(exc).__name__)
+    if tamamlandi:
+        _depoyu_kapat(rt)
+    else:
+        logger.warning("AI alarm teslimi hâlâ sürüyor; süreç yaşadığı sürece depo kilidi korunacak")
+        threading.Thread(target=_teslim_bitince_kapat, args=(rt,),
+                         name="ai-alarm-close", daemon=True).start()
 
 
 def durum() -> dict[str, Any]:
@@ -162,7 +184,12 @@ def durum() -> dict[str, Any]:
     ozet["aktif"] = True
     # İşçi kendi sayaçlarını `sayaclar` altında taşır; köprünün sayıları ayrı tutulur.
     ozet["kopru_sayaclari"] = sayaclar
-    ozet["gecici_disk"] = not bool(str(getattr(config, "AI_ALARM_KUYRUK_DIZINI", "") or "").strip())
+    # Bir yolun açıkça ayarlanmış olması o yola kalıcı disk bağlandığını
+    # kanıtlamaz; DATA_DIR de hem geçici hem kalıcı bir mount olabilir. Altyapı
+    # sürekliliği bu süreçten belirlenemediği için eski boolean alanı bilinmeyen
+    # (JSON null) olarak koru; operatör mount ve restart davranışını doğrulasın.
+    ozet["gecici_disk"] = None
+    ozet["disk_kaliciligi"] = "dogrulanmadi"
     return ozet
 
 
@@ -265,16 +292,16 @@ def _onceki_kayit(rt: "_Runtime", job_id: str) -> str:
 
 def _kaydet(rt: "_Runtime", job_id: str, notifier: Any, payload: dict[str, Any], *,
             kind: str, dedup_key: str = "") -> bool:
-    """Depoya yaz. Hata/taşma → False (çağıran düz kartı hemen gönderir)."""
+    """Depoya yaz. Hata/taşma → False; çağıran senkron yedeğe döner."""
     try:
         created = rt.store.submit(job_id, _hedef_json(notifier), payload, kind=kind, dedup_key=dedup_key)
     except QueueFull as exc:
         _say("kuyruga_alinamadi")
-        logger.warning("%s; olay düz kartla gönderilecek", exc)
+        logger.warning("%s; senkron yedek yolu kullanılacak", exc)
         return False
     except Exception as exc:  # noqa: BLE001 - serileştirme/disk hatası
         _say("kuyruga_alinamadi")
-        logger.warning("AI alarm kuyruğa alınamadı (%s); düz kart gönderilecek", type(exc).__name__)
+        logger.warning("AI alarm kuyruğa alınamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
         return False
     if not created:
         _say("kuyrukta_tekrar")
@@ -291,8 +318,8 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
                                  dm_engel: bool) -> bool:
     """Formasyon alarmını kuyruğa al. True → tarama DM/public gönderimini atlar.
 
-    Dönen False: kuyruk yok/tekrar/dolu/serileştirilemedi; çağıran mevcut düz
-    kart yolunu sürdürür.
+    Dönen False: kuyruk yok/dolu/serileştirilemedi veya kayıt incelemede;
+    çağıran senkron AI/düz kart yolunu sürdürür.
     """
     from notification_delivery import event_id, snapshot_from_json
 
@@ -310,13 +337,13 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
             job_id = "formasyon:" + event_id(snap)
         except Exception as exc:  # noqa: BLE001 - serileştirilemeyen payload
             _say("kuyruga_alinamadi")
-            logger.warning("AI alarm kaydı hazırlanamadı (%s); düz kart gönderilecek", type(exc).__name__)
+            logger.warning("AI alarm kaydı hazırlanamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
             return False
         try:
             durum = _onceki_kayit(rt, job_id)
         except Exception as exc:  # noqa: BLE001
             _say("kuyruga_alinamadi")
-            logger.warning("AI alarm deposu okunamadı (%s); düz kart gönderilecek", type(exc).__name__)
+            logger.warning("AI alarm deposu okunamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
             return False
         if durum == "tamam":
             # Bu olay kuyruktan teslim edilmiş: tarama yeniden kart basmamalı.
@@ -334,7 +361,7 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
                 if delivery is None or not delivery.reserve(snap):
                     return False  # tekrar/başka kapı: mevcut yol karar versin
             except Exception as exc:  # noqa: BLE001
-                logger.warning("AI alarm teslim ayırması yapılamadı (%s); düz kart gönderilecek",
+                logger.warning("AI alarm teslim ayırması yapılamadı (%s); senkron yedek yolu kullanılacak",
                                type(exc).__name__)
                 return False
         pub_bekleniyor = bool(public_gerekli)
@@ -372,7 +399,7 @@ def formasyon_alarmi_kuyruga_al(alert_data: dict[str, Any], *, df_1h: Any, df_1d
         except Exception as exc:  # noqa: BLE001 - payload kurulamadı
             _birak(delivery, snap)
             _say("kuyruga_alinamadi")
-            logger.warning("AI alarm kaydı hazırlanamadı (%s); düz kart gönderilecek", type(exc).__name__)
+            logger.warning("AI alarm kaydı hazırlanamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
             return False
         if not _kaydet(rt, job_id, notifier, payload, kind="formasyon"):
             _birak(delivery, snap)
@@ -396,7 +423,7 @@ def stabil_alarmi_kuyruga_al(cand: Any, *, frames: Any, notifier: Any, state_pat
             durum = _onceki_kayit(rt, job_id)
         except Exception as exc:  # noqa: BLE001
             _say("kuyruga_alinamadi")
-            logger.warning("AI alarm deposu okunamadı (%s); düz kart gönderilecek", type(exc).__name__)
+            logger.warning("AI alarm deposu okunamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
             return False
         if durum == "tamam":
             return True  # state dosyası kaybolsa bile aynı olay ikinci kez basılmaz
@@ -449,7 +476,7 @@ def stabil_alarmi_kuyruga_al(cand: Any, *, frames: Any, notifier: Any, state_pat
             }
         except Exception as exc:  # noqa: BLE001
             _say("kuyruga_alinamadi")
-            logger.warning("Stabil AI alarm kaydı hazırlanamadı (%s); düz kart gönderilecek",
+            logger.warning("Stabil AI alarm kaydı hazırlanamadı (%s); senkron yedek yolu kullanılacak",
                            type(exc).__name__)
             return False
         if not _kaydet(rt, job_id, notifier, payload, kind="stabil", dedup_key=str(cand.symbol)):
@@ -472,7 +499,7 @@ def domain_alarmi_kuyruga_al(cand: Any, *, frames: Any, notifier: Any, state_pat
             durum = _onceki_kayit(rt, job_id)
         except Exception as exc:  # noqa: BLE001
             _say("kuyruga_alinamadi")
-            logger.warning("AI alarm deposu okunamadı (%s); düz kart gönderilecek", type(exc).__name__)
+            logger.warning("AI alarm deposu okunamadı (%s); senkron yedek yolu kullanılacak", type(exc).__name__)
             return False
         if durum == "tamam":
             return True
@@ -529,7 +556,7 @@ def domain_alarmi_kuyruga_al(cand: Any, *, frames: Any, notifier: Any, state_pat
             }
         except Exception as exc:  # noqa: BLE001
             _say("kuyruga_alinamadi")
-            logger.warning("Teknik tetikleme AI alarm kaydı hazırlanamadı (%s); düz kart gönderilecek",
+            logger.warning("Teknik tetikleme AI alarm kaydı hazırlanamadı (%s); senkron yedek yolu kullanılacak",
                            type(exc).__name__)
             return False
         if not _kaydet(rt, job_id, notifier, payload, kind="domain", dedup_key=str(cand.dedup_key)):

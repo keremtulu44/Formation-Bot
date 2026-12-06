@@ -1,7 +1,7 @@
 # Domain Çıktı Sözlüğü — motorların verebildiği TÜM çıktılar
 
 **Tarih:** 2026-11-09 · **Durum:** Referans (kod okunarak üretildi; kod değiştirilmez)
-**Amaç:** [Senaryo Motoru Brifing Sözleşmesi](SENARYO_MOTORU_BRIFING_SOZLESMESI_2026-11-09.md) §3
+**Amaç:** Senaryo Motoru Brifing Sözleşmesi §3
 (bildiri şeması) için **kaynak envanteri**: her domain'in native olarak
 verebildiği çıktıların tam listesi. Kural: **çıktı kırpılmaz** — brifing bu
 sözlükten beslenir, "yukarı/aşağı" bitine indirgenmez.

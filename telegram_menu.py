@@ -38,6 +38,7 @@ MENU_BUTONLARI_DM = (
     ("🖼 Grafik", "grafik"),
     ("🤖 AI Yorum", "ai"),
     ("🌙 Piyasa Yorumu", "piyasa"),
+    ("🗞 Haber AI", "haber"),
     ("💬 AI Sohbet", "sohbet"),
     ("🎯 Test", "test"),
     ("🩺 Durum", "durum"),
@@ -48,6 +49,7 @@ MENU_BUTONLARI_DM = (
     ("📝 Notlarım", "notlar"),
     ("📏 Genişlik", "genislik"),
     ("🗺 Bölgeler", "bolgeler"),
+    ("📰 KAP", "kap"),
     ("🔧 Teşhis", "teshis"),
     ("❓ Yardım", "yardim"),
 )
@@ -79,8 +81,8 @@ MENU_KOMUTLARI_PUBLIC = frozenset(komut for _, komut in MENU_BUTONLARI_PUBLIC)
 MENU_BOLUMLERI = {
     "piyasa": ("📊 Piyasa ve formasyonlar", ("panel", "formasyonlar", "canli", "ozet", "sikisanlar", "kirilim", "retest", "stabil")),
     "hisse": ("🔎 Hisse incele", ("grafik", "ai", "tara")),
-    "asistan": ("🤖 AI ve alıştırma", ("piyasa", "sohbet", "test")),
-    "bilgi": ("📈 Performans ve durum", ("karne", "olcum", "notlar", "genislik", "bolgeler",
+    "asistan": ("🤖 AI ve alıştırma", ("piyasa", "haber", "sohbet", "test")),
+    "bilgi": ("📈 Performans ve durum", ("karne", "olcum", "notlar", "genislik", "bolgeler", "kap",
                                          "durum", "akis", "teshis", "yardim")),
 }
 

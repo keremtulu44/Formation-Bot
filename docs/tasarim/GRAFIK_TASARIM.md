@@ -939,7 +939,8 @@ açılmayacak. Not: `1d` kadrajı 40 mum (bu depo için yüzeysel, §18.6).
    `test_bağlam_güncellemesi_kare_getirmez`.
 2. **`deploy_check`te grafik dumanı yoktu** — matplotlib kurulu mu diye BAKILIYORDU
    ama hiçbir kare ÜRETİLMİYORDU, yani canlıda "kare gitmiyor" sessiz kalırdı.
-   Eklendi: `kontrol_grafik(...)` + `--grafik-test`; ağdan BAĞIMSIZ (çizim yerel),
+   Eklendi: `kontrol_grafik(...)` + `--grafik-test`; çizim yereldir, ancak doktorun
+   diğer kontrollerini de çevrimdışı tutmak için `--skip-network` gerekir.
    `--send-test-message` olmadan `sendPhoto`ya dokunmaz. Beklenen: `Grafik katmanı
    import edildi (matplotlib 3.11.x)` → `Kare üretildi: AKBNK 4h · 120 mum ·
    ~72 KB · ~300 ms` → `Fotoğraf gönderilmedi`. Sembole veri yoksa FAIL değil
@@ -1069,8 +1070,10 @@ girmez; mesaj metni ve `1 olay = 1 mesaj` sözleşmesi değişmez.
 
 ### Canlı teşhis sırası
 
-1. Render → **Shell**: `python deploy_check.py --grafik-test` — matplotlib ve
-   yerel kare üretimini doğrula; bu test ağa çıkmadan çalışır.
+1. Render → **Shell**: `python deploy_check.py --skip-network --grafik-test` —
+   matplotlib ve yerel kare üretimini ağ kontrolleri olmadan doğrula. Yalnız
+   `--grafik-test` kullanılırsa çizim yereldir ama doktorun diğer kontrolleri
+   ağa çıkabilir.
 2. Env gerekiyorsa mevcut `TELEGRAM_GRAFIK=alarm` değerini ayarla ve servisi
    **restart et** (env değişikliği çalışan sürece uygulanmaz; yeni anahtar yok).
 3. Kayıtlı Telegram DM'sinde `/grafik SEM 4s` gönder — cache'ten kare üretimi ve

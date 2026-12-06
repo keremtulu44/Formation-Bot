@@ -1,5 +1,11 @@
 # Hafta sonu çalışması — bağlantı ve deploy denetimi
 
+> **6 Aralık güncellemesi:** Bu belge geçmiş denetimleri ve o anki koşulları
+> kaydeder. Exa ile ilgili tarihli maddeler güncel bağlantıyı anlatmaz; gölge
+> haber yolu şimdi ApiWrapper `web` modelini kullanır ve ayrı bot Exa anahtarı
+> istemez. Güncel kapsam ve canlı doğrulama sınırları için
+> [deploy denetimine](DEPLOY_DENETIMI_2026-12-06.md) bakın.
+
 ## Mimari ve tetiklenmeler
 
 - Yerel import haritası yeniden oluşturuldu: [dosya haritası](../mimari/DOSYA_HARITASI.html). Python dosyalarının AST üzerindeki statik importlarını gösterir; dinamik importu, çağrı yolunu veya teslimi kanıtlamaz.

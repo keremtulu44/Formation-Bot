@@ -158,8 +158,11 @@ def _current_secret_values(env: Mapping[str, str] | None = None) -> tuple[str, .
         "GEMINI_API_KEY_1",
         "GEMINI_API_KEY",
         "GEMINI_API_KEY_2",
+        "EXA_API_KEY",
         "SUPABASE_SERVICE_ROLE_KEY",
         "TELEGRAM_BOT_TOKEN",
+        "TELEGRAM_WEBHOOK_SECRET",
+        "TELEGRAM_TEST_KEY",
     ):
         v = str(src.get(key) or "").strip()
         if v:
@@ -361,7 +364,7 @@ def ai_health_summary(env: Mapping[str, str] | None = None) -> dict[str, Any]:
         "alarm_is_butce_sn": int(config.ai_alarm_is_butce_sn()),
         "alarm_senkron_toplam_sn": int(config.ai_alarm_senkron_toplam_sn()),
         "alarm_senkron_saglayici_sn": int(config.ai_alarm_senkron_saglayici_sn()),
-        "alarm_kuyrug_aktif": bool(getattr(config, "AI_ALARM_KUYRUK_AKTIF", True)),
+        "alarm_kuyruk_aktif": bool(getattr(config, "AI_ALARM_KUYRUK_AKTIF", True)),
     }
 
 

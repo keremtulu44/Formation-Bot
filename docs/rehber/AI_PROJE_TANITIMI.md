@@ -2,12 +2,12 @@
 
 > Bu tanıtımın tasarım/araştırma tarihçesi eski olabilir. Canlı dağıtım ve
 > güncel sınırlamalar için [Render kılavuzunu](../kurulum/RENDER_DEPLOY.md) ve
-> [son deploy denetimini](../kurulum/DEPLOY_MERGE_DENETIMI_2026-11-07.md) izleyin.
+> son deploy denetimini izleyin.
 
 ## Devir notu — Stabil (2026-11-01)
 
 [Stabil ana rehberi](../arastirma/STABIL_REHBERI.md) ve
-[dosya/kurtarma envanteri](../arastirma/STABIL_DOSYA_ENVANTERI.md) önce okunmalı.
+dosya/kurtarma envanteri önce okunmalı.
 Özgün [Python TXT](../../domain_engines/05_stabil.txt) mevcut; önceki konuşmada
 raporlanan runtime, chart/card entegrasyonu ve replay sonuç paketi bu checkout'ta
 bulunamadı. Aktif dört domain ile kurtarılan Stabil kaynağı karıştırılmamalı.

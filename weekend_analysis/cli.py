@@ -1,11 +1,12 @@
 """Opt-in gölge çalıştırma: Python -m weekend_analysis.cli --output <yeni-dosya>.
 
 Mevcut DATA_DIR günlük önbelleği okunur; fiyat ağ isteği, Telegram, otomatik
-kayıt veya Supabase yazımı yapılmaz. AI/Exa yapılandırılmışsa istek yapılır.
+kayıt veya Supabase yazımı yapılmaz. AI/ApiWrapper yapılandırılmışsa istek yapılır.
 """
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 from datetime import datetime
 import json
 import os
@@ -34,6 +35,8 @@ def main():
     except Exception:  # noqa: BLE001 - sağlayıcı/çerçeve hatasını sır sızdırmadan göster
         result={'ok':False,'reason':'shadow_failed','delivered':False}
     _atomic_json_write(str(args.output),result,indent=2)
+    with suppress(OSError):
+        os.chmod(args.output,0o600)
     print('Gölge çıktı yazıldı; Telegram gönderilmedi.')
     return 0 if result['ok'] else 1
 

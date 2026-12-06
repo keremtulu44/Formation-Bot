@@ -378,7 +378,7 @@ SH
 | `~90 satır` 1h | `--period-1h 365d` açıkça ver (varsayılan zaten 365d) |
 | `bar_time` içinde `T` | Hata — bana söyle. Sözleşme `YYYY-MM-DD HH:MM:SS+03:00` |
 | `native 4h arşiv dosyası yok` | Replay'e geçilmemeli; önce 4h çekimini tamamla |
-| Testleri koşmak istersen | `python -m pytest -q test_native_kaynak.py test_yahoo_backfill.py` (ağsız) |
+| Testleri koşmak istersen | `python -m pytest -q tests/test_native_kaynak.py tests/test_yahoo_backfill.py` (ağsız) |
 
 ---
 

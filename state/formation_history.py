@@ -53,6 +53,9 @@ import os
 import threading
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from zoneinfo import ZoneInfo
+
+_ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
 
 from . import formation_schema as schema
 
@@ -135,7 +138,7 @@ def yol(stock: str, tf: str, data_dir: Optional[str] = None) -> str:
 
 
 def _simdi() -> str:
-    return datetime.now().isoformat()
+    return datetime.now(_ISTANBUL_TZ).isoformat()
 
 
 def bos_defter(stock: str, tf: str) -> Dict[str, Any]:

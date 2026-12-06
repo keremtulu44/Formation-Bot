@@ -24,8 +24,8 @@ sonra ilgili kart. Yeni bir ölçüm planlayan → **§6 sıra** + **§8 Sınır
 | §5.5 | Native verinin kendi gürültü tabanı (2h/4h ↔ 1h) |
 | §5.7 | **Native sonuçlar (tam evren)** — eski vs yeni yan yana, hangi bulgu ayakta kaldı |
 | §5.8 | **Üç aile (Stabil/OB/FVG)** 8 soruda karşılaştırma — hangisi ne işe yarıyor |
-| §5.9 | **Alarm yönü** — 4 katman + grafik kuralı ([ayrı dosya](ALARM_YONU_2026-11-19.md)) |
-| §5.10 | **Politika ölçümü** — 8 kural aynı veride; kanal katmanı değil **bağlam** kazandırıyor ([ayrı dosya](ALARM_POLITIKA_SONUCLARI.md)) |
+| §5.9 | **Alarm yönü** — 4 katman + grafik kuralı (ayrı dosya) |
+| §5.10 | **Politika ölçümü** — 8 kural aynı veride; kanal katmanı değil **bağlam** kazandırıyor (ayrı dosya) |
 | §6 | Yeniden koşu sırası ve komutlar |
 | §7 | Dosya haritası · §7.5 Karar tablosu · §8 Sınırlar |
 
@@ -178,7 +178,7 @@ gider" cümlesi ölçümle desteklenmiyor. Bu, R01'in "%65 çalıştı" sayısı
 **DURUM** `VERİ DEĞİŞTİ` — ama native veride NET'in sıfıra yakın kalması
 muhtemel; asıl test edilecek şey yön asimetrisi.
 
-**KAYNAK** [`REPLAY_OZET_2026-10-21.md`](REPLAY_OZET_2026-10-21.md)
+**KAYNAK** `REPLAY_OZET_2026-10-21.md`
 
 ---
 
@@ -189,7 +189,7 @@ muhtemel; asıl test edilecek şey yön asimetrisi.
 **YORUM** Bu kartın değeri sonuç değil **güvenilirlik**: aynı kod + aynı veri →
 aynı sayı. Depodaki ölçümlerin tekrar üretilebilirliği kanıtlanmış durumda.
 **DURUM** `VERİ DEĞİŞTİ` (belge başında uyarı şerhi var).
-**KAYNAK** [`DZ_REPLAY_SONUCLARI_2026-10-28.md`](DZ_REPLAY_SONUCLARI_2026-10-28.md)
+**KAYNAK** `DZ_REPLAY_SONUCLARI_2026-10-28.md`
 
 ---
 
@@ -213,7 +213,7 @@ zayıflar" **13,9 puanla** geçti. Ayrıca epizodların dörtte birinde **kenar 
 
 **DURUM** `VERİ DEĞİŞTİ`. Bu 32 sorunun **native veride tekrarı** en yüksek
 öncelikli iş (bkz. §6).
-**KAYNAK** [`REPLAY_SORU_SETI_2026-10-29.md`](REPLAY_SORU_SETI_2026-10-29.md) · [`REPLAY_SORU_YANITLARI_2026-10-29.md`](REPLAY_SORU_YANITLARI_2026-10-29.md)
+**KAYNAK** `REPLAY_SORU_SETI_2026-10-29.md` · `REPLAY_SORU_YANITLARI_2026-10-29.md`
 
 ---
 
@@ -263,7 +263,7 @@ sıkışması, onu ayırt edici olmaktan çıkarıyor (R06 ve R08 bunu ayrıca d
 işe yarıyor. Retest satırı ise klasik bir tuzak: en büyük sayı, en kullanılamaz
 bilgi.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`FAZLA_ANALIZI_2026-10-25.md`](FAZLA_ANALIZI_2026-10-25.md)
+**KAYNAK** `FAZLA_ANALIZI_2026-10-25.md`
 
 ---
 
@@ -275,7 +275,7 @@ bilgi.
 **YORUM** "Formasyon dışında şu koşullar kırılımı ayırıyor" hipotezi **büyük ölçüde
 RED**. En güçlü aday **piyasa koşulu** (endeks eğimi), formasyonun şekli değil.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`KOSUL_TARAMASI_2026-10-24.md`](KOSUL_TARAMASI_2026-10-24.md)
+**KAYNAK** `KOSUL_TARAMASI_2026-10-24.md`
 
 ---
 
@@ -290,7 +290,7 @@ naif trend takibine **+1,0 pp** ekliyor (kısa tarafta **−0,9**).
 ayrılıyorsa, o olayı sıralayacak hiçbir puan öngörücü olamaz." Ön-kayıt disiplini
 de burada: sonuç görülmeden eşik yazılmış.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`PUAN_DOGRULAMA_RAPORU_2026-10-24.md`](PUAN_DOGRULAMA_RAPORU_2026-10-24.md) · [`PUANLAMA_MIMARISI_2026-10-25.md`](PUANLAMA_MIMARISI_2026-10-25.md)
+**KAYNAK** `PUAN_DOGRULAMA_RAPORU_2026-10-24.md` · [`PUANLAMA_MIMARISI_2026-10-25.md`](PUANLAMA_MIMARISI_2026-10-25.md)
 
 ---
 
@@ -308,7 +308,7 @@ yüzden sonradan rasyonalize edilmiş değil. Ayrıca üç bağımsız payda tan
 (25.457 ham aday / 21.244 çakışmasız olay / 18.131 teyit penceresi filtreli) —
 bu derlemede oranların neden birbirine eklenemediğinin kaynağı budur.
 **DURUM** `PLAN` (kabul edildi ve uygulandı; R09/R10/R11/R25 onun çıktısı)
-**KAYNAK** [`REPLAY_UYGULAMA_VE_KOR_NOKTA_PLANI.md`](REPLAY_UYGULAMA_VE_KOR_NOKTA_PLANI.md)
+**KAYNAK** `REPLAY_UYGULAMA_VE_KOR_NOKTA_PLANI.md`
 
 ---
 
@@ -325,7 +325,7 @@ bu derlemede oranların neden birbirine eklenemediğinin kaynağı budur.
 hareketin çoğu (medyan 0,21 ATR) zaten olmuş. İleri dönemde **aşağı yön** belirgin
 şekilde daha iyi — bu bir rejim özelliği, kalıcı üstünlük değil.
 **DURUM** `VERİ DEĞİŞTİ` (2h/4h resample)
-**KAYNAK** [`KIRILIM_TEYIT_REPLAY_SONUCLARI_2026-10-30.md`](KIRILIM_TEYIT_REPLAY_SONUCLARI_2026-10-30.md) · [`KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md`](KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md)
+**KAYNAK** `KIRILIM_TEYIT_REPLAY_SONUCLARI_2026-10-30.md` · `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md`
 
 ---
 
@@ -344,7 +344,7 @@ hareketin çoğu (medyan 0,21 ATR) zaten olmuş. İleri dönemde **aşağı yön
 Buradaki tehlike: bu tek bir 365 günlük rejimin özelliği olabilir; yukarı
 teyitlerin negatif medyanı **kural olarak "yukarı teyitte sat"** demek değil.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`TEYIT_SONRASI_HAREKET_2026-10-30.md`](TEYIT_SONRASI_HAREKET_2026-10-30.md)
+**KAYNAK** `TEYIT_SONRASI_HAREKET_2026-10-30.md`
 
 ---
 
@@ -362,7 +362,7 @@ teyitlerin negatif medyanı **kural olarak "yukarı teyitte sat"** demek değil.
 **stop kuralının yanlış olmaması**: stopu genişletmek kurtarmıyor, çünkü düşen
 işlemler düşmeye devam ediyor. Değer **seçicilikte**, stop ayarında değil.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`STOP_SERMAYE_REPLAY_2026-11-09.md`](STOP_SERMAYE_REPLAY_2026-11-09.md)
+**KAYNAK** `STOP_SERMAYE_REPLAY_2026-11-09.md`
 
 ---
 
@@ -379,7 +379,7 @@ raporlarda farklı paydalarla görünmesinin nedeni belgelendi. Derlemede oranla
 toplamayı yasaklayan kural (§0) doğrudan buradan geliyor. Sınırı da yazılı:
 aritmetik doğrulama, **Pine/canlı motor/Telegram teslimatı doğrulaması değildir**.
 **DURUM** `VERİ DEĞİŞTİ` (yeniden koşulursa payda tablosu native veriyle tekrar üretilmeli)
-**KAYNAK** [`KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md`](KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md)
+**KAYNAK** `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md`
 
 ---
 
@@ -410,7 +410,7 @@ sayar, nedenin işe yarayıp yaramadığını ölçmez. R09/R10 ile birlikte oku
 işe yarıyor, planı **etiketlemek** yaramıyor. Bu, R08'in (puan kurulamaz) plan
 dilindeki tekrarı.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`GOLGE_ZINCIR_REPLAY_2026-11-09.md`](GOLGE_ZINCIR_REPLAY_2026-11-09.md)
+**KAYNAK** `GOLGE_ZINCIR_REPLAY_2026-11-09.md`
 
 ---
 
@@ -431,7 +431,7 @@ dilindeki tekrarı.
 hareket var. Bu, tek bir kartla çözülebilecek bir problem değil — tetik
 zamanlamasının kendisi.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`GOLGE_ZINCIR_GIRIS_CIKIS_INCELEMESI_2026-11-10.md`](GOLGE_ZINCIR_GIRIS_CIKIS_INCELEMESI_2026-11-10.md)
+**KAYNAK** `GOLGE_ZINCIR_GIRIS_CIKIS_INCELEMESI_2026-11-10.md`
 
 ---
 
@@ -444,7 +444,7 @@ K3 +0,1204 (yükseldi), K1 224 ✓, K4/K5/K6 ✓.
 depodaki tüm "+ puan" iddiaları için okunması gereken ders: **kalibrasyon evreninde
 çalışan şey doğrulama evreninde çalışmıyor.**
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`GIRIS_TEYIDI_FAZ6_RAPOR_2026-11-10.md`](GIRIS_TEYIDI_FAZ6_RAPOR_2026-11-10.md)
+**KAYNAK** `GIRIS_TEYIDI_FAZ6_RAPOR_2026-11-10.md`
 
 ---
 
@@ -457,7 +457,7 @@ kanıtı 412/412 plan-id birebir. Aday dersler: `zemin EXPANDING` **+0,560 A** v
 (92%) en iyi 5 haftadan** geliyor ve en kötü GA sıfırı içeriyor. Kontrol
 grubunun (kör baz) altında kalma sorunu (K2) burada da sürüyor.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`docs/tasarim/faz9_tecrube/FAZ9_PLAN_VE_SONUCLAR.md`](../tasarim/faz9_tecrube/FAZ9_PLAN_VE_SONUCLAR.md)
+**KAYNAK** `docs/tasarim/faz9_tecrube/FAZ9_PLAN_VE_SONUCLAR.md`
 
 ---
 
@@ -476,7 +476,7 @@ sistem **aleyhte gözleme tepki verse de** kazanmıyor — yani "erken çık" re
 veriyle desteklenmiyor. Tekrar eden tek sinyal: işlem sürerken **endeksin tersine
 dönmesi** (%61,2 eşlik).
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`GOLGE_V2_INCELEME_VE_SUREC_2026-11-14.md`](GOLGE_V2_INCELEME_VE_SUREC_2026-11-14.md) · `sonuclar/golge_v2/`
+**KAYNAK** `GOLGE_V2_INCELEME_VE_SUREC_2026-11-14.md` · `sonuclar/golge_v2/`
 
 ---
 
@@ -489,7 +489,7 @@ G5 tepki-onayı **gelecek barı okuyordu** (FAZ9-C'de kapatıldı). Sızıntıl�
 üretilen her sayı geçersizdir. Depoda **geçersiz olduğu işaretlenmiş** tek grup
 burasıdır ve bu iyi bir uygulamadır.
 **DURUM** `GEÇERSİZ`
-**KAYNAK** [`ZARAR_TESHISI_A50_2026-11-11.md`](ZARAR_TESHISI_A50_2026-11-11.md) · [`TEPEDEN_KLASIK_2026-11-11.md`](TEPEDEN_KLASIK_2026-11-11.md)
+**KAYNAK** `ZARAR_TESHISI_A50_2026-11-11.md` · `TEPEDEN_KLASIK_2026-11-11.md`
 
 ---
 
@@ -516,7 +516,7 @@ burasıdır ve bu iyi bir uygulamadır.
 maliyeti, pozisyon ve çıkış kuralı yok. Ve **2. temas iyi / 3.+ temas kötü**
 bulgusu, R14'ün "erken giriş" teşhisiyle aynı ailede: tekrar eden temas = tükenme.
 **DURUM** `GEÇERLİ*` (günlük native; 4h türetim)
-**KAYNAK** [`STABIL_100_HISSE_ANALIZ_SENTEZI.md`](STABIL_100_HISSE_ANALIZ_SENTEZI.md) · [`stabil_100_sonuclar/`](stabil_100_sonuclar/) · [`STABIL_DAVRANIS_MODELI.md`](STABIL_DAVRANIS_MODELI.md)
+**KAYNAK** `STABIL_100_HISSE_ANALIZ_SENTEZI.md` · [`stabil_100_sonuclar/`](stabil_100_sonuclar/) · [`STABIL_DAVRANIS_MODELI.md`](STABIL_DAVRANIS_MODELI.md)
 
 ---
 
@@ -601,7 +601,7 @@ destek **%63,3** · direnç **%69,4**. Çizgi ters yönde taşındı: **%16,1 / 
 **YORUM** R19'un soru setini senaryo biçimine çeviren **sicil** çalışması; ayrı
 bir bulgu iddiası yok. Sayı gerektiğinde R19'a, yöntem için buraya bakılır.
 **DURUM** `SİCİL`
-**KAYNAK** [`stabil_soru_seti_v2/`](stabil_soru_seti_v2/) · [`STABIL_SORU_SETI_V2_2026-11-08.md`](STABIL_SORU_SETI_V2_2026-11-08.md)
+**KAYNAK** [`stabil_soru_seti_v2/`](stabil_soru_seti_v2/) · `STABIL_SORU_SETI_V2_2026-11-08.md`
 
 ---
 
@@ -617,7 +617,7 @@ bir bulgu iddiası yok. Sayı gerektiğinde R19'a, yöntem için buraya bakılı
 elle seçildi. Belgenin kendi ifadesiyle "tek bir sonuç bile doğrulanmış bulgu
 sayılamaz". Değeri: **sistem şeması önerisi** (kaçırılan vs yanlış alarm ayrımı).
 **DURUM** `GEÇERLİ` (pilot olarak)
-**KAYNAK** [`KACIRILAN_HAREKETLER_PILOTU.md`](KACIRILAN_HAREKETLER_PILOTU.md)
+**KAYNAK** `KACIRILAN_HAREKETLER_PILOTU.md`
 
 ---
 
@@ -631,19 +631,19 @@ doğrulanmış bulgu değil. USDTRY'de **31 bozuk mum**.
 çapraz piyasa etkisi **ölçülemedi**. Buradan "endeks hisseyi sürüklüyor" sonucu
 çıkarılamaz.
 **DURUM** `GEÇERLİ` (keşif; `UNADJUSTED_EXPLORATORY`)
-**KAYNAK** [`CAPRAZ_PIYASA_UYGULAMA.md`](CAPRAZ_PIYASA_UYGULAMA.md) · [`CAPRAZ_PIYASA_REPLAY_TASLAGI.md`](CAPRAZ_PIYASA_REPLAY_TASLAGI.md)
+**KAYNAK** [`CAPRAZ_PIYASA_UYGULAMA.md`](CAPRAZ_PIYASA_UYGULAMA.md) · `CAPRAZ_PIYASA_REPLAY_TASLAGI.md`
 
 ---
 
 ### R28 · Deploy piyasa pilotu
 **KAPSAM** 48 deploy hissesi × 12 endeks/makro · 1/5/10 işlem günü · **12 tekli + 66 ikili koşul**
 **ANA SAYI** Keşif/ileri dönem ayrı; her hücre için n ve dönem yazılı.
-Ayrıntı [`DEPLOY_PIYASA_PILOTU.md`](DEPLOY_PIYASA_PILOTU.md).
+Ayrıntı `DEPLOY_PIYASA_PILOTU.md`.
 **YORUM** Kapsam **geniş**, iddia **dar**: tekli/ikili hücreler arasında seçim
 yapılmış ve çoklu test düzeltmesi yapılmamış. "Şu endeks şu hisseyi şu kadar
 sürükler" cümlesi buradan **kurulamaz**; yalnız hücre taraması olarak okunur.
 **DURUM** `GEÇERLİ` (keşif)
-**KAYNAK** [`DEPLOY_PIYASA_PILOTU.md`](DEPLOY_PIYASA_PILOTU.md) · [`DEPLOY_TEKLI_PIYASA_HUCRELERI.csv`](DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
+**KAYNAK** `DEPLOY_PIYASA_PILOTU.md` · [`DEPLOY_TEKLI_PIYASA_HUCRELERI.csv`](DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
 
 ---
 
@@ -655,7 +655,7 @@ sürükler" cümlesi buradan **kurulamaz**; yalnız hücre taraması olarak okun
 **KAPSAM** — · **ANA SAYI** — · **YORUM** Ölçümden **önce** okunması gereken iki
 belge: her kolonun anlamı/birimi (KOLON_SOZLUGU) ve soru sicili (YASAM_TABLOSU).
 Yeni bir soru yazmadan buraya bakılmazsa aynı soru ikinci kez ölçülür.
-**DURUM** `SİCİL` · **KAYNAK** [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · [`YASAM_TABLOSU.md`](YASAM_TABLOSU.md)
+**DURUM** `SİCİL` · **KAYNAK** [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · `YASAM_TABLOSU.md`
 
 ---
 
@@ -724,14 +724,14 @@ canlı 6 bar cooldown · tetik anındaki 6 bağlam özelliği
 **DURUM** `GEÇERLİ` — tam arşiv (704/704 seri), hata 0. 44 sembollük ara koşuyla
 aynı yönde (HACIM +8,4 → +7,3; BOS −1,6 → −2,0): örneklem büyüdükçe farklar
 **küçüldü ama sıralama değişmedi**.
-**KAYNAK** [`DOMAIN_ALARM_REPLAY.md`](DOMAIN_ALARM_REPLAY.md) · [`domain_alarm_replay.py`](../../research/domain_alarm_replay.py) · [`test_domain_alarm_replay.py`](../../test_domain_alarm_replay.py) (38 test)
+**KAYNAK** `DOMAIN_ALARM_REPLAY.md` · [`domain_alarm_replay.py`](../../research/domain_alarm_replay.py) · [`test_domain_alarm_replay.py`](../../tests/test_domain_alarm_replay.py) (38 test)
 ---
 
 ### R33 · Telegram DM replay eğitimi · R34 · Alarm context prototipi
 **R33** kullanıcıya soru-cevap soran **ürün**; ölçüm koşusu değil.
 [`TELEGRAM_DM_REPLAY_EGITIM_MODU.md`](../tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md)
 **R34** 10 sembol için no-lookahead JSON bağlam paketi prototipi; canlı davranışı
-değiştirmez. [`ALARM_CONTEXT_API_PLANI.md`](ALARM_CONTEXT_API_PLANI.md)
+değiştirmez. `ALARM_CONTEXT_API_PLANI.md`
 **DURUM** `GEÇERLİ`
 
 ---
@@ -960,7 +960,7 @@ en net ifadesi.
 
 ## 5.9 · Alarm yönü — ölçüm ne diyorsa o
 
-Ölçüm bir **yön** veriyor; ayrıntı [`ALARM_YONU_2026-11-19.md`](ALARM_YONU_2026-11-19.md).
+Ölçüm bir **yön** veriyor; ayrıntı `ALARM_YONU_2026-11-19.md`.
 Tek cümle:
 
 > **Alarm "olay bildiricisi" olarak çalışıyor; ölçüm "nadirlik dedektörü" olmasını
@@ -983,7 +983,7 @@ varsayıyor ("çok kanal = güçlü").
 §5.9 bir **öneriydi**. Bu bölüm onu **test ediyor**: aynı tetik satırları 8
 politikadan geçirilip üç sütunla karşılaştırıldı (kart/gün · isabet · **iyi
 yakalama**). Veri: **352 seri** (yarı evren), 177.723 tetik + 86.496 taban.
-Ayrıntı: [`ALARM_POLITIKA_SONUCLARI.md`](ALARM_POLITIKA_SONUCLARI.md).
+Ayrıntı: `ALARM_POLITIKA_SONUCLARI.md`.
 
 | politika | kart | kart/gün | ≥1 ATR | taban farkı | iyi yakalama |
 |---|---:|---:|---:|---:|---:|
@@ -1064,14 +1064,14 @@ yeni veriyle anlam kazanmaz), R29 (düzeltildi, konu kapandı), R32/R31 (sicil).
 | Üretilen rapor | [`ARASTIRMA_BULGULARI.md`](ARASTIRMA_BULGULARI.md) |
 | Soruların cevapları | [`ARASTIRMA_SONUCLARI.md`](ARASTIRMA_SONUCLARI.md) |
 | Yöntem ve anti-lookahead | [`ARASTIRMA_HATTI.md`](ARASTIRMA_HATTI.md) |
-| S01–S32 sözleşmesi / cevapları | [`REPLAY_SORU_SETI_2026-10-29.md`](REPLAY_SORU_SETI_2026-10-29.md) · [`REPLAY_SORU_YANITLARI_2026-10-29.md`](REPLAY_SORU_YANITLARI_2026-10-29.md) |
+| S01–S32 sözleşmesi / cevapları | `REPLAY_SORU_SETI_2026-10-29.md` · `REPLAY_SORU_YANITLARI_2026-10-29.md` |
 | Formasyon kartları | [`FORMASYON_SONUCLARI.md`](FORMASYON_SONUCLARI.md) |
 | Senaryo/gölge sonuçları | [`sonuclar/golge_zincir/`](sonuclar/golge_zincir/) · [`sonuclar/golge_v2/`](sonuclar/golge_v2/) · `golge_zincir_*` belgeleri |
-| Kırılım/teyit | [`KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md`](KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md) · [`sonuclar/kirilim_replay/`](sonuclar/kirilim_replay/) |
-| Stabil | [`STABIL_REHBERI.md`](STABIL_REHBERI.md) · [`STABIL_REPLAY_HATLARI.md`](STABIL_REPLAY_HATLARI.md) · `stabil_*/` dizinleri |
-| Kolon/terminoloji | [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · [`YASAM_TABLOSU.md`](YASAM_TABLOSU.md) |
-| Veri güvenilirliği | [`VERI_KULLANIM_VE_GUVENILIRLIK_2026-10-30.md`](VERI_KULLANIM_VE_GUVENILIRLIK_2026-10-30.md) |
-| Bu derlemenin alarm tarafı | [`DOMAIN_ALARM_REPLAY.md`](DOMAIN_ALARM_REPLAY.md) · üretici: `research/domain_alarm_replay.py` |
+| Kırılım/teyit | `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md` · [`sonuclar/kirilim_replay/`](sonuclar/kirilim_replay/) |
+| Stabil | [`STABIL_REHBERI.md`](STABIL_REHBERI.md) · `STABIL_REPLAY_HATLARI.md` · `stabil_*/` dizinleri |
+| Kolon/terminoloji | [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · `YASAM_TABLOSU.md` |
+| Veri güvenilirliği | `VERI_KULLANIM_VE_GUVENILIRLIK_2026-10-30.md` |
+| Bu derlemenin alarm tarafı | `DOMAIN_ALARM_REPLAY.md` · üretici: `research/domain_alarm_replay.py` |
 
 ---
 

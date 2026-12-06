@@ -717,7 +717,7 @@ def run(archive: Path, output: Path, symbols: list[str], workers: int) -> dict[s
                     "domain_engines/stabil/candidate_regime.py", "domain_engines/stabil/runtime.py",
                     "domain_engines/stabil/signals.py", "research/arsiv.py", "research/stabil_replay.py", "research/stabil_arrow_context_replay.py",
                     "research/stabil_arrow_quality.py", "data/replay.py", "bist_calendar.py", "config.py",
-                    "test_stabil_resistance_replay.py", "requirements.txt", "requirements-dev.txt",
+                    "tests/test_stabil_resistance_replay.py", "requirements.txt", "requirements-dev.txt",
                     "docs/arastirma/stabil_direnc_replay_2026_11_06/PLAN.md"]
     manifest = {"scope": "research-only; daily native and session-aligned 4h; no live policy changes",
                 "split_istanbul": SPLIT.isoformat(), "models": MODEL_NAMES, "horizons": HORIZONS,

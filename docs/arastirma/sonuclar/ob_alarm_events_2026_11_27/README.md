@@ -1,6 +1,6 @@
 # OB olay seçimi — taşınabilir kanıt paketi
 
-27 Kasım 2026. [Karar ve sınırlar](../../../denetim/ALARM_OLAY_SECIMI_OB_2026-11-27.md).
+27 Kasım 2026. Karar ve sınırlar.
 
 - `summary.json`: 200 seri için arşiv/kod hash'leri, eski v2 eşitliği, önek kontrolleri, kanal ve politika/cooldown karşılaştırması. Araştırma koşusu anındaki hash'lerdir; daha sonra test/doküman eklenmesi bunların üzerine yazılmaz.
 - `examples.csv`: sınıf × taraf başına kronolojik ilk üç örnek; gerçekleşmiş getiriye göre seçilmez. Kaynak UTC mum açılış zamanını, önceden bilinen bölgeyi, OHLC ve diğer sebepleri içerir.

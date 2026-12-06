@@ -242,6 +242,8 @@ def panel_kalite(kayit) -> float:
 def panel_sembol(state) -> str:
     """State -> tek işaret (slot hücresinde yer kazanmak için)."""
     s = str(state or "").upper()
+    if s.startswith("BASARISIZ") or "GECERSIZ" in s:
+        return "⛔"
     if s.startswith("KIRILIM"):
         return "🚀"
     if s.startswith("RETEST"):
@@ -250,8 +252,6 @@ def panel_sembol(state) -> str:
         return "🏁"
     if s == "SIKISMA_GUCLENIYOR":
         return "⚡"
-    if s.startswith("BASARISIZ") or s.endswith("GECERSIZ"):
-        return "⛔"
     return "•"
 
 
@@ -472,8 +472,6 @@ def format_deferred_alert_summary(records: List[dict], toplam: int = None) -> st
         timeframe = _TF_KISA.get(str(record.get("timeframe") or "").lower(),
                                  str(record.get("timeframe") or ""))
         pattern = str(record.get("pattern_name") or "formasyon")
-        state = "" if tek_state else STATE_TR.get(str(record.get("state") or ""),
-                                                  str(record.get("state") or "izlemede"))
         try:
             quality = f"kalite {float(record.get('quality') or 0):.0f}"
         except (TypeError, ValueError):

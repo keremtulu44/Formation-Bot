@@ -2142,12 +2142,11 @@ class TelegramNotifier:
             ), data)
         quality = data.get('confidence_score', 0)
         price = data.get('critical_price_level', 0)
-        timestamp = data.get('timestamp', datetime.now())
+        timestamp = data.get('timestamp', datetime.now(ISTANBUL_TZ))
         break_dir = data.get('break_dir', 0)
         upper = data.get('upper_now', price)
         lower = data.get('lower_now', price)
         contraction = data.get('contraction', None)
-        retest_seen = data.get('retest_seen', True)
         upper_touches = data.get('upper_touches', None)
         lower_touches = data.get('lower_touches', None)
         age_bars = data.get('age_bars', None)
@@ -3109,6 +3108,13 @@ class TelegramNotifier:
             and data["ai_yorum_mesaji"].strip()
             and message.strip() == data["ai_yorum_mesaji"].strip()
         )
+        if stock:
+            from kap.runtime import kap_ipucu_ekle
+            message = kap_ipucu_ekle(
+                message,
+                stock,
+                skip_if_ai_mentions_kap=ai_mesaji_mi,
+            )
         # Güvenlik: 4096 kr üzeri istek Telegram'da 400 döner ve mesaj tamamen
         # kaybolurdu. Artık sınırına kırpılır ve logda iz bırakır.
         # Telegram sınırı UTF-16 birimidir (emoji 2 sayılır); kod noktası sayımı

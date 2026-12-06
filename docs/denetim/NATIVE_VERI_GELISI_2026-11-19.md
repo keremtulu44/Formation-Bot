@@ -133,7 +133,7 @@ sağlayıcı aralığıyla (`in_2_hour` / `in_4_hour`) üretilmiş native barlar
   replay'e alınmaz.
 - `tf_frame(..., legacy_resample=False)` 2h/4h için kendi `_2h.csv.gz` /
   `_4h.csv.gz` dosyasını ister; yoksa `FileNotFoundError` verir.
-- Eski [`DZ_REPLAY_SONUCLARI_2026-10-28.md`](../arastirma/DZ_REPLAY_SONUCLARI_2026-10-28.md)
+- Eski `DZ_REPLAY_SONUCLARI_2026-10-28.md`
   177 sembol / 708 seri sonucunu **1h'den türetilmiş** 2h/4h ile üretmiştir;
   tarihsel kayıt olarak kalır, native replay sonucu olarak **kabul edilmez**.
 - `arastirma_kosu.py` ve `dz_yukleme.py` strict native yüzeyleri hazırdır.
@@ -200,10 +200,10 @@ damgayı **Türkiye saati** kabul eder; sütun değerlerine dokunulmadı.
 | Belge | Rolü |
 |---|---|
 | [`TERMUX_BACKFILL.md`](../kurulum/TERMUX_BACKFILL.md) | Çekim/probe/pilot/tam koşu/doğrulama/push akışı |
-| [`NATIVE_TF_REPLAY_PLANI_2026-11-18.md`](../arastirma/NATIVE_TF_REPLAY_PLANI_2026-11-18.md) | Native replay kararı, kabul kriterleri ve veri sonrası durum |
+| `NATIVE_TF_REPLAY_PLANI_2026-11-18.md` | Native replay kararı, kabul kriterleri ve veri sonrası durum |
 | [`VERI_KAYNAGI_VE_TF_PLANI_2026-11-16.md`](../tasarim/VERI_KAYNAGI_VE_TF_PLANI_2026-11-16.md) §7 | Canlı üretim ↔ araştırma replay ayrımı |
-| [`GENEL_KONTROL_2026-11-18.md`](GENEL_KONTROL_2026-11-18.md) §12–13 | Kod zinciri ve bu veri gelişinin denetim kaydı |
-| [`DZ_REPLAY_SONUCLARI_2026-10-28.md`](../arastirma/DZ_REPLAY_SONUCLARI_2026-10-28.md) | Eski türetimli sonuçların legacy uyarısı |
+| `GENEL_KONTROL_2026-11-18.md` §12–13 | Kod zinciri ve bu veri gelişinin denetim kaydı |
+| `DZ_REPLAY_SONUCLARI_2026-10-28.md` | Eski türetimli sonuçların legacy uyarısı |
 | [`../README.md`](../README.md) | Belge haritası ve güncel durum tablosu |
 
 ---

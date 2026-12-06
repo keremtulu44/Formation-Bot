@@ -91,7 +91,7 @@ BAYAT_GUVENLI_KOMUTLAR = frozenset({
 # çıkamaz. bot/commands.py bu adları PUBLIC_COMMAND_EXTRA'dan ayrıca ayıklar;
 # dinleyici son savunma hattı olarak her iki giriş yolunda da uygular.
 DM_ONLY_KOMUTLARI = frozenset({
-    "ai", "yorum", "piyasa", "test", "sohbet",
+    "ai", "yorum", "piyasa", "haber", "test", "sohbet", "kap",
     # Beklenti notu ve piyasa genişliği kişisel araçlardır; gruba açılamaz.
     "not", "notlar", "not_sonuc", "not_sil", "genislik", "bolgeler",
 })
@@ -630,8 +630,8 @@ class TelegramCommandListener:
             if kod == 401:
                 return "HTTP 401 — TELEGRAM_BOT_TOKEN geçersiz (BotFather'dan yenileyin)"
             if kod == 409:
-                return ("HTTP 409 — aynı token'ı başka bir süreç de dinliyor; "
-                        "Termux/PC'de açık ikinci kopya varsa kapatın, aksi halde komutlar çalışmaz")
+                return ("HTTP 409 — aynı token'ı başka bir süreç dinliyor veya webhook hâlâ kayıtlı; "
+                        "ikinci kopyayı ve Telegram webhook kaydını kontrol edin, yoksa komutlar çalışmaz")
             if kod != 200:
                 logger.warning("Telegram backlog getUpdates beklenmeyen yanıt: HTTP %s", kod)
                 return False
@@ -724,8 +724,8 @@ class TelegramCommandListener:
         if kod == 401:
             return "HTTP 401 — TELEGRAM_BOT_TOKEN geçersiz (BotFather'dan yenileyin)"
         if kod == 409:
-            return ("HTTP 409 — aynı token'ı başka bir süreç de dinliyor; "
-                    "Termux/PC'de açık ikinci kopya varsa kapatın, aksi halde komutlar çalışmaz")
+            return ("HTTP 409 — aynı token'ı başka bir süreç dinliyor veya webhook hâlâ kayıtlı; "
+                    "ikinci kopyayı ve Telegram webhook kaydını kontrol edin, yoksa komutlar çalışmaz")
         if kod != 200:
             logger.warning(f"Telegram getUpdates beklenmeyen yanıt: HTTP {kod}")
             self._stop.wait(self._backoff)

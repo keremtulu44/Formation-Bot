@@ -54,7 +54,8 @@ def _ortam_sayi(ad: str, varsayilan: float) -> float:
     """
     try:
         ham = (os.environ.get(ad) or "").strip().replace(",", ".")
-        return float(ham) if ham else float(varsayilan)
+        deger = float(ham) if ham else float(varsayilan)
+        return deger if math.isfinite(deger) else float(varsayilan)
     except (TypeError, ValueError):
         return float(varsayilan)
 

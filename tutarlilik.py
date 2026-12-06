@@ -38,6 +38,9 @@ import math
 import time
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+_ISTANBUL_TZ = ZoneInfo("Europe/Istanbul")
 
 logger = logging.getLogger(__name__)
 
@@ -96,12 +99,17 @@ def denetle(kayit: Dict, df: Any, *, motor_kur: Optional[Callable[[str], Any]] =
         return {**temel, "sonuc": "veri_yok", "neden": "bar zamanı okunamadı"}
 
     try:
+        import pandas as pd
         index = df.index
-        if getattr(index, "tz", None) is not None and bar.tzinfo is None:
-            bar = bar.tz_localize(index.tz)
-        elif getattr(index, "tz", None) is None and bar.tzinfo is not None:
-            bar = bar.tz_convert(None)
-        gecmis = df[index <= bar]
+        bar_ts = pd.Timestamp(bar)
+        if getattr(index, "tz", None) is not None:
+            if bar_ts.tzinfo is None:
+                bar_ts = bar_ts.tz_localize(_ISTANBUL_TZ).tz_convert(index.tz)
+            else:
+                bar_ts = bar_ts.tz_convert(index.tz)
+        elif bar_ts.tzinfo is not None:
+            bar_ts = bar_ts.tz_convert(_ISTANBUL_TZ).tz_localize(None)
+        gecmis = df[index <= bar_ts]
     except Exception:  # noqa: BLE001 - bozuk indeks denetimi engeller
         return {**temel, "sonuc": "veri_yok", "neden": "indeks okunamadı"}
 
@@ -169,11 +177,14 @@ def gunluk(kayitlar: List[Dict], *, getir: Optional[Callable[[str, str], Any]] =
            geriye_gun: int = GERIYE_GUN, butce_sn: float = BUTCE_SN,
            motor_kur: Optional[Callable[[str], Any]] = None) -> Dict[str, Any]:
     """Son günlerin uyarılarını yeniden oynatır. Mesaj atmaz, dosya yazmaz."""
-    simdi = simdi or datetime.now()
+    simdi = simdi or datetime.now(_ISTANBUL_TZ)
+    simdi_ist = (
+        simdi.replace(tzinfo=_ISTANBUL_TZ) if simdi.tzinfo is None else simdi.astimezone(_ISTANBUL_TZ)
+    )
     if getir is None:
         from ileri_test import _varsayilan_getir as getir  # noqa: N806
 
-    esik = simdi - timedelta(days=max(1, int(geriye_gun)))
+    esik = simdi_ist - timedelta(days=max(1, int(geriye_gun)))
     adaylar: List[Dict] = []
     for kayit in kayitlar or []:
         if not isinstance(kayit, dict):
@@ -182,9 +193,10 @@ def gunluk(kayitlar: List[Dict], *, getir: Optional[Callable[[str, str], Any]] =
             bar = datetime.fromisoformat(str(kayit.get("bar")))
         except (TypeError, ValueError):
             continue
-        if bar.tzinfo is None and simdi.tzinfo is not None:
-            bar = bar.replace(tzinfo=simdi.tzinfo)
-        if bar >= esik:
+        bar_ist = (
+            bar.replace(tzinfo=_ISTANBUL_TZ) if bar.tzinfo is None else bar.astimezone(_ISTANBUL_TZ)
+        )
+        if bar_ist >= esik:
             adaylar.append(kayit)
     # En yeni önce: güncel uyarıların tutarlılığı daha değerli.
     adaylar.sort(key=lambda k: str(k.get("bar") or ""), reverse=True)
