@@ -1,12 +1,13 @@
 # Formation-Bot — Dokümantasyon Dizini
 
-> **Güncelleme:** 2026-12-06 — Eski/geçersiz tarihli denetim notları, tamamlanmış geçici planlar ve `docs/arsiv/` temizlendi; yalnızca aktif kullanımda, kurulumda, tasarımda ve araştırma yorumunda işe yarayan belgeler tutuldu. Kök dizindeki tüm test dosyaları `tests/` altına, `ornek_gorseller/` ise `docs/gorseller/ornek_kartlar/` altına taşındı.
+> **Güncelleme:** 2026-12-07 — Mimari HTML dosya gezgini yenilendi; deploy zinciri, GitHub Actions durumu, import grafiği ve yerel doküman bağlantıları yeniden denetlendi. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
 
 ## Hızlı Erişim
 
 - **Repo yapısı ve modül haritası:** [YAPI.md](YAPI.md) · [Mimari merkez](mimari/README.md) · [Etkileşimli import haritası](mimari/DOSYA_HARITASI.html)
 - **Kurulum ve canlıya alma:** [LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) · [RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) · [AI_API_ENV_REHBERI.md](kurulum/AI_API_ENV_REHBERI.md)
 - **Canlı sistemin son durumu (Aralık 2026):** [DEPLOY_KONTROL_2026-12-04.md](denetim/DEPLOY_KONTROL_2026-12-04.md) · [RENDER_LOG_2026-12-04.md](denetim/RENDER_LOG_2026-12-04.md)
+- **Deploy ve kaynak bağlantı denetimi (7 Aralık 2026):** [DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md](denetim/DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md)
 - **Tüm geçmiş replay ölçümleri tek dosyada:** [REPLAY_ANA_DERLEMESI.md](arastirma/REPLAY_ANA_DERLEMESI.md)
 
 ---
@@ -82,6 +83,7 @@
 | [denetim/HAFTA_SONU_DEPLOY_IMPORT_DENETIMI.md](denetim/HAFTA_SONU_DEPLOY_IMPORT_DENETIMI.md) | Hafta sonu gölge akışı ve `weekend_decisions` import/RLS denetimi |
 | [denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md](denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md) | 3 Aralık kapsamlı deploy ve proje taraması |
 | [denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md) | Canlı P6 alarm dengesi ve replay güvenilirliği denetimi |
+| [denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md](denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md) | Üç alarm yolunu, AI'ı, çapraz-yol tekilleştirmeyi, teslimatı ve kademeli doğrulamayı kapsayan temiz alarm planı |
 | [denetim/NATIVE_VERI_GELISI_2026-11-19.md](denetim/NATIVE_VERI_GELISI_2026-11-19.md) | Native 1h/2h/4h/1d veri akışı doğrulaması |
 | [denetim/NATIVE_TUTARLILIK.md](denetim/NATIVE_TUTARLILIK.md) | Native TF tutarlılık ölçümü |
 

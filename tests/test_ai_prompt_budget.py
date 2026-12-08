@@ -171,7 +171,7 @@ def test_stabil_deduplication_and_inline_distance():
         assert user.count("Stabil roller:") == 1
 
 
-def test_stage_6_compaction_preserves_kap_and_trigger_under_tight_cap():
+def test_budget_escalates_after_stage_6_to_preserve_kap_and_trigger():
     from ai_prompt.api_messages import _compose_user_payload
     from ai_prompt.kap_bridge import format_kap_for_prompt
 
@@ -209,9 +209,9 @@ def test_stage_6_compaction_preserves_kap_and_trigger_under_tight_cap():
         trigger=trig,
         max_user_chars=stage6_len,
     )
-    assert compacted["user_size"] == stage6_len
-    assert compacted["metadata"]["compaction_stage"] == 6
-    assert compacted["budget"]["compaction_stage"] == 6
+    assert compacted["user_size"] <= min(stage6_len, API_STANDARD_BUDGET.user_hard_max)
+    assert compacted["metadata"]["compaction_stage"] == 7
+    assert compacted["budget"]["compaction_stage"] == 7
     assert "Durum: dış yapı=" in compacted["user"]
     assert "<tetikleyici>" in compacted["user"]
     assert "FORMASYON_KIRILIM" in compacted["user"]

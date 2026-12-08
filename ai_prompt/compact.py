@@ -106,6 +106,56 @@ def _zone(z: dict) -> str:
     return f"{direction}{z.get('family', '?')} {_range(z)}{suffix}"
 
 
+def _prompt_zones(zones: list[dict], close: Any, *, limit: int = 3) -> tuple[list[dict], int]:
+    """Compact API render: merge overlapping same-direction zones and show nearest first."""
+    merged: list[dict] = []
+    for zone in zones:
+        try:
+            low, high = float(zone.get("lower")), float(zone.get("upper"))
+        except (TypeError, ValueError):
+            merged.append(dict(zone))
+            continue
+        candidate = dict(zone)
+        candidate["lower"], candidate["upper"] = low, high
+        index = 0
+        while index < len(merged):
+            item = merged[index]
+            overlaps = (
+                item.get("direction") == candidate.get("direction")
+                and item.get("family") == candidate.get("family")
+                and item.get("lower") is not None and item.get("upper") is not None
+                and float(candidate["lower"]) <= float(item["upper"])
+                and float(candidate["upper"]) >= float(item["lower"])
+            )
+            if not overlaps:
+                index += 1
+                continue
+            candidate["lower"] = min(float(candidate["lower"]), float(item["lower"]))
+            candidate["upper"] = max(float(candidate["upper"]), float(item["upper"]))
+            if candidate.get("state") != item.get("state"):
+                candidate["state"] = None
+            if bool(candidate.get("terminal")) != bool(item.get("terminal")):
+                candidate["terminal"] = False
+            merged.pop(index)
+        merged.append(candidate)
+    try:
+        price = float(close)
+    except (TypeError, ValueError):
+        price = None
+
+    def distance(zone: dict) -> float:
+        try:
+            low, high = float(zone["lower"]), float(zone["upper"])
+        except (KeyError, TypeError, ValueError):
+            return float("inf")
+        return 0.0 if price is not None and low <= price <= high else (
+            min(abs(price - low), abs(price - high)) if price is not None else 0.0
+        )
+
+    merged.sort(key=distance)
+    return merged[:limit], max(0, len(merged) - limit)
+
+
 def _pattern(p: dict) -> str:
     if p["status"] == "absent":
         return "Grafikte formasyon adayı yok."
@@ -121,6 +171,10 @@ def _pattern(p: dict) -> str:
             parts.append(f"kırılım {arrow}")
         elif p.get("state") in _FAILED_BREAK_STATES:
             parts.append(f"denenen yön {arrow}")
+    classic_dir = p.get("classic_direction")
+    classic_arrow = "↑" if classic_dir == "yukarı" else ("↓" if classic_dir == "aşağı" else "")
+    if classic_arrow and break_dir in {"yukarı", "aşağı"} and classic_dir != break_dir:
+        parts.append(f"klasik beklenti {classic_arrow}")
     quality = _num(p.get("quality"))
     if quality is not None:
         parts.append(f"kalite {int(round(quality))}/100")
@@ -159,12 +213,19 @@ def _drawn_context(tf: str, row: dict, year: int, compact_volume: int = 0,
     if row.get("chart_levels"):
         lines.append("Seviye: " + "; ".join(f"{x.get('label')} {_fmt(x.get('price'))}" for x in row["chart_levels"]) + ".")
     if row.get("zones"):
-        lines.append("Bölge: " + "; ".join(_zone(z) for z in row["zones"]) + ".")
+        zones = row["zones"]
+        omitted_zones = 0
+        if compact_volume >= 2:
+            zones, omitted_zones = _prompt_zones(zones, row.get("last_close"))
+        zone_line = "Bölge: " + "; ".join(_zone(z) for z in zones)
+        if omitted_zones:
+            zone_line += f"; {omitted_zones} uzak bölge özet dışı"
+        lines.append(zone_line + ".")
     lines.append(_pattern(row["pattern"]))
     delay = row.get("expected_delay_minutes")
     if delay is None:
         lines.append("Beklenen kapanış doğrulanamadı.")
-    elif delay:
+    elif delay >= 60:
         lines.append(f"Veri gecikmesi: {delay} dk.")
     if row.get("ob_status") or row.get("ob_quality") != "OK":
         lines.append(f"OB: {row.get('ob_status') or row.get('ob_quality')}; sonuç kısıtlı.")

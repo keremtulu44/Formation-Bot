@@ -543,7 +543,7 @@ def main() -> int:
             dm_msg = next(m["body"]["text"] for m in state.telegram_messages if str(m["body"]["chat_id"]) == "7770001")
             pub_msg = next(m["body"]["text"] for m in state.telegram_messages if str(m["body"]["chat_id"]) == "-1007770002")
             assert dm_msg == pub_msg, "Public mesajı DM'den farklı (metni_sigdir bozması?)"
-            assert dm_msg.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli)")
+            assert dm_msg.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
             assert "🧭 Genel Tablo" in dm_msg and "📍 Kritik Denge ve Seviyeler" in dm_msg
             assert "\n   " not in pub_msg, "Public AI paragrafı yapay 3-boşluk girintiye bölünmüş!"
             assert state.supabase_rows == [], "Gölge tablo kaldırıldı; Supabase'e yazılmamalı!"
