@@ -838,6 +838,9 @@ def _render_pattern(p: dict) -> str:
             text += f" Kırılım yönü: {break_dir}."
         elif p.get("state") in _FAILED_BREAK_STATES:
             text += f" Başarısız kırılım yönü: {break_dir}."
+    classic_dir = p.get("classic_direction")
+    if classic_dir in {"yukarı", "aşağı"} and break_dir in {"yukarı", "aşağı"} and classic_dir != break_dir:
+        text += f" Klasik beklenti: {classic_dir}."
     if p.get("contraction") is not None:
         text += f" Daralma %{sayi(100 * p['contraction'], 0)}."
     if p.get("upper_touches") is not None or p.get("lower_touches") is not None:
@@ -880,7 +883,7 @@ def _render_tf(tf: str, row: dict) -> list[str]:
     lines.append(_render_pattern(row["pattern"]))
     if row["expected_delay_minutes"] is None:
         lines.append("Beklenen son mum zamanı doğrulanamadı.")
-    elif row["expected_delay_minutes"]:
+    elif row["expected_delay_minutes"] >= 60:
         lines.append(f"Veri gecikmesi: {row['expected_delay_minutes']} dakika.")
     if row["ob_status"] or row["ob_quality"] != "OK":
         lines.append(f"OB: {row['ob_status'] or row['ob_quality']}; sonuç kısıtlı.")

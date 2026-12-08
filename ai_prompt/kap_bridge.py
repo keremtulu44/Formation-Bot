@@ -49,14 +49,10 @@ _INCOMPLETE_REASONS = frozenset({
 
 KAP_SYNTHESIS_INSTRUCTION = (
     "KAP VE MALİ BAĞLAM (`<ek_baglam ad=\"kap_baglam\">`)\n"
-    "- Haberi ayrı başlık açmadan iki başlığın içine (özellikle Genel Tablo) yedir; olası "
-    "etkisini teknik görünümle birlikte koşullu değerlendir.\n"
-    "- Teknikle haber/mali bağlam aynı yöndeyse destekleyici arka plan, ayrışıyorsa karşı risk "
-    "olarak yaz; birini diğerine ezdirme, kanıtlanmamış sebep-sonuç kurma.\n"
-    "- Bildirim alışkanlığını (seyrek/normal/sık) ve zamanlamayı (seans öncesi/sonrası, hafta sonu, "
-    "yaş) ağırlıkta gözet; seans dışı haberde ilk tepkiyle kapanışı ayır.\n"
-    "- Sözleşme/ciro oranı ve mali tablo varsa olduğu gibi kullan, kâr tahmini çıkarma; tablo/kur sınırı "
-    "varsa ölçek uydurma. Revizyon veya bekleyen bildirim varsa belirsizlik notu düş."
+    "- Haberi Genel Tablo'ya teknikle koşullu ekle; uyum destek, ayrışma risk; nedensellik kurma.\n"
+    "- Sıklık (seyrek/normal/sık), zaman (seans öncesi/sonrası, hafta sonu) ve yaşı gözet; seans dışı "
+    "tepkiyi kapanıştan ayır.\n"
+    "- Sözleşme/ciro oranı, mali tabloyu koru; kâr/ölçek uydurma. Revizyon/bekleyen varsa belirsizliği not et."
 )
 
 

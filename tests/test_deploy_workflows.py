@@ -147,6 +147,58 @@ def test_skipped_keepalive_is_explicit_in_job_summary(tmp_path):
     assert "GET /health çalıştırılmadı" in (tmp_path / "summary").read_text(encoding="utf-8")
 
 
+def _manual_deploy_fake_curl(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    curl = bin_dir / "curl"
+    curl.write_text('''#!/bin/bash
+method=GET
+out=''
+url=''
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -X) method="$2"; shift 2 ;;
+    -H|--max-time) shift 2 ;;
+    -w) shift 2 ;;
+    http*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+if [ "$method" = POST ]; then
+  printf '%s' called >> "$HOOK_CALLS"
+  printf 202
+  exit 0
+fi
+case "$url" in
+  */actions/workflows/ci.yml/runs*) printf '%s' "$CI_BODY" > "$out" ;;
+  */commits/main) printf '%s' "$MAIN_BODY" > "$out" ;;
+  *) exit 90 ;;
+esac
+''')
+    curl.chmod(0o755)
+    return bin_dir
+
+
+def _run_manual_deploy(tmp_path, body, *, ci_body, main_body):
+    bin_dir = _manual_deploy_fake_curl(tmp_path)
+    calls = tmp_path / "hook-calls"
+    return run_sh(
+        tmp_path,
+        body,
+        PATH=f"{bin_dir}:{os.environ['PATH']}",
+        REF="refs/heads/main",
+        HOOK="https://render.invalid/secret-hook",
+        REPOSITORY="owner/repo",
+        COMMIT_SHA="abc123",
+        GH_TOKEN="test-token",
+        RUNNER_TEMP=str(tmp_path),
+        CI_BODY=ci_body,
+        MAIN_BODY=main_body,
+        HOOK_CALLS=str(calls),
+    ), calls
+
+
 def test_manual_deploy_requires_main_and_secret(tmp_path):
     body = script(".github/workflows/deploy.yml", "- name: Manuel deploy tetikle")
     assert run_sh(tmp_path, body, REF="refs/heads/main", HOOK="").returncode != 0
@@ -154,6 +206,37 @@ def test_manual_deploy_requires_main_and_secret(tmp_path):
     workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
     assert "  push:" not in workflow
     assert "hook_url:" not in workflow
+    assert "actions: read" in workflow
+    assert "actions/workflows/ci.yml/runs" in workflow
+    assert "commits/main" in workflow
+
+
+def test_manual_deploy_requires_successful_ci_for_exact_current_main_sha(tmp_path):
+    body = script(".github/workflows/deploy.yml", "- name: Manuel deploy tetikle")
+    ci = '{"workflow_runs":[{"head_sha":"abc123","conclusion":"success"}]}'
+    main = '{"sha":"abc123"}'
+    result, calls = _run_manual_deploy(tmp_path, body, ci_body=ci, main_body=main)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls.read_text() == "called"
+    assert "202" in result.stdout
+
+
+def test_manual_deploy_blocks_without_green_exact_sha_ci(tmp_path):
+    body = script(".github/workflows/deploy.yml", "- name: Manuel deploy tetikle")
+    ci = '{"workflow_runs":[{"head_sha":"older-sha","conclusion":"success"}]}'
+    main = '{"sha":"abc123"}'
+    result, calls = _run_manual_deploy(tmp_path, body, ci_body=ci, main_body=main)
+    assert result.returncode != 0
+    assert not calls.exists()
+
+
+def test_manual_deploy_blocks_when_main_moves_after_ci(tmp_path):
+    body = script(".github/workflows/deploy.yml", "- name: Manuel deploy tetikle")
+    ci = '{"workflow_runs":[{"head_sha":"abc123","conclusion":"success"}]}'
+    main = '{"sha":"newer-sha"}'
+    result, calls = _run_manual_deploy(tmp_path, body, ci_body=ci, main_body=main)
+    assert result.returncode != 0
+    assert not calls.exists()
 
 
 @pytest.mark.parametrize("ready_body,expected", [

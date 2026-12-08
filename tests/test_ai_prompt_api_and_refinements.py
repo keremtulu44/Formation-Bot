@@ -145,7 +145,10 @@ def test_api_prompt_separates_cacheable_system_and_xml_user_payload(bimas, alark
     assert "<mtf_ozet>" in b1["user"] and "Yapı ve formasyon: 1s=" in b1["user"]
     assert "Son kapanmış mum RVOL:" in b1["user"]
     assert "Dış yapı durumu: aşağı geçişte." in b1["user"]
-    assert "Hacim motoru: hazır değil (sonuç çıkarılmaz); son mum RVOL=" in b1["user"]
+    assert "Hacim motoru: hazır değil (sonuç çıkarılmaz)." in b1["user"]
+    assert "son mum RVOL=" not in b1["user"]
+    assert "son_rvol=" not in b1["user"]
+    assert b1["user"].count("Son kapanmış mum RVOL:") == 1
     assert "Stabil destek: 390,00 (+%9,3)." in b1["user"]
     assert "Stabil roller: haftalık=hazır değil, günlük=hazır değil, 4s=satış zayıflıyor." in b1["user"]
     assert b1["user"].count("Stabil roller: haftalık=hazır değil, günlük=hazır değil, 4s=satış zayıflıyor.") == 1

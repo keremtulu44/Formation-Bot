@@ -147,13 +147,16 @@ def _build_mtf_panoramic_lines(packet: Mapping[str, Any]) -> list[str]:
             p_state = _label(PATTERN_STATES, str(pat.get("state") or ""))
             b_dir = pat.get("break_direction")
             arrow = "↑" if b_dir == "yukarı" else ("↓" if b_dir == "aşağı" else "")
-            pat_note = f", {pat['type']} ({p_state}{(' ' + arrow) if arrow else ''})"
+            classic_dir = pat.get("classic_direction")
+            classic_arrow = "↑" if classic_dir == "yukarı" else ("↓" if classic_dir == "aşağı" else "")
+            classic_note = f"; beklenti {classic_arrow}" if classic_arrow and b_dir in {"yukarı", "aşağı"} and classic_dir != b_dir else ""
+            pat_note = f", {pat['type']} ({p_state}{(' ' + arrow) if arrow else ''}{classic_note})"
 
         structure_parts.append(f"{label}={ext_state}{pat_note}")
 
-        rvol_str = _fmt_rvol(row.get("last_bar_rvol"))
-        if rvol_str:
-            vol_parts.append(f"{label}={rvol_str}")
+        rvol = _num(row.get("last_bar_rvol"))
+        if rvol is not None and (rvol >= 1.5 or rvol <= 0.5):
+            vol_parts.append(f"{label}={_fmt_rvol(rvol)}")
 
     out = ["<mtf_ozet>", "Yapı ve formasyon: " + " | ".join(structure_parts) + "."]
     if vol_parts:
@@ -224,8 +227,6 @@ def _rich_tf_lines(
         elif vol.get("status"):
             vol_text = str(vol["status"])
 
-        rvol_str = _fmt_rvol(row.get("last_bar_rvol"))
-
         if compact:
             parts = []
             if ext_state:
@@ -234,8 +235,6 @@ def _rich_tf_lines(
                 parts.append(f"iç yapı={int_state}")
             if vol_text:
                 parts.append(f"hacim={vol_text}")
-            if rvol_str:
-                parts.append(f"son_rvol={rvol_str}")
             if parts:
                 out.append("Durum: " + "; ".join(parts) + ".")
         else:
@@ -246,12 +245,7 @@ def _rich_tf_lines(
             elif int_state:
                 out.append(f"Dış yapı durumu: belirsiz. İç yapı: {int_state}.")
             if vol_text:
-                if rvol_str:
-                    out.append(f"Hacim motoru: {vol_text}; son mum RVOL={rvol_str}.")
-                else:
-                    out.append(f"Hacim motoru: {vol_text}.")
-            elif rvol_str:
-                out.append(f"Son mum RVOL: {rvol_str}.")
+                out.append(f"Hacim motoru: {vol_text}.")
 
     if tf == "4h":
         roles_str = _stabil_roles_text(row, include_h4=True)
@@ -539,7 +533,7 @@ def _compose_user_payload(
             tf,
             row,
             year,
-            compact_volume=(2 if stage >= 5 else 1 if stage >= 4 else 0),
+            compact_volume=2,
             baseline=packet["timeframes"]["1h"],
             history_bars=eff_history,
         )
@@ -666,7 +660,7 @@ def build_api_prompt(
     # sığmayan paket sağlayıcı katmanında yapısal etiketlerin ortasından kesilir.
     effective_user_max = min(effective_user_max, budget_profile.total_hard_max - utf16_len(system_text))
     if effective_user_max < 500:
-        raise ValueError("Sistem yönergesinden sonra kullanıcı verisi için yeterli prompt bütçesi yok.")
+        raise ValueError("API toplam prompt bütçesi aşıldı; sistem yönergesinden sonra kullanıcı verisine yer kalmadı.")
     base_extras = _normalize_extra_sections(extra_sections)
 
     def _extras_for_stage(stage: int) -> list[tuple[str, str]]:

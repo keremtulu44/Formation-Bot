@@ -190,7 +190,7 @@ def test_alarm_replaced_by_two_section_ai_card_on_dm_and_public(tmp_path, monkey
     pub_text = notifier.format_public_tekil(alert)
 
     assert dm_text == pub_text
-    assert dm_text.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli)")
+    assert dm_text.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
     assert "🧭 Genel Tablo" in dm_text
     assert "📍 Kritik Denge ve Seviyeler" in dm_text
     assert "Mevcut durum" not in dm_text and "Replay notu" not in dm_text

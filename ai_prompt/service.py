@@ -475,7 +475,9 @@ def format_ai_alarm_message(
     title_parts = [p for p in (stock, tf_tr, pattern) if p]
     header = "🤖 " + " · ".join(title_parts)
     if state_tr:
-        header += f" ({state_tr})"
+        direction = _normalize_direction_label(alert_data.get("direction") or alert_data.get("break_dir"))
+        arrow = {"yukarı": "↑", "aşağı": "↓"}.get(direction)
+        header += f" ({state_tr}{f' {arrow}' if arrow else ''})"
 
     close_val = alert_data.get("candle_close_price")
     if close_val is None:
@@ -784,11 +786,7 @@ def enrich_alarm_with_ai(
         "timeframe": tf,
         "state": state,
         "pattern_name": alert_data.get("pattern_name"),
-        "direction": _normalize_direction_label(
-            alert_data.get("direction")
-            if alert_data.get("direction") is not None
-            else alert_data.get("break_dir")
-        ),
+        "direction": _normalize_direction_label(alert_data.get("direction") or alert_data.get("break_dir")),
         "level": alert_data.get("critical_price_level"),
         "support_level": alert_data.get("support_level"),
         "break_price": alert_data.get("break_price"),
