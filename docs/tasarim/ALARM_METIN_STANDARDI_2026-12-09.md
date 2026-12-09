@@ -259,3 +259,21 @@ karşılığı:
   değil, sözleşme gereğidir (uydurma seviyeden iyidir).
 - Sentetik senaryolar gerçek üçgen kurucularına dayanır; rastgele fiyat yolu
   `_formasyon_tara_ayrintili` tarafından formasyon olarak tanınmıyor.
+
+### 4.5 Deploy sınırı (2026-12-09 denetimi)
+
+v3 sistem yönergesi 3.558 → 4.099–4.477 birime çıktı; kullanıcı paketine
+`7.500 − 4.477 = 3.023` birim kaldı. ApiWrapper giriş tavanı 7.500 karakter
+olduğu için KAP'lı bir alarm paketi bu bütçeye **sığmıyordu** ve
+`build_api_prompt` sert hata veriyordu (`fallback_to_plain_card`) — yani v3
+metni hiç üretilmiyordu.
+
+Düzeltme `ai_prompt/api_messages.py` içinde: KAP gövdesi artık sıkıştırma
+merdiveninin **parçası** (her aşamada üretilir, aşamayla kısalır), sığmayan
+opsiyonel bağlam `metadata["dropped_sections"]` ile **raporlanarak** düşer ve
+KAP bölümü düştüğünde sistem yönergesindeki KAP kuralları da düşer. Ölçüm:
+56 derlemede 26 sert hata → **0**; en dar kalan pay **+35** birim.
+
+Ayrıntı ve build/deploy hattının kalanı:
+[`docs/denetim/DEPLOY_DENETIMI_2026-12-09.md`](../denetim/DEPLOY_DENETIMI_2026-12-09.md).
+Kilit test: `tests/test_deploy_prompt_budget_guard.py`.

@@ -670,10 +670,13 @@ def build_api_prompt(
     if trigger is not None and not isinstance(trigger, Mapping):
         raise ValueError("trigger bir eşleme (dict) veya None olmalı")
 
+    # Varsayılan (aşama 0 dışı) kırpma 720: sözleşme testleri tam KAP gövdesi
+    # yerine bu sınırı referans alıyor; alıntı başlığı korunur.
     kap_info = format_kap_for_prompt(
         kap_context,
         as_of=packet.get("as_of"),
         max_age_gun=kap_max_age_gun,
+        max_section_chars=720,
     )
     system_text = _build_system_prompt(
         modality,
@@ -693,16 +696,28 @@ def build_api_prompt(
         raise ValueError("API toplam prompt bütçesi aşıldı; sistem yönergesinden sonra kullanıcı verisine yer kalmadı.")
     base_extras = _normalize_extra_sections(extra_sections)
 
+    # KAP gövdesi sıkıştırma merdiveninin PARÇASI olmalı: aşama 0'da tam gövde,
+    # sonraki aşamalarda giderek kısalan gövde. Eski davranışta ek yalnızca
+    # aşama >= 7'de ekleniyordu; yani bütçe darsa KAP hiç girmiyor, hiç
+    # girmeyince de (aşama ilerlemediği için) hiçbir zaman kısaltılmıyordu.
+    # Sonuç: canlıda KAP bloğu (ve sistem yönergesindeki KAP kuralları) tamamen
+    # düşebiliyor ya da tersine sert bütçe hatasına yol açabiliyordu.
+    # Aşama 0: tam gövde (küçük bağlam). Aşama ≥1: kırpma başlar. 640/720/560
+    # değerleri mevcut sözleşmelerle uyumlu: stage>=6 "kompakt başlık" ve
+    # stage>=7 "720 sınırı" davranışı korunur.
+    _KAP_STAGE_CAPS = (None, 720, 720, 720, 720, 720, 640, 720, 560)
+
     def _extras_for_stage(stage: int) -> list[tuple[str, str]]:
         info = kap_info
-        if kap_context is not None and stage >= 7:
-            cap = 560 if stage >= 8 else 720
-            info = format_kap_for_prompt(
-                kap_context,
-                as_of=packet.get("as_of"),
-                max_age_gun=kap_max_age_gun,
-                max_section_chars=cap,
-            )
+        if kap_context is not None:
+            cap = _KAP_STAGE_CAPS[min(max(stage, 0), len(_KAP_STAGE_CAPS) - 1)]
+            if cap is not None:
+                info = format_kap_for_prompt(
+                    kap_context,
+                    as_of=packet.get("as_of"),
+                    max_age_gun=kap_max_age_gun,
+                    max_section_chars=cap,
+                )
         if info["section_name"] and info["section_text"]:
             kap_pair = (info["section_name"], _escape_data_text(info["section_text"]))
             return [kap_pair, *[item for item in base_extras if item[0] != kap_pair[0]]]
@@ -752,6 +767,36 @@ def build_api_prompt(
                 extras = stage_extras
             if utf16_len(user_text) <= effective_user_max:
                 break
+
+    # Son çare: hâlâ sığmıyorsa OPSİYONEL bağlamı sırayla düşür. Zorunlu bloklar
+    # (meta/tetikleyici/karar_verisi/grafikler/replay) yerinde kalır; düşen
+    # bölümler `metadata["dropped_sections"]` içinde raporlanır. Tercih sırası:
+    # önce KAP gövdesi (yeniden üretilebilir, fiyat verisi değil), sonra diğer
+    # ekler. Böylece tek bir uzun KAP bildirimi alarm yorumunun tamamını düz
+    # kart yedeğine düşürmez.
+    dropped_extras: list[str] = []
+    if utf16_len(user_text) > effective_user_max and extras:
+        kap_adlari = {kap_info["section_name"]} if kap_context is not None and kap_info["section_name"] else set()
+        sira = [p for p in extras if p[0] in kap_adlari] + [p for p in extras if p[0] not in kap_adlari]
+        for pair in sira:
+            if utf16_len(user_text) <= effective_user_max:
+                break
+            deneme = [p for p in extras if p is not pair]
+            candidate = _compose_user_payload(
+                packet,
+                stage=used_stage,
+                history_bars=history_bars,
+                trigger=trigger,
+                include_rich_context=include_rich_context,
+                extra_sections=deneme,
+                compact_context=compact_context,
+                kap_state=kap_state,
+            )
+            if utf16_len(candidate) < utf16_len(user_text):
+                user_text = candidate
+                extras = deneme
+                dropped_extras.append(pair[0])
+
     if utf16_len(user_text) > effective_user_max:
         if utf16_len(system_text) + utf16_len(user_text) > budget_profile.total_hard_max:
             raise ValueError("API toplam prompt bütçesi aşıldı; veriler sessizce kesilmedi.")
@@ -771,6 +816,32 @@ def build_api_prompt(
         raise ValueError(
             f"API toplam prompt bütçesi aşıldı ({budget_report['total']['utf16']} > "
             f"{budget_report['total']['hard_max']})."
+        )
+
+    # Sistem yönergesindeki KAP kuralları yalnızca KAP gövdesi gerçekten
+    # gönderildiğinde anlamlıdır. Bölüm düştüyse yönerge de düşer; aksi halde
+    # model olmayan bir `<ek_baglam ad="kap_baglam">` bloğuna atıf yapmaya
+    # çalışır (v3 "kanıt yoksa yazma" kuralıyla çelişir).
+    kap_gonderildi = (
+        kap_context is not None
+        and any(name == kap_info["section_name"] for name, _ in extras)
+        and kap_info["section_name"] == "kap_baglam"
+    )
+    if kap_info["include_kap_rules"] and not kap_gonderildi:
+        system_text = _build_system_prompt(
+            modality,
+            include_kap_rules=False,
+            include_itiraz=include_itiraz,
+        )
+        budget_report = evaluate_api_budget(
+            system_text,
+            user_text,
+            budget=budget_profile,
+            effective_user_max=min(
+                budget_profile.user_hard_max,
+                budget_profile.total_hard_max - utf16_len(system_text),
+            ),
+            compaction_stage=used_stage,
         )
 
     return {
@@ -802,9 +873,12 @@ def build_api_prompt(
             "budget_profile": budget_profile.name,
             "compaction_stage": used_stage,
             "kap_status": kap_info["status"],
-            "kap_rules_included": bool(kap_info["include_kap_rules"]),
+            "kap_rules_included": bool(kap_info["include_kap_rules"] and kap_gonderildi),
             "kap_summary": kap_info["meta_summary"],
             "extra_section_tags": [name for name, _ in extras],
+            # Bütçe için bilinçli olarak düşürülen (gönderilmeyen) ek bölümler.
+            # Boş liste = tüm bağlam gönderildi. Gözlemlenebilirlik için.
+            "dropped_sections": dropped_extras,
             "kap_state": kap_state or "yok",
         },
     }

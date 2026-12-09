@@ -273,13 +273,22 @@ def test_fail_closed_guards_for_system_user_and_total_caps():
 def test_extended_budget_allows_large_extra_context():
     packet = _sample_packet()
     big_extra = "Ek teknik/makro not satırı. " * 120
-    with pytest.raises(ValueError, match="sessizce kesilmedi"):
-        build_api_prompt(
-            packet,
-            kap_context=_worst_kap_payload(),
-            extra_sections={"makro": big_extra},
-            budget="standard",
-        )
+    # 2026-12-09 deploy denetimi: standart bütçede sığmayan OPSİYONEL ek artık
+    # sessizce kesilmez ve paketi düşürmez; bölüm listeden çıkarılır ve
+    # `metadata["dropped_sections"]` içinde AÇIKÇA raporlanır. Zorunlu bloklar
+    # (meta/tetikleyici/karar_verisi/grafikler/replay) korunur.
+    std = build_api_prompt(
+        packet,
+        kap_context=_worst_kap_payload(),
+        extra_sections={"makro": big_extra},
+        budget="standard",
+    )
+    assert "makro" in std["metadata"]["dropped_sections"]
+    assert "Ek teknik/makro not satırı" not in std["user"]
+    assert std["budget"]["within_hard_cap"] is True
+    assert std["user_size"] <= API_STANDARD_BUDGET.user_hard_max
+    # Zorunlu bloklar düşmez.
+    assert "<karar_verisi>" in std["user"] and "<grafikler>" in std["user"]
     ext = build_api_prompt(
         packet,
         kap_context=_worst_kap_payload(),

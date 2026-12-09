@@ -520,20 +520,37 @@ def _shorten_chat_text(text: str, keep_chars: int) -> str:
 
 
 def _fit_api_wrapper_input(prompt: str, system: str | None) -> tuple[str, str | None]:
-    """/v1/ask için system+prompt toplamını wrapper'ın 7.500 karakter sınırında tut."""
+    """/v1/ask için system+prompt toplamını wrapper'ın 7.500 karakter sınırında tut.
+
+    Ölçüm UTF-16 kod birimidir: emoji (🧭 📊 ⚖️ 📌) tek Python karakteri ama
+    iki birim sayılır. Bu istemci fonksiyonu son savunma hattıdır; `len()` ile
+    saymak v3 alarm başlıklarında 100+ birimlik sessiz aşım bırakabiliyordu.
+    """
+    from .budget import utf16_len
+
     system_text = str(system or "")
     prompt_text = str(prompt)
-    if len(system_text) + len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
+    if utf16_len(system_text) + utf16_len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
         # System yönergesini mümkün olduğunca koru; taşma varsa mevcut kullanıcı
         # isteğine en azından yer bırak ve önce fazla uzun içeriği kısalt.
-        min_prompt_chars = min(len(prompt_text), 512)
+        min_prompt_chars = min(utf16_len(prompt_text), 512)
         system_budget = min(
-            len(system_text),
+            utf16_len(system_text),
             API_WRAPPER_MAX_INPUT_CHARS - min_prompt_chars,
         )
         system_text = _shorten_chat_text(system_text, system_budget)
-        prompt_budget = max(1, API_WRAPPER_MAX_INPUT_CHARS - len(system_text))
+        prompt_budget = max(1, API_WRAPPER_MAX_INPUT_CHARS - utf16_len(system_text))
         prompt_text = _shorten_chat_text(prompt_text, prompt_budget)
+        # Kırpma Python karakteriyle yapılır; emoji yoğun metinde iki birim/karakter
+        # farkı kalabilir. Son adımda UTF-16 tavanı kesin uygula.
+        while utf16_len(system_text) + utf16_len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
+            fazla = utf16_len(system_text) + utf16_len(prompt_text) - API_WRAPPER_MAX_INPUT_CHARS
+            if utf16_len(prompt_text) > fazla:
+                prompt_text = prompt_text[: max(1, len(prompt_text) - fazla)]
+            elif utf16_len(system_text) > fazla:
+                system_text = system_text[: max(1, len(system_text) - fazla)]
+            else:
+                break
     return prompt_text, system_text or None
 
 
