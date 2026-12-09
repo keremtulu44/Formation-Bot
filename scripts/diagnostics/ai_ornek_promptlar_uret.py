@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gerçek BIST verisinden <= 4000 karakter sınırı doğrulanmış 10 örnek AI API promptu üretir."""
+"""Gerçek BIST verisinden <= 4500 karakter sınırı doğrulanmış 10 örnek AI API promptu üretir."""
 from __future__ import annotations
 
 import sys
@@ -281,9 +281,11 @@ def generate_samples() -> list[dict[str, Any]]:
         )
         char_len = len(bundle["user"])
         u16_len = utf16_len(bundle["user"])
-        if char_len > 4000 or u16_len > 4000:
+        # v3: `<karar_verisi>` bloğu (~300–740 birim) eklendiği için örnek
+        # tavanı 4500'e çıktı; standart profil `user_hard_max` = 4800.
+        if char_len > 4500 or u16_len > 4500:
             raise AssertionError(
-                f"Örnek #{sc['no']} ({sc['symbol']}) 4000 karakter sınırını aştı: "
+                f"Örnek #{sc['no']} ({sc['symbol']}) 4500 karakter sınırını aştı: "
                 f"chars={char_len}, utf16={u16_len}"
             )
         built.append({**sc, "bundle": bundle, "chars": char_len, "utf16": u16_len})
@@ -296,11 +298,11 @@ def write_markdown(samples: list[dict[str, Any]], out_path: Path = OUT_MD) -> No
     sys_kap = next(s["bundle"]["system"] for s in samples if s["bundle"]["metadata"]["kap_rules_included"])
 
     md: list[str] = [
-        "# Formation-Bot — 10 Örnek AI API Promptu (`<veri_paketi>` ≤ 4000 Karakter)",
+        "# Formation-Bot — 10 Örnek AI API Promptu (`<veri_paketi>` ≤ 4500 Karakter)",
         "",
         "Bu belgedeki 10 örnek, `bot_data/` içindeki **gerçek BIST mum verileri** kullanılarak "
         "`build_api_prompt(..., budget='standard')` ile üretilmiştir. Standart bütçe profilinde "
-        "`user_hard_max = 4000` kuralı aktiftir; hiçbir `<veri_paketi>` **4.000 karakteri (ve 4.000 UTF-16 birimini) geçemez**.",
+        "`user_hard_max = 4800` kuralı aktiftir; hiçbir `<veri_paketi>` **4.500 karakteri (ve 4.500 UTF-16 birimini) geçemez**.",
         "",
         "## Özet Tablo",
         "",
@@ -315,7 +317,7 @@ def write_markdown(samples: list[dict[str, Any]], out_path: Path = OUT_MD) -> No
         stage = b["budget"]["compaction_stage"]
         md.append(
             f"| {s['no']} | **{s['symbol']}** | `{s['main_tf']}` | {kind} | `{kap_st}` | "
-            f"**{s['chars']}** / 4000 | {s['utf16']} | {stage} | ~{est_tok} |"
+            f"**{s['chars']}** / 4500 | {s['utf16']} | {stage} | ~{est_tok} |"
         )
 
     md.extend([
@@ -349,7 +351,7 @@ def write_markdown(samples: list[dict[str, Any]], out_path: Path = OUT_MD) -> No
             f"### Örnek {s['no']} — {s['title']}",
             "",
             f"- **Kullanılan `system` varyantı:** {sys_label}",
-            f"- **`<veri_paketi>` uzunluğu:** `{s['chars']}` karakter (`{s['utf16']}` UTF-16 birimi, tavan `4000`, sıkıştırma kademesi `{b['budget']['compaction_stage']}`)",
+            f"- **`<veri_paketi>` uzunluğu:** `{s['chars']}` karakter (`{s['utf16']}` UTF-16 birimi, tavan `4500`, sıkıştırma kademesi `{b['budget']['compaction_stage']}`)",
             "",
             "```xml",
             b["user"].rstrip("\n"),
@@ -367,7 +369,7 @@ def main() -> int:
     for s in samples:
         print(
             f"  #{s['no']:02d} {s['symbol']:<6} ({s['main_tf']}) -> "
-            f"chars={s['chars']:4d}/4000, utf16={s['utf16']:4d}/4000, "
+            f"chars={s['chars']:4d}/4500, utf16={s['utf16']:4d}/4500, "
             f"stage={s['bundle']['budget']['compaction_stage']}"
         )
     return 0

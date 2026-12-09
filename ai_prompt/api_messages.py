@@ -12,6 +12,8 @@ Tasarım ilkeleri:
      ve standart profilde kesinlikle <= 4000 karakter/UTF-16 birimdir:
        - `<meta>`: kaynak, kesit, veri ve grafik uyarıları
        - `<tetikleyici>`: (isteğe bağlı) canlı alarm tetikleyicisi ve nedenleri
+       - `<karar_verisi>`: yön, anormal hacim, MTF uyumu, bölge konumu, KAP
+         durumu ve YALNIZ VERİDEN seçilen eşikler (v3 karar iskeleti)
        - `<mtf_ozet>`: 1s, 2s, 4s ve 1g yapı, formasyon, son mum RVOL ve Stabil özeti
        - `<grafikler>`: 1H/2H/4H/1D çizili katmanlar + dış yapı + son mum RVOL
        - `<replay>`: ana TF bölge temas grupları ve Stabil günlük destek geçmişi
@@ -46,6 +48,7 @@ from .builder import (
 )
 from .compact import _drawn_context, _replay, _stabil, _time
 from .kap_bridge import KAP_SYNTHESIS_INSTRUCTION, format_kap_for_prompt
+from .karar import build_karar_verisi, render_karar_bloku
 
 API_PROMPT_VERSION = "api-v2"
 DEFAULT_MAX_USER_CHARS = API_STANDARD_BUDGET.user_hard_max
@@ -65,7 +68,7 @@ _MODALITY_NOTES = {
 
 _SAFE_TAG_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 _RESERVED_TAG_RE = re.compile(
-    r"<\s*(/?)\s*(ek_baglam|veri_paketi|tetikleyici|mtf_ozet|grafikler|replay|genel_arastirma|meta)\b([^>]*)>",
+    r"<\s*(/?)\s*(ek_baglam|veri_paketi|tetikleyici|mtf_ozet|grafikler|replay|genel_arastirma|meta|karar_verisi)\b([^>]*)>",
     re.IGNORECASE,
 )
 
@@ -386,12 +389,13 @@ def _normalize_extra_sections(
     return out
 
 
-# Sistem istemi bütçesi dar (hedef 3500, üst sınır 4000): yönerge bilerek kısa.
-ITIRAZ_INSTRUCTION = """EK BÖLÜM — İTİRAZ
-İki başlıktan sonra üçüncü başlık olarak tek satırda yaz:
-⚖️ En Güçlü İtiraz
-- Kurulumun tutmaması için verideki en güçlü nedeni yaz (hacim teyidi, OB/FVG yakınlığı, yapı, stabil).
-- En fazla 2 cümle ve 32 kelime; seviye uydurma. Gerçek itiraz yoksa bölümü yazma."""
+# v3 sözleşmede itiraz, KARAR/KANIT ile Eşikler ARASINDA üçüncü bölümdür.
+# Sistem istemi bütçesi dar (hedef 4600, üst sınır 5000): yönerge bilerek kısa.
+ITIRAZ_INSTRUCTION = """EK BÖLÜM — İTİRAZ (ZORUNLU DEĞİL)
+İki zorunlu bölümden (🧭 KARAR / 📊 KANIT) sonra, 📌 Eşikler'den ÖNCE tek satır başlıkla yaz:
+⚖️ İTİRAZ
+- Kurulumun tutmaması için verideki en güçlü TEK nedeni yaz (hacim teyidi, bölge yakınlığı, yapı, karşı bölge).
+- En fazla 2 cümle ve 36 kelime; yalnız `<karar_verisi>` izinli seviyeleri. Gerçek itiraz yoksa bölümü hiç yazma."""
 
 
 def _build_system_prompt(
@@ -474,6 +478,7 @@ def _compose_user_payload(
     include_rich_context: bool,
     extra_sections: Sequence[tuple[str, str]],
     compact_context: bool = False,
+    kap_state: str | None = None,
 ) -> str:
     year = pd.Timestamp(packet["as_of"]).tz_convert("Europe/Istanbul").year
     symbol = str(packet["symbol"])
@@ -517,8 +522,33 @@ def _compose_user_payload(
             lines.append(f"Grafik uyarısı ({'/'.join(timeframes)}): {_escape_data_text(warning)}.")
     lines.append("</meta>")
 
-    if trigger is not None:
-        lines.extend(_render_trigger(trigger, year))
+    trigger_lines = _render_trigger(trigger, year) if trigger is not None else []
+
+    # v3: karar iskeleti — yön, anormal hacim, MTF uyumu, bölge konumu,
+    # KAP durumu ve yalnız veriden seçilen eşikler. Model bunu yeniden
+    # hesaplamaz; uydurduğu seviye doğrulamada reddedilir.
+    karar = build_karar_verisi(packet, trigger, kap_state=kap_state)
+    # Karar verisi tetikleyicinin AYNI alanlarından üretilir; ikisini birlikte
+    # göndermek gereksiz tekrar ve bütçe israfıdır. Tetikleyici metni yalnız
+    # karar bloğu düşürüldüğünde (çok ağır sıkıştırma) gönderilir.
+    karar_bits = render_karar_bloku(karar)
+    if stage < 7:
+        # Tetikleyici bilgisi karar bloğunda yaşıyor (aynı alanlardan üretilir);
+        # ikinci kez göndermek bütçe israfı ve tekrar kaynağıdır.
+        lines.extend(karar_bits)
+    else:
+        # Sıkıştırma: karar + eşik satırları HER aşamada korunur (📌 Eşikler
+        # zorunlu bölümdür ve yalnız veriden gelir). Yorum/izinli liste düşer.
+        keep = [line for line in karar_bits
+                if line.startswith(("<karar_verisi", "Tetik:", "Kapanış:", "Veri durumu:"))]
+        threshold_lines = [line for line in karar_bits if line.startswith("- ")]
+        if threshold_lines:
+            keep.append("Eşikler:")
+            keep.extend(threshold_lines)
+        else:
+            keep.append("Eşik yok; 📌 Eşikler altına 'eşik yok' yaz.")
+        keep.append("</karar_verisi>")
+        lines.extend(keep)
 
     if include_rich_context:
         lines.extend(_build_mtf_panoramic_lines(packet))
@@ -678,6 +708,19 @@ def build_api_prompt(
             return [kap_pair, *[item for item in base_extras if item[0] != kap_pair[0]]]
         return list(base_extras)
 
+    karar_verisi = build_karar_verisi(
+        packet, trigger, kap_state=str((kap_info.get("meta_summary") or {}).get("durum") or "") or None
+    )
+    seviye_listesi = sorted({level.price for level in karar_verisi.allowed_levels})
+    kapanis_listesi = sorted(
+        {value for value in (karar_verisi.close, _num((trigger or {}).get("close")),
+                             _num((trigger or {}).get("candle_close_price")),
+                             _num((trigger or {}).get("close_price")))
+         if value is not None}
+    )
+    kap_state = str((kap_info.get("meta_summary") or {}).get("durum") or "")
+    if kap_info.get("status") == "beklemede":
+        kap_state = "dogrulanamadi"
     extras = _extras_for_stage(0)
     used_stage = 0
     user_text = _compose_user_payload(
@@ -688,6 +731,7 @@ def build_api_prompt(
         include_rich_context=include_rich_context,
         extra_sections=extras,
         compact_context=compact_context,
+        kap_state=kap_state,
     )
     if utf16_len(user_text) > effective_user_max:
         for stage in range(1, 9):
@@ -700,6 +744,7 @@ def build_api_prompt(
                 include_rich_context=include_rich_context,
                 extra_sections=stage_extras,
                 compact_context=compact_context,
+                kap_state=kap_state,
             )
             if utf16_len(candidate) < utf16_len(user_text):
                 user_text = candidate
@@ -737,10 +782,15 @@ def build_api_prompt(
         "user_size": utf16_len(user_text),
         "budget": budget_report,
         "expected_sections": (
-            ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler", "⚖️ En Güçlü İtiraz")
+            ("🧭 KARAR", "📊 KANIT", "⚖️ İTİRAZ", "📌 Eşikler")
             if include_itiraz
-            else ("🧭 Genel Tablo", "📍 Kritik Denge ve Seviyeler")
+            else ("🧭 KARAR", "📊 KANIT", "📌 Eşikler")
         ),
+        # v3: doğrulayıcı yalnız bu seviyelerin (ve kapanışın) yazılmasına izin verir.
+        # Bölge kenarları, yapı seviyeleri, kırılan seviye ve tetikteki kapanış
+        # da izinlidir: kartın KANIT maddeleri bunları alıntılar.
+        "allowed_levels": seviye_listesi,
+        "close_values": kapanis_listesi,
         "metadata": {
             "symbol": packet.get("symbol"),
             "as_of": packet.get("as_of"),
@@ -755,8 +805,14 @@ def build_api_prompt(
             "kap_rules_included": bool(kap_info["include_kap_rules"]),
             "kap_summary": kap_info["meta_summary"],
             "extra_section_tags": [name for name, _ in extras],
+            "kap_state": kap_state or "yok",
         },
     }
+
+
+def _karar_for_levels(packet: Mapping[str, Any], trigger: Mapping[str, Any] | None):
+    """`build_api_prompt` içinde karar iskeletini bir kez üret (tekrar hesap yok)."""
+    return build_karar_verisi(packet, trigger)
 
 
 def to_openai_messages(bundle: Mapping[str, Any]) -> list[dict[str, str]]:

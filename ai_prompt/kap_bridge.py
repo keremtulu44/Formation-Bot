@@ -49,7 +49,7 @@ _INCOMPLETE_REASONS = frozenset({
 
 KAP_SYNTHESIS_INSTRUCTION = (
     "KAP VE MALİ BAĞLAM (`<ek_baglam ad=\"kap_baglam\">`)\n"
-    "- Haberi Genel Tablo'ya teknikle koşullu ekle; uyum destek, ayrışma risk; nedensellik kurma.\n"
+    "- Haberi 🧭 KARAR ve 📊 KANIT ile koşullu birleştir (uyum destek, ayrışma risk); nedensellik kurma.\n"
     "- Sıklık (seyrek/normal/sık), zaman (seans öncesi/sonrası, hafta sonu) ve yaşı gözet; seans dışı "
     "tepkiyi kapanıştan ayır.\n"
     "- Sözleşme/ciro oranı, mali tabloyu koru; kâr/ölçek uydurma. Revizyon/bekleyen varsa belirsizliği not et."

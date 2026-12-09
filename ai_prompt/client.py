@@ -1598,6 +1598,8 @@ class AIClientRouter:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
         usr_prompt = str(bundle["user"])
         sys_prompt = str(bundle.get("system") or "") or None
+        allowed_levels = bundle.get("allowed_levels")
+        close_values = bundle.get("close_values")
         if not usr_prompt.strip():
             raise ValueError("prompt boş olamaz")
         if max_total_seconds is not None and (not math.isfinite(max_total_seconds) or max_total_seconds <= 0):
@@ -1705,6 +1707,8 @@ class AIClientRouter:
             self._clear_cooldown(provider)
             parsed = parse_ai_response(
                 text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
+                allowed_levels=allowed_levels,
+                close_values=close_values,
                 accept_unstructured=accept_unstructured,
             )
             last_parsed = parsed

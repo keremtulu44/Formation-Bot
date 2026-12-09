@@ -1,4 +1,4 @@
-"""Alarm denetimi: iki başlıklı 120-kelime AI çıktısı, eksiksiz koruma ve TF kapanış sırası."""
+"""Alarm denetimi: v3 karar/kanıt/eşik çıktısı, 140 kelime tavanı ve TF kapanış sırası."""
 import json
 
 import pytest
@@ -19,19 +19,21 @@ from test_ai_live_integration import (
 from test_notification_delivery import _bar, alert, owner
 
 
-def test_unified_system_prompt_enforces_two_headings_zero_fluff_and_120_word_cap():
+def test_unified_system_prompt_enforces_decision_sections_zero_fluff_and_140_word_cap():
     for modality in ("text_only", "multimodal"):
         system = _build_system_prompt(modality, include_kap_rules=True)
-        assert "🧭 Genel Tablo" in system
-        assert "📍 Kritik Denge ve Seviyeler" in system
-        assert "90–100 kelime" in system and "120 kelime" in system
-        assert "SIFIR EDEBİYAT KURALI" in system
+        assert "🧭 KARAR" in system
+        assert "📊 KANIT" in system
+        assert "📌 Eşikler" in system
+        assert "60–110 kelime" in system and "140" in system
+        assert "SIFIR EDEBİYAT, SIFIR TEKRAR" in system
         assert "CHoCH" in system and "BOS" in system
+        assert "<karar_verisi>" in system
         assert utf16_len(system) <= API_STANDARD_BUDGET.system_hard_max
 
 
-def test_word_limit_does_not_slice_sentences_and_rejects_over_120_words():
-    assert API_MAX_WORDS == 120
+def test_word_limit_does_not_slice_sentences_and_rejects_over_140_words():
+    assert API_MAX_WORDS == 140
     assert parse_ai_response(VALID_AI_REPLY)["ok_for_telegram"]
     parsed = parse_ai_response(OVERLONG_AI_REPLY)
     assert not parsed["ok_for_telegram"]
@@ -41,11 +43,11 @@ def test_word_limit_does_not_slice_sentences_and_rejects_over_120_words():
 
 def test_blank_paragraphs_cannot_hide_words_or_unsafe_directives():
     text = (
-        "Genel Tablo\nilk paragraf\n\n"
-        + "durum " * 115
-        + "\n\nKritik Denge ve Seviyeler\nhemen al"
+        "KARAR\nilk paragraf\n\n"
+        + "durum " * 140
+        + "\n\nKANIT\n• ara madde\n\nEşikler\nhemen al"
     )
-    checked = validate_ai_commentary(text, min_words=1, max_words=120)
+    checked = validate_ai_commentary(text, min_words=1, max_words=140)
     assert "cok_uzun" in checked["warnings"]
     assert "yasak_tavsiye_veya_kesin_tahmin" in checked["warnings"]
     assert not parse_ai_response(text)["ok_for_telegram"]
@@ -71,12 +73,14 @@ def test_enrichment_sends_human_direction_and_breakout_levels_in_trigger(monkeyp
     )
     assert bundles[0]["metadata"]["has_trigger"] is True
     assert bundles[0]["metadata"]["compact_context"] is True
-    assert "state: KIRILIM_TEYITLI" in bundles[0]["user"]
-    assert "direction: yukarı" in bundles[0]["user"]
-    assert "break_price: 415,00" in bundles[0]["user"]
+    # v3: tetikleyici alanları karar bloğunda okunur biçimde taşınır.
+    assert "Kırılım teyitli" in bundles[0]["user"]
+    assert "yön ↑" in bundles[0]["user"]
+    assert "415,00" in bundles[0]["user"]
+    assert "<karar_verisi>" in bundles[0]["user"]
 
 
-def test_over_120_words_but_telegram_safe_ai_reply_is_kept(monkeypatch):
+def test_over_140_words_but_telegram_safe_ai_reply_is_kept(monkeypatch):
     import test_ai_live_integration as integration
 
     monkeypatch.setattr(integration, "VALID_AI_REPLY", OVERLONG_AI_REPLY)
@@ -129,15 +133,18 @@ def test_event_time_uses_istanbul_day_and_legacy_fallback():
 
 def test_telegram_ai_body_collapses_inner_blank_lines_and_rejects_missing_heading():
     text = (
-        "**Genel Tablo**\nKırılım aşağı.\n\n1g yapı yukarı geçişte.\n\n"
-        "## Kritik Denge ve Seviyeler:\n288,25 üzeri kapanış görünümü geçersizleştirir.\n\n267,75 +OB ilk destek."
+        "**KARAR**\nKırılım aşağı.\n\n1g yapı yukarı geçişte.\n\n"
+        "## Kanıt:\n288,25 üzeri kapanış görünümü geçersizleştirir.\n\n"
+        "• Hacim normal.\n\n### Eşikler\n• 267,75 +OB ilk destek."
     )
     assert format_telegram_ai_body(text) == (
-        "🧭 Genel Tablo\nKırılım aşağı. 1g yapı yukarı geçişte.\n\n"
-        "📍 Kritik Denge ve Seviyeler\n288,25 üzeri kapanış görünümü geçersizleştirir. 267,75 +OB ilk destek."
+        "🧭 KARAR\nKırılım aşağı. 1g yapı yukarı geçişte.\n\n"
+        "📊 KANIT\n• 288,25 üzeri kapanış görünümü geçersizleştirir.\n"
+        "• Hacim normal.\n\n"
+        "📌 Eşikler\n• 267,75 +OB ilk destek."
     )
     with pytest.raises(ValueError):
-        format_telegram_ai_body("Genel Tablo\nEksik ikinci başlık")
+        format_telegram_ai_body("KARAR\nEksik ikinci başlık")
 
 
 @pytest.mark.parametrize("tf,label", [("1h", "1 saat"), ("2h", "2 saat"), ("4h", "4 saat"), ("1d", "Günlük")])
@@ -151,8 +158,8 @@ def test_compact_alarm_is_readable_prose_for_dm_and_public(tf, label):
     assert f"🤖 BIMAS · {label} ·" in message
     assert "Kapanış: 421,50 TL" in message
     assert payload["bar_metni"] in message
-    assert message.count("🧭 Genel Tablo") == message.count("📍 Kritik Denge ve Seviyeler") == 1
-    assert "410,75 altı 4s kapanış" in message
+    assert message.count("🧭 KARAR") == message.count("📊 KANIT") == message.count("📌 Eşikler") == 1
+    assert "423,50 altı" in message
     assert "AI_SONUC" not in message
     assert message.endswith("yatırım tavsiyesi değildir")
     assert _ai_duzyazi_mesaji_mi(message)

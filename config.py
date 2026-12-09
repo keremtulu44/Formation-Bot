@@ -1085,7 +1085,7 @@ AI_ALARM_KUYRUK_DIZINI = os.getenv("AI_ALARM_KUYRUK_DIZINI", "").strip()
 # kısa biçimde gider: sayılar + en iyi adaylar + komut işaretleri. Slot ızgarası,
 # cache/fetch teşhisi ve huni satırları `/panel`, `/durum`, `/akis` komutlarında
 # kalır. 0 = eski uzun biçim (davranış birebir korunur).
-# AI alarm kartındaki "⚖️ En Güçlü İtiraz" bölümü (en fazla 2 cümle). 0 = kapalı.
+# AI alarm kartındaki "⚖️ İTİRAZ" bölümü (en fazla 2 cümle / 36 kelime). 0 = kapalı.
 AI_ITIRAZ = _env_bayrak("AI_ITIRAZ", "1")
 OZET_SAKIN = _env_bayrak("OZET_SAKIN", "1")
 # Sakin özette bölüm başına gösterilecek en fazla madde (teyit/retest/sıkışma).
