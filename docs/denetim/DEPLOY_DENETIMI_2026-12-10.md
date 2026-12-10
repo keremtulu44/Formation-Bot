@@ -2,16 +2,16 @@
 
 ## Hüküm
 
-Kod deposundaki deploy zinciri tutarlı; ancak checkout'tan **bu çalışma ağacının
-canlıya dağıtıldığını** çıkaramayız. GitHub Actions'ın güncel main CI koşusu ve
-keep-alive `/health` çağrısı doğrulandı; Render Dashboard ayarları/commit SHA'sı
-ve sır yapılandırması bu oturumda doğrulanamadı. Mevcut çalışma ağacı hâlâ commit
-edilmemiş; bu değişiklikler CI veya Render tarafından henüz görülmüyor.
+Kod deposundaki deploy zinciri tutarlı; PR head üzerinde CI kapısı yeşil. Ancak
+checkout'tan **bu değişikliklerin Render canlıya dağıtıldığını** çıkaramayız.
+GitHub Actions CI ve keep-alive `/health` çağrısı doğrulandı; Render Dashboard
+ayarları/commit SHA'sı ve sır yapılandırması bu oturumda doğrulanamadı. PR #71
+merge öncesi, canlı deploy sonrası doğrulama ayrıca gereklidir.
 
 | Kapı | Durum | Kanıt / sınır |
 |---|---|---|
-| Kaynak ağacı | ⚠️ Deploy adayı değil | Aktif dal `arena/38a9724a-formation-bot`; HEAD `a2c1c3f` (`origin/main` ile aynı taban). 20 çalışma ağacı değişikliği var; commit/push/deploy yapılmadı. |
-| CI | ✅ GitHub main + yerel hedefler | GitHub CI run **48483525966** (`a2c1c3f`, 10 Ara 05:57Z) tüm 13 ana adımıyla başarılı; önceki yerel tam pytest **6.371 passed, 43 skipped** (mevcut çalışma ağacı bu CI run'ında yok). |
+| Kaynak ağacı | ✅ PR CI kapısından geçti | Aktif dal `arena/38a9724a-formation-bot`; değişiklikler `49f1413` ve import haritası düzeltmesi `b06423a` olarak commit edildi; PR #71 açıldı. CI başarılı; merge bekliyor. Render deploy sonucu ayrıca doğrulanmalı. |
+| CI | ✅ PR head üzerinde | PR #71 head `b06423aee00a017f576411b696f49750dc403f30`; CI run **48629429495** ve ikinci PR run **48629418398** tam başarı. 13 adım (Python 3.12 install, Ruff, import map, pytest, doctor, regression, HTTP smoke) yeşil. |
 | Import haritası | ✅ Düzeltildi | İlk `python scripts/dosya_haritasi.py --check` eski HTML nedeniyle başarısızdı. Harita yeniden üretildi: **633 Python dosyası / 2.348 yerel import bağı**; tekrar `--check` başarılı. Bu kapı düzeltilmeden CI kırmızıya düşecekti. |
 | Build sözleşmesi | ✅ Kodda eşleşiyor | `.python-version=3.12`; Render ve CI `bash scripts/install_deploy_dependencies.sh` kullanıyor; betik canlı requirements kurup `pip check` yapıyor. Yerel yorumlayıcı 3.11.2 olduğundan gerçek Render/CI Python 3.12 build'i bu oturumda yeniden koşulmadı. |
 | Runtime/health | ✅ Yerel smoke | `python main.py` smoke testi CI'da `/health`, `/ready`, `/test` ve commit bilgisini kontrol ediyor. Bu oturumda CI'nin offline doctor/grafik adımları da tekrarlandı. Gerçek Render örneği değil. |
@@ -20,7 +20,7 @@ edilmemiş; bu değişiklikler CI veya Render tarafından henüz görülmüyor.
 
 ## Zincir, başlangıçtan doğrulamaya
 
-1. **Kaynak ve branch:** Normal yol feature branch → PR → `main`. CI workflow'u `main`/`arena/**` push, PR ve manuel dispatch'te çalışır. Yerel çalışma ağacı temiz değil ve `main`'in üstünde commit yok.
+1. **Kaynak ve branch:** Normal yol feature branch → PR → `main`. CI workflow'u `main`/`arena/**` push, PR ve manuel dispatch'te çalışır. PR #71'in iki commit'i aktif dalda push'landı ve CI geçti; merge öncesi `main` hâlâ `a2c1c3f` tabanındadır.
 2. **CI kapısı:** Ubuntu 24.04 / Python `.python-version` ile seçilir; ortak install script, Ruff, import-map check, tam pytest, offline grafik doktoru, bağımsız regresyonlar ve `main.py` health smoke çalışır. Workflow test ortamında Telegram/Supabase sırlarını boşaltıp geçici data/log klasörleri kullanır.
 3. **Render build:** `render.yaml` build `bash scripts/install_deploy_dependencies.sh`, start `python main.py`, health path `/health`, auto-deploy trigger `checksPass` tanımlıyor. Bu yalnız Blueprint'tir; var olan Render servisine uygulanmış olduğu anlamına gelmez.
 4. **Start/readiness:** Render `PORT` ile HTTP server ana tarama döngüsünden önce açılır. `/health` liveness ve commit/branch bilgisi verir; normal durumda 200. `/ready` startup tamamlanana kadar 503 döner. Dolayısıyla Render'ın `/health` kontrolünün yeşil olması ilk taramanın, provider erişiminin veya Telegram tesliminin tamamlandığını kanıtlamaz.
@@ -37,23 +37,28 @@ GitHub Actions API erişimi bu denetimde çalıştı: main CI run **48483525966*
 başladı ve build/install, Ruff, import haritası, pytest, offline doktor, bağımsız
 regresyonlar ve `/health` smoke dahil bütün adımlar `success` oldu. Keep-alive
 run **48478446825** 05:17Z'de gerçek `/health` ping adımını başarıyla tamamladı.
-Bunlar en son görünen main CI ve ping kanıtıdır; Render Deploys'teki deploy SHA,
-Dashboard branch/`After CI Checks Pass` ayarı veya `/ready` canlı sonucu değildir.
-GitHub secret ve branch-protection API sorguları integration için HTTP 403 verdi;
-secret adları/değerleri deşifre edilmedi. Bu yüzden bu bilgiler ve Render canlı
-commit'i hâlâ doğrulanamaz. `render.yaml` veya yerel testlerden varsayım yapmak
+Bunlar main tabanındaki son CI ve ping kanıtlarıdır. PR #71 için ayrıca CI
+run'ları **48629429495** ve **48629418398**, head `b06423a` üzerinde tüm adımlarla
+başarılıdır. Render Deploys'teki deploy SHA, Dashboard branch/`After CI Checks
+Pass` ayarı veya `/ready` canlı sonucu ise doğrulanmış değildir. GitHub secret ve
+branch-protection API sorguları integration için HTTP 403 verdi; secret adları/
+değerleri deşifre edilmedi. Bu yüzden canlı ayarları ve Render commit'i hâlâ
+bilinmiyor. `render.yaml` veya yeşil GitHub health ping'inden varsayım yapmak
 hatalı olur.
 
 **Kabul kapısı:** GitHub Actions'ta aynı `main` commit'inin CI sonucu ve Render
 Deploys'te aynı commit için başarılı deploy görülmeli; `/health.commit` ve
 startup sonrasında `/ready` ayrıca eşleşmeli.
 
-### P1 — Mevcut dal henüz CI/deploy adayı değil
+### P1 — PR CI geçti; merge ve canlı deploy doğrulaması bekliyor
 
-HEAD, `main` ile ortak `a2c1c3f` tabanında; önceki alarm/prompt bütçesi işleri ve
-denetim belgeleri dahil şu an **30 yol** (26 tracked değişiklik + 4 yeni dosya)
-çalışma alanında duruyor. Bunlar GitHub'a gitmedi. GitHub CI'nın bu yerel
-sonuçları bildiği veya Render'ın bu değişiklikleri dağıttığı iddia edilemez.
+İlk PR CI denemeleri import haritası kontrolünde durdu: Python kaynaklarına
+önceki uygulama değişiklikleri eklenmişti ancak üretilmiş `DOSYA_HARITASI.html`
+aynı SHA'da güncel değildi. Harita `python scripts/dosya_haritasi.py` ile
+633 Python dosyası / 2.350 import bağına yenilendi ve `--check` tekrar başarılı
+oldu. Güncellenen PR head `b06423a` üzerinde CI'nin 13 adımının tamamı geçti.
+PR #71 şu anda merge için hazırdır; bu, Render'ın deploy ettiği anlamına gelmez.
+Merge sonrası canlı commit ve startup `/ready` ayrıca doğrulanmalıdır.
 
 ### P2 — Geçici disk nedeniyle restart/deploy'da bekleyen iş kaybı
 
@@ -113,14 +118,19 @@ Python 3.12 ortamını veya secret'ları doğrulamış sayılmaz.
 ## Denetimde yapılanlar ve tekrar komutları
 
 - `python scripts/dosya_haritasi.py` ve `python scripts/dosya_haritasi.py --check`
-  — 633 dosya / 2.348 import; check başarılı.
+  — 633 dosya / 2.350 import; check başarılı (PR'de güncel map).
 - CI offline doktor ve grafik assertions — başarılı; 0 FAIL; 94 OK / 10 uyarı.
 - Deployment hedef testleri (`test_deploy_workflows`, `test_render_runtime`,
   `test_deploy_check`, bildirim/restart/shutdown/missed digest/nightly/keepalive)
   — **204 passed**.
-- Tam test paketi — **6.371 passed, 43 skipped**. Sonraki noktasal doküman ve
-  üretilmiş map güncellemesi için `ruff check .`, deployment hedef paketi ve map
-  check ayrıca tekrarlandı.
+- PR head `b06423a` üzerinde GitHub CI: Python 3.12 kurulumundan başlayarak tüm
+  13 ana adım, tam pytest, Ruff, import-map, offline doktor/grafik, bağımsız
+  regresyonlar ve Render HTTP smoke — başarılı (**run 48629429495**, 15m 08s).
+  Eşzamanlı ikinci PR run'ı da başarılı (**48629418398**).
+- PR öncesi çalışma ağacındaki tam test taraması: **6.373 passed, 43 skipped,
+  1 failed** (compact-context testi daha sıkı yeni bütçeye göre ayarlanmamıştı).
+  Girdi, kompakt label farkını test edecek biçimde düzeltildi; ilgili test ve son
+  prompt/chat regresyon paketi hedefli tekrarda geçti.
 - `ruff check .`, `git diff --check`, Python compile checks — başarılı.
 - Gerçek `/test`, webhook update, Telegram mesajı, Supabase yazımı, AI sağlayıcı
   çağrısı veya Render deploy'u **çalıştırılmadı**.
