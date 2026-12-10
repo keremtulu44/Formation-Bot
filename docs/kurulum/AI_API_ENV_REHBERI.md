@@ -60,8 +60,8 @@ Ana API başarısızsa 600 saniyelik cooldown uygulanır, sonra Gemini #1 ve #2 
 
 ## 3. Çalışma Akışı ve Bildirim Standardı
 
-1. Alarm tetiklendiğinde (Klasik Formasyon, Stabil 4s Geri Alım veya Domain) veya özel DM'den `/ai HISSE [TF]` (kısayol: `/yorum HISSE [TF]`) istendiğinde bot 1s/2s/4s/1g kapalı mumlarını, bölgeleri (`OB`/`FVG`/`Stabil`), hacmi ve KAP arşivini tek bir sıfır-PNG veri paketinde (`<= 4000` karakter) birleştirir.
-2. İki net başlık (`🧭 Genel Tablo` ve `📍 Kritik Denge ve Seviyeler`), 90–100 kelime hedef (en fazla 120 kelime) ve sıfır-edebiyat kuralıyla sentez üretilir.
+1. Alarm tetiklendiğinde (Klasik Formasyon, Stabil 4s Geri Alım veya Domain) veya özel DM'den `/ai HISSE [TF]` (kısayol: `/yorum HISSE [TF]`) istendiğinde bot 1s/2s/4s/1g kapalı mumlarını, bölgeleri (`OB`/`FVG`/`Stabil`), hacmi ve KAP arşivini tek bir sıfır-PNG veri paketinde (`<= 4500` karakter) birleştirir. Paketin başında veriden hesaplanan `<karar_verisi>` bloğu bulunur: yön, anormal RVOL, MTF uyumu, bölge konumu, KAP durumu ve **yalnız veriden seçilen eşikler**.
+2. Dört bölümlü karar formatı (`🧭 KARAR` / `📊 KANIT` / isteğe bağlı `⚖️ İTİRAZ` / `📌 Eşikler`), 60–110 kelime hedef (kesin üst sınır 140) ve sıfır-edebiyat/sıfır-tekrar kuralıyla sentez üretilir. Modelin veride olmayan bir fiyatı eşik diye yazması ölümcül hatadır (`uydurulmus_seviye`); alarm düz karta düşer.
 3. Sağlayıcı sırası: **ApiWrapper `/v1/ask`** → **`Gemini #1`** → **`Gemini #2`** → **Düz teknik kart yedeği**. AI asla alarmı filtrelemez veya iptal etmez.
 
 ---

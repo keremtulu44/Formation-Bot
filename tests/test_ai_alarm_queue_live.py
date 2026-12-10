@@ -41,9 +41,12 @@ def _cerceve() -> pd.DataFrame:
 
 
 def _ai_metni(sembol: str) -> str:
+    """v3 kartı: 🧭 KARAR / 📊 KANIT / 📌 Eşikler; maddeler `• ` ile."""
     return (f"🤖 {sembol} · 4 saat · Simetrik Üçgen (Kırılım Teyitli)\n\n"
-            "🧭 Genel Tablo\nYapay zekâ yorumu: kırılım teyitli.\n\n"
-            "📍 Kritik Denge ve Seviyeler\n410,00 destek; 415,00 kırılım.")
+            "🧭 KARAR\n415,00 direnci kırıldı ↑, kapanış 416,20 ile üstünde; kırılım teyitli.\n\n"
+            "📊 KANIT\n• Yapı: 1s ve 2s yukarı.\n• Hacim: 4s 2,05× — teyit hacimli.\n"
+            "• Bölge: kapanış +OB 410,00 üstünde, bölge destek.\n\n"
+            "📌 Eşikler\n• Bozulma: 4s kapanış 415,00 altı — kırılım geçersiz.")
 
 
 def _alarm(sembol: str = "BIMAS", fid: str = "F-1") -> dict:
@@ -315,7 +318,7 @@ def test_depo_hatasinda_duz_kart_hemen_gider_ve_ayirma_kalmaz(kuyruk, telegram, 
     assert sonuc["gonderildi"] is True
     assert notifier._son_engel != "ai_kuyruk"
     assert {c["chat_id"] for c in telegram} == {"1001", "-100999"}
-    assert all("🧭 Genel Tablo" not in c["text"] and "BIMAS" in c["text"] for c in telegram)
+    assert all("🧭 KARAR" not in c["text"] and "BIMAS" in c["text"] for c in telegram)
     # Kuyruk ayırması geri bırakıldı: defterde hayalet bekleyen yok.
     assert notifier._delivery.status()["ai_kuyrukta"] == 0
     assert kuyruk.durum()["kopru_sayaclari"]["kuyruga_alinamadi"] == 1
@@ -349,12 +352,12 @@ def test_kuyruk_doluysa_yeni_olay_duz_kartla_gider(kuyruk, telegram, monkeypatch
     assert ikinci["kuyrukta"] is False
     assert ikinci["gonderildi"] is True
     assert any(c["chat_id"] == "1001" and "THYAO" in c["text"] for c in telegram)
-    assert all("🧭 Genel Tablo" not in c["text"] for c in telegram)
+    assert all("🧭 KARAR" not in c["text"] for c in telegram)
 
     bekle.set()
     assert _bekle(lambda: len(telegram) == 4)
     assert sum(1 for c in telegram if "THYAO" in c["text"]) == 2
-    assert sum(1 for c in telegram if "🧭 Genel Tablo" in c["text"]) == 2
+    assert sum(1 for c in telegram if "🧭 KARAR" in c["text"]) == 2
 
 
 def test_ai_hatasinda_duz_kart_tek_mesaj_gider(kuyruk, telegram, monkeypatch):
@@ -364,7 +367,7 @@ def test_ai_hatasinda_duz_kart_tek_mesaj_gider(kuyruk, telegram, monkeypatch):
     assert _kuyruga_al(notifier, _alarm(), _cerceve())["kuyrukta"] is True
     assert _bekle(lambda: len(telegram) >= 2)
     assert len(telegram) == 2
-    assert all("🧭 Genel Tablo" not in c["text"] and "BIMAS" in c["text"] for c in telegram)
+    assert all("🧭 KARAR" not in c["text"] and "BIMAS" in c["text"] for c in telegram)
     assert _bekle(lambda: kuyruk.durum()["depo"]["tamamlanan"] == 1)
     assert kuyruk.durum()["kopru_sayaclari"]["duz_kart_teslim"] == 1
 
@@ -379,7 +382,7 @@ def test_sure_asiminda_duz_kart_gec_ai_yaniti_ikinci_kart_uretmez(kuyruk, telegr
 
     assert _bekle(lambda: len(telegram) >= 2)
     assert len(telegram) == 2
-    assert all("🧭 Genel Tablo" not in c["text"] for c in telegram)
+    assert all("🧭 KARAR" not in c["text"] for c in telegram)
     assert _bekle(lambda: kuyruk.durum()["depo"]["tamamlanan"] == 1)
 
     bekle.set()  # AI yanıtı bütçeden sonra gelir
@@ -513,13 +516,13 @@ def test_kuyruk_bekleme_siniri_ai_calismadan_duz_kart(kuyruk, telegram, monkeypa
     assert _kuyruga_al(notifier, _alarm("THYAO", "F-2"), _cerceve())["kuyrukta"]
 
     assert _bekle(lambda: len(telegram) >= 2)
-    assert all("THYAO" in c["text"] and "🧭 Genel Tablo" not in c["text"] for c in telegram)
+    assert all("THYAO" in c["text"] and "🧭 KARAR" not in c["text"] for c in telegram)
     assert sayac == ["BIMAS"]  # sıradaki iş için AI hiç çağrılmadı
     assert kuyruk.durum()["sayaclar"]["kuyruk_bekleme_asimi"] == 1
 
     bekle.set()
     assert _bekle(lambda: len(telegram) == 4)
-    assert sum(1 for c in telegram if "🧭 Genel Tablo" in c["text"]) == 2
+    assert sum(1 for c in telegram if "🧭 KARAR" in c["text"]) == 2
 
 
 def test_teslim_aktarimi_basarisizsa_is_hazir_kalir_sonra_teslim_edilir(
@@ -712,7 +715,7 @@ def test_stabil_ai_hatasinda_duz_kart_ve_state_isareti(kuyruk, monkeypatch, tmp_
     assert dispatch_stabil_scan_candidates([_stabil_candi()], notifier, state_path=durum_yolu,
                                            frames_by_symbol=cerceveler)["kuyruga_alinan"] == 1
     assert _bekle(lambda: len(notifier.dm) == 1 and len(notifier.pub) == 1)
-    assert "🧭 Genel Tablo" not in notifier.dm[0]
+    assert "🧭 KARAR" not in notifier.dm[0]
     assert "BIMAS" in notifier.dm[0]
     assert _bekle(lambda: (tmp_path / "stabil_state.json").exists())
     assert kuyruk.durum()["kopru_sayaclari"]["duz_kart_teslim"] == 1
@@ -761,7 +764,7 @@ def test_domain_ai_hatasinda_duz_kart_ve_state_isareti(kuyruk, monkeypatch, tmp_
     assert dispatch_domain_alarm_candidates([_domain_candi()], notifier, state_path=durum_yolu,
                                             frames_by_symbol=cerceveler)["kuyruga_alinan"] == 1
     assert _bekle(lambda: len(notifier.dm) == 1 and len(notifier.pub) == 1)
-    assert "🧭 Genel Tablo" not in notifier.dm[0]
+    assert "🧭 KARAR" not in notifier.dm[0]
     assert _bekle(lambda: (tmp_path / "domain_state.json").exists())
     assert kuyruk.durum()["kopru_sayaclari"]["duz_kart_teslim"] == 1
 
@@ -832,10 +835,11 @@ def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
     today = frame.iloc[-6:].set_axis(expected)
     frame = pd.concat([frame.loc[frame.index < day], today.iloc[:4] if missing else today])
     requests_seen = []
-    reply = ("🧭 Genel Tablo\nBIMAS grafiğinde eldeki kapanışlar fiyatın bir denge alanında "
-             "kaldığını gösteriyor. Hacim bu hareketin devamına tek başına teyit sağlamıyor.\n\n"
-             "📍 Kritik Denge ve Seviyeler\nSon tepe üzerindeki kapanış yapıyı güçlendirebilir; "
-             "son dip altındaki kapanış ise bu görünümü zayıflatır.")
+    reply = ("🧭 KARAR\nBIMAS grafiğinde eldeki kapanışlar fiyatın bir denge alanında "
+             "kaldığını gösteriyor; kırılım teyitli değil.\n\n"
+             "📊 KANIT\n• Hacim bu hareketin devamına tek başına teyit sağlamıyor.\n\n"
+             "📌 Eşikler\n• Son tepe üzerindeki kapanış yapıyı güçlendirir; son dip "
+             "altındaki kapanış görünümü zayıflatır.")
 
     elapsed = [0.0]
     budgets = []

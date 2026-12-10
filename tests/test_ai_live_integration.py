@@ -28,23 +28,31 @@ from notifier import TelegramNotifier
 from telegram_commands import ArkaPlanYaniti
 
 
+#: v3 sözleşmesi: 🧭 KARAR / 📊 KANIT [/ ⚖️ İTİRAZ] / 📌 Eşikler; 60–110 kelime,
+#: kesin üst sınır 140. Yalnız verideki seviyeler yazılır (uydurma seviye ölümcül).
 OVERLONG_AI_REPLY = (
-    "🧭 Genel Tablo\n"
+    "🧭 KARAR\n"
     + " ".join(["kırılım"] * 70)
-    + "\n\n📍 Kritik Denge ve Seviyeler\n"
+    + "\n\n📊 KANIT\n• "
     + " ".join(["destek"] * 60)
-    + " olarak duruyor."
+    + "\n\n📌 Eşikler\n• Bozulma: 423,50 altı kapanış yarım cümle olarak duruyor."
 )
 
 
 VALID_AI_REPLY = (
-    "🧭 Genel Tablo\n"
-    "BIMAS 4s grafikte Simetrik Üçgen yukarı kırıldı ve +OB üzerinde kapandı. "
-    "2s yapı yukarı yönlü, ancak 4s dış yapıda henüz yukarı BOS teyidi yok ve son 4s mumunda "
-    "hacim ortalamanın altında. Güncel doğrulanmış KAP bildirimi bulunmuyor.\n\n"
-    "📍 Kritik Denge ve Seviyeler\n"
-    "410,75–423,50 +OB bandı ilk destek; 410,75 altı 4s kapanış kırılımı geçersizleştirir. "
-    "Yukarıda 432,00–437,50 −OB ilk direnç, altta 390,00 Stabil desteği ana zemin."
+    "🧭 KARAR\n"
+    "423,50 direnci kırıldı ↑, kapanış 432,00 ile bandın üstünde; kırılım teyitli. "
+    "1g yapı aynı yönü göstermiyor, kısa vadede yapı henüz dönmedi.\n\n"
+    "📊 KANIT\n"
+    "• Yapı: 1g yukarı; 1s ve 2s aşağı — kısa vadede çelişki var.\n"
+    "• Hacim: 4s RVOL 0,31× — kırılım hacimle gelmedi, teyit zayıf.\n"
+    "• Bölge: kapanış +OB 410,75–423,50 üstünde; bölge destek.\n"
+    "• KAP: kayıt yok — son 7 günde bildirim yok.\n\n"
+    "⚖️ İTİRAZ\n"
+    "Kırılım hacimsiz geldi; 4 saat kapanış 423,50 altına dönerse tez bozulur.\n\n"
+    "📌 Eşikler\n"
+    "• Bozulma: 4s kapanış 423,50 altı — kırılım geçersiz, banda dönüş.\n"
+    "• Devam: 4s kapanış 432,00 üzeri — sonraki direnç bölgesi."
 )
 
 
@@ -191,8 +199,11 @@ def test_alarm_replaced_by_two_section_ai_card_on_dm_and_public(tmp_path, monkey
 
     assert dm_text == pub_text
     assert dm_text.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
-    assert "🧭 Genel Tablo" in dm_text
-    assert "📍 Kritik Denge ve Seviyeler" in dm_text
+    assert "🧭 KARAR" in dm_text
+    assert "📊 KANIT" in dm_text
+    assert "📌 Eşikler" in dm_text
+    # KANIT ve Eşikler maddeleri kartta "• " ile satır satır gelir.
+    assert "\n• " in dm_text
     assert "Mevcut durum" not in dm_text and "Replay notu" not in dm_text
     assert "AI_SONUC" not in dm_text
 
@@ -289,7 +300,7 @@ def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_pat
         router=_mock_router_wrapper_ok(),
     )
     assert len(sent_dm) == 1 and sent_dm[0].startswith("🤖 BIMAS · 4 saat")
-    assert "🧭 Genel Tablo" in sent_dm[0] and "📍 Kritik Denge ve Seviyeler" in sent_dm[0]
+    assert "🧭 KARAR" in sent_dm[0] and "📌 Eşikler" in sent_dm[0]
     assert len(sent_pub) == 1 and sent_pub[0] == sent_dm[0]
 
     sent_dm.clear()
@@ -333,8 +344,8 @@ def test_dm_ai_command_matches_alarm_format_and_rejects_public_group(monkeypatch
     )
     assert reply.startswith("🤖 BIMAS · Ana odak: 4 saat · AI çoklu zaman dilimi analizi (ApiWrapper")
     assert "Kapanış:" in reply
-    assert "🧭 Genel Tablo" in reply
-    assert "📍 Kritik Denge ve Seviyeler" in reply
+    assert "🧭 KARAR" in reply
+    assert "📌 Eşikler" in reply
     assert "🧪 Özet:" not in reply
     assert "[AI_SONUC" not in reply
 
@@ -482,7 +493,7 @@ def test_audit_regressions_kap_universe_quotes_and_prose_wrapping(monkeypatch, t
 
     ai_prose = (
         "🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli)\n\n"
-        "🧭 Genel Tablo\n"
+        "🧭 KARAR\n"
         "Bu uzun doğal Türkçe paragraf Telegram ekranında telefonun kendi satır genişliğine göre akmalıdır."
     )
     assert _ai_duzyazi_mesaji_mi(ai_prose) is True
@@ -622,8 +633,9 @@ def test_tree_wiring_trigger_fields_dm_locks_refresh_and_durum(monkeypatch):
             "counter_evidence": ["1g yapı aşağı yönlü", "425,00 −OB direnci"],
         },
     )
-    assert "invalid_reason: Üst bant altında kapanış" in bundle["user"]
-    assert "counter_evidence: 1g yapı aşağı yönlü; 425,00 −OB direnci" in bundle["user"]
+    # v3: tetikleyici alanları `<karar_verisi>` içinde, düz Türkçe etiketlerle.
+    assert "Geçersizleşme nedeni: Üst bant altında kapanış" in bundle["user"]
+    assert "Karşı kanıt: 1g yapı aşağı yönlü; 425,00 −OB direnci" in bundle["user"]
 
     # 1) /yorum kısayolu + PUBLIC_COMMAND_EXTRA DM kilidi
     assert TELEGRAM_KOMUTLARI["yorum"] is TELEGRAM_KOMUTLARI["ai"]

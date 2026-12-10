@@ -167,8 +167,9 @@ def test_end_to_end_wal_archive_to_api_prompt_and_response_validation(bimas, tmp
     assert KAP_SYNTHESIS_INSTRUCTION in bundle["system"]
 
     raw_reply = (
-        "🧭 Genel Tablo\n" + " ".join(["durum"] * 42)
-        + "\n\n📍 Kritik Denge ve Seviyeler\n" + " ".join(["seviye"] * 42)
+        "🧭 KARAR\n" + " ".join(["durum"] * 30)
+        + "\n\n📊 KANIT\n• " + " ".join(["seviye"] * 30)
+        + "\n\n📌 Eşikler\n• " + " ".join(["destek"] * 10)
     )
     parsed = parse_ai_response(raw_reply)
     assert parsed["ok_for_telegram"] is True

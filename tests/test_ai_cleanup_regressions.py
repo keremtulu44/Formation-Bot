@@ -41,7 +41,8 @@ def test_manual_cache_and_memory_reject_unsafe_output_equally(monkeypatch, packe
     import test_ai_live_integration as integration
 
     manager = _frames_and_packet(monkeypatch, packet, memory)
-    bad = VALID_AI_REPLY.replace("2s yapı yukarı yönlü", "hemen al fırsatı; 2s yapı yukarı yönlü")
+    # v3 metninde geçen bir ifadeyi güvenlik ihlaline çevir.
+    bad = VALID_AI_REPLY.replace("kırılım teyitli.", "hemen al fırsatı; kırılım teyitli.")
     monkeypatch.setattr(integration, "VALID_AI_REPLY", bad)
     reply = service.run_manual_ai_analysis(
         "BIMAS",
@@ -50,7 +51,7 @@ def test_manual_cache_and_memory_reject_unsafe_output_equally(monkeypatch, packe
         router=_mock_router_wrapper_ok(),
     )
     assert "AI analizi alınamadı (validation_failed)" in reply
-    assert "hemen al" not in reply and "🧭 Genel Tablo" not in reply
+    assert "hemen al" not in reply and "🧭 KARAR" not in reply
 
 
 @pytest.mark.parametrize("memory", [False, True])

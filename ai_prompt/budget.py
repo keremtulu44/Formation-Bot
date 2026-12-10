@@ -45,16 +45,19 @@ COMPACT_PASTE_BUDGET = PromptBudget(
 
 API_STANDARD_BUDGET = PromptBudget(
     name="standard",
-    # Öncelik sırası ve KAP sentezi yönergeleri system prompt'a eklendi;
-    # hedef 4000'e çıkarıldı, katı sistem ve toplam sınırlar değişmedi.
-    system_target=4000,
-    system_hard_max=4000,
-    user_target=3600,
-    user_hard_max=4000,
-    total_hard_max=8000,
+    # v3 (2026-12-09): talimat karar/kanıt/eşik sözleşmesini ve yasak kalıpları
+    # taşıyor; sistem hedefi 4600, katı sınır 5200. Kullanıcı paketine 900
+    # birimlik `<karar_verisi>` eklenebildiği için toplam katı sınır 8400 oldu;
+    # sıkıştırma (aşama 6–8) user hedefini (3400) korur.
+    system_target=4600,
+    system_hard_max=5200,
+    user_target=3400,
+    user_hard_max=4800,
+    total_hard_max=9000,
     section_targets={
         "meta": 320,
         "tetikleyici": 380,
+        "karar_verisi": 900,
         "mtf_ozet": 360,
         "grafikler": 1800,
         "replay": 1000,
@@ -67,14 +70,15 @@ API_STANDARD_BUDGET = PromptBudget(
 
 API_EXTENDED_BUDGET = PromptBudget(
     name="extended",
-    system_target=3800,
-    system_hard_max=4500,
+    system_target=4600,
+    system_hard_max=5200,
     user_target=7500,
     user_hard_max=9000,
     total_hard_max=13500,
     section_targets={
         "meta": 450,
         "tetikleyici": 480,
+        "karar_verisi": 900,
         "mtf_ozet": 500,
         "grafikler": 2600,
         "replay": 1600,
@@ -90,7 +94,7 @@ PROMPT_BUDGETS: dict[str, PromptBudget] = {
     "extended": API_EXTENDED_BUDGET,
 }
 
-_SINGLE_TAGS = ("meta", "tetikleyici", "mtf_ozet", "grafikler", "replay", "genel_arastirma")
+_SINGLE_TAGS = ("meta", "tetikleyici", "karar_verisi", "mtf_ozet", "grafikler", "replay", "genel_arastirma")
 _TAG_PATTERNS: dict[str, re.Pattern[str]] = {
     tag: re.compile(rf"<{tag}\b[^>]*>.*?</{tag}>", re.DOTALL) for tag in _SINGLE_TAGS
 }

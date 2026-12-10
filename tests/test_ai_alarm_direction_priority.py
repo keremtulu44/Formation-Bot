@@ -24,7 +24,7 @@ def test_alarm_header_shows_only_explicit_break_direction(direction, expected):
         "state": "KIRILIM_TEYITLI",
         "break_dir": direction,
     }
-    message = format_ai_alarm_message(alert, "🧭 Genel Tablo\nÖrnek yorum.")
+    message = format_ai_alarm_message(alert, "🧭 KARAR\nÖrnek yorum.\n\n📌 Eşikler\n• 415,00 altı bozulma.")
     assert "Yükselen Üçgen (Kırılım Teyitli" in message
     if expected:
         assert f"(Kırılım Teyitli {expected})" in message
@@ -34,10 +34,12 @@ def test_alarm_header_shows_only_explicit_break_direction(direction, expected):
 
 def test_api_system_prompt_sets_clear_priority_and_ob_reaction_rules():
     system = _build_system_prompt("text_only", include_kap_rules=True)
-    assert "ilk cümlesi" in system
-    assert "TF oylama" in system
+    # v3: hüküm ilk cümlede; TF oylaması yasak; klasik beklenti ile temas
+    # ayrımı korunur.
+    assert "Birinci cümle hüküm" in system
+    assert "TF oylaması" in system
     assert "klasik beklenti" in system
-    assert "bölge teması ile sonraki kapanışı ayır" in system
+    assert "temas ile sonraki kapanışı ayır" in system
     assert "seyrek" in system and "seans öncesi" in system and "ciro" in system
 
 
@@ -57,8 +59,9 @@ def test_live_alarm_examples_render_explicit_trigger_and_compact_context(symbol,
     }
     bundle = build_api_prompt(packet, trigger=trigger, compact_context=True, modality="text_only")
     user = bundle["user"]
-    assert f"timeframe: {main_tf}" in user
-    assert "direction: aşağı" in user
+    # v3: tetikleyici bilgisi karar bloğunda okunur biçimde.
+    assert f"Tetik: {'1s' if main_tf == '1h' else '2s'} Yükselen Üçgen" in user
+    assert "yön ↓" in user
     assert "Yükselen Üçgen" in user
     assert "son_rvol=" not in user and "son mum RVOL=" not in user
     assert len(re.findall(r"Son kapanmış mum RVOL:", user)) <= 1

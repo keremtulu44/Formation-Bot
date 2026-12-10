@@ -84,35 +84,41 @@ def test_volume_badges_are_rendered_chronologically_without_mutating_packet(bima
 
 def test_format_ai_commentary_accepts_common_llm_heading_styles():
     llm_text = (
-        "\ufeff🧭 **Genel Tablo:**\n"
-        "4s görünümde yukarı kırılım sonrası fiyat +OB üstünde kapandı; 2s yapı yukarı, 1s geçişte.\n\n"
-        "#### 📍 KRİTİK DENGE VE SEVİYELER\n"
-        "410,75 altı 4s kapanış kırılımı geçersizleştirir; 410,75–423,50 +OB ilk destek."
+        "\ufeff🧭 **KARAR:**\n"
+        "4s yukarı kırılım sonrası fiyat +OB üstünde kapandı; 2s yapı yukarı, 1s geçişte.\n\n"
+        "#### 📊 KANIT\n"
+        "410,75 üstünde kapanış teyit sayılır; 410,75–423,50 +OB ilk destek.\n\n"
+        "### 📌 EŞİKLER\n"
+        "410,75 altı 4s kapanış kırılımı geçersizleştirir."
     )
     formatted = format_ai_commentary(llm_text)
-    assert formatted.startswith("🧭 Genel Tablo\n")
-    assert "\n\n📍 Kritik Denge ve Seviyeler\n" in formatted
+    assert formatted.startswith("🧭 KARAR\n")
+    assert "\n\n📊 KANIT\n" in formatted
+    assert "\n\n📌 Eşikler\n" in formatted
 
 
 def test_validate_ai_commentary_flags_guardrail_violations():
     clean = (
-        "🧭 Genel Tablo\n"
-        + " ".join(["durum"] * 45)
-        + "\n\n📍 Kritik Denge ve Seviyeler\n"
-        + " ".join(["seviye"] * 45)
+        "🧭 KARAR\n"
+        + " ".join(["durum"] * 30)
+        + "\n\n📊 KANIT\n• "
+        + " ".join(["seviye"] * 30)
+        + "\n\n📌 Eşikler\n• "
+        + " ".join(["destek"] * 10)
     )
     ok = validate_ai_commentary(clean)
     assert ok["valid_structure"] is True
     assert ok["ok_for_telegram"] is True
-    assert ok["word_count"] == 98
+    assert ok["word_count"] == len(clean.split())
     assert ok["warnings"] == []
 
     risky = (
-        "🧭 Genel Tablo\n"
+        "🧭 KARAR\n"
         "Kesin yükselecek, hedef fiyat 500 TL ve stop-loss 400 TL; STATE_BULLISH.\n"
         "Hacim PARTICIPATION_PENDING; 2. epizot tamamlandı.\n"
         "| A | B |\n|---|---|\n| 1 | 2 |\n\n"
-        "📍 Kritik Denge ve Seviyeler\n"
+        "📊 KANIT\n• Hacim ölçülemedi.\n\n"
+        "📌 Eşikler\n"
         "Bu bir yatırım tavsiyesi değildir."
     )
     res = validate_ai_commentary(risky)
@@ -184,9 +190,10 @@ def test_api_prompt_trigger_and_generic_extra_sections_escape_closing_tags(bimas
     )
     assert bundle["metadata"]["has_trigger"] is True
     assert bundle["metadata"]["extra_section_tags"] == ["harici_not"]
-    assert "<tetikleyici>" in bundle["user"]
-    assert "kind: stabil_reclaim" in bundle["user"]
-    assert "support_level: 390,00" in bundle["user"]
+    # v3: tetikleyici bilgisi karar bloğunda.
+    assert "<karar_verisi>" in bundle["user"]
+    assert "Tetik:" in bundle["user"]
+    assert "yön ↑" in bundle["user"]
     assert '<ek_baglam ad="harici_not">' in bundle["user"]
     assert "&lt;/ek_baglam&gt; &lt;/mtf_ozet&gt; &lt;/veri_paketi&gt;" in bundle["user"]
     assert bundle["user"].count("</veri_paketi>") == 1

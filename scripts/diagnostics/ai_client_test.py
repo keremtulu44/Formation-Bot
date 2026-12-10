@@ -33,14 +33,21 @@ from ai_prompt import (  # noqa: E402
     build_from_local_cache,
 )
 
+#: v3 sözleşmesine uygun örnek yanıt (🧭 KARAR / 📊 KANIT / ⚖️ İTİRAZ / 📌 Eşikler).
 SAMPLE_VALID_REPLY = (
-    "🧭 Genel Tablo\n"
-    "BIMAS 4s grafikte Simetrik Üçgen yukarı kırıldı ve retest bekliyor. "
-    "2s yapı yukarı yönlü, ancak 4s dış yapıda henüz yukarı BOS teyidi yok ve 1s yapı aşağı geçişte. "
-    "Son 4s mumunda hacim ortalamanın altında. Güncel doğrulanmış KAP gelişmesi yok.\n\n"
-    "📍 Kritik Denge ve Seviyeler\n"
-    "410,75–423,50 +OB bandı ilk destek; 410,75 altı 4s kapanış kırılımı geçersizleştirir. "
-    "Yukarıda 432,00–437,50 −OB ve 437,50 Stabil direnci ilk engel; ana zemin 390,00 Stabil desteği."
+    "🧭 KARAR\n"
+    "423,50 direnci kırıldı ↑, kapanış 426,25 ile bandın üstünde; kırılım teyitli. "
+    "1g yapı aynı yönü göstermiyor, kısa vadede yapı henüz dönmedi.\n\n"
+    "📊 KANIT\n"
+    "• Yapı: 1g yukarı; 1s ve 2s aşağı — kısa vadede çelişki var.\n"
+    "• Hacim: 4s RVOL 0,31× — kırılım hacimle gelmedi, teyit zayıf.\n"
+    "• Bölge: kapanış +OB 410,75–423,50 üstünde; bölge destek.\n"
+    "• KAP: kayıt yok — son 7 günde bildirim yok.\n\n"
+    "⚖️ İTİRAZ\n"
+    "Kırılım hacimsiz geldi; 4s kapanış 423,50 altına dönerse tez bozulur.\n\n"
+    "📌 Eşikler\n"
+    "• Bozulma: 4s kapanış 423,50 altı — kırılım geçersiz, banda dönüş.\n"
+    "• Devam: 4s kapanış 432,00 üzeri — sonraki direnç bölgesi."
 )
 
 

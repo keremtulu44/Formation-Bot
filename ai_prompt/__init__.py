@@ -52,6 +52,8 @@ from .client import (
 from .commentary import (
     API_MAX_WORDS,
     API_MIN_WORDS,
+    API_TARGET_MAX_WORDS,
+    API_TARGET_MIN_WORDS,
     HEADINGS,
     format_ai_commentary,
     format_telegram_ai_body,
@@ -98,6 +100,8 @@ __all__ = [
     "API_EXTENDED_BUDGET",
     "API_MAX_WORDS",
     "API_MIN_WORDS",
+    "API_TARGET_MAX_WORDS",
+    "API_TARGET_MIN_WORDS",
     "API_PROMPT_VERSION",
     "API_STANDARD_BUDGET",
     "ApiWrapperClient",

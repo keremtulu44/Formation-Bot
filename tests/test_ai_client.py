@@ -22,14 +22,21 @@ from ai_prompt import (
 from secrets_redaction import redact_sensitive_text
 
 
+#: v3 sözleşmesi: 🧭 KARAR / 📊 KANIT [/ ⚖️ İTİRAZ] / 📌 Eşikler, 60–110 kelime.
 SAMPLE_COMMENTARY = (
-    "🧭 Genel Tablo\n"
-    "BIMAS 4s grafikte Simetrik Üçgen yukarı kırıldı ve retest bekliyor; "
-    "2s dış yapı yukarı yönlü, 4s dış yapıda ise henüz yukarı BOS teyidi yok. "
-    "Son 4s mumunda hacim ortalamanın altında kaldı ve yeni KAP bildirimi yok.\n\n"
-    "📍 Kritik Denge ve Seviyeler\n"
-    "410,75–423,50 +OB bandı ilk destek; 410,75 altı 4s kapanış kırılımı geçersizleştirir. "
-    "Yukarıda 432,00–437,50 −OB ve 437,50 Stabil direnci ilk engel; ana zemin 390,00 Stabil desteği."
+    "🧭 KARAR\n"
+    "423,50 direnci kırıldı ↑, kapanış 432,00 ile bandın üstünde; kırılım teyitli. "
+    "1g yapı aynı yönü gösteriyor, ancak kısa vadeli yapı henüz dönmedi.\n\n"
+    "📊 KANIT\n"
+    "• Yapı: 1g yukarı; 1s ve 2s aşağı — kısa vadede çelişki var.\n"
+    "• Hacim: 4s RVOL 0,31× — kırılım hacimle gelmedi, teyit zayıf.\n"
+    "• Bölge: kapanış +OB 410,75–423,50 üstünde; bölge destek.\n"
+    "• KAP: kayıt yok — son 7 günde bildirim yok.\n\n"
+    "⚖️ İTİRAZ\n"
+    "Kırılım hacimsiz geldi; 4s kapanış 423,50 altına dönerse tez bozulur.\n\n"
+    "📌 Eşikler\n"
+    "• Bozulma: 4s kapanış 423,50 altı — kırılım geçersiz, banda dönüş.\n"
+    "• Devam: 4s kapanış 432,00 üzeri — sonraki direnç bölgesi."
 )
 
 
@@ -470,7 +477,7 @@ def test_router_from_env_and_ask_bundle_end_to_end():
         assert "<veri_paketi" in body["prompt"]
         assert "<mtf_ozet>" in body["prompt"]
         assert body["system"]
-        assert "🧭 Genel Tablo" in body["system"]
+        assert "🧭 KARAR" in body["system"]
         sse = (
             'data: {"status":"wait"}\n\n'
             f'data: {json.dumps({"status": "done", "text": SAMPLE_COMMENTARY}, ensure_ascii=False)}\n'
@@ -498,7 +505,8 @@ def test_router_from_env_and_ask_bundle_end_to_end():
     assert out["result"].ok is True
     assert out["fallback_to_normal_alarm"] is False
     assert out["parsed"]["ok_for_telegram"] is True
-    assert "🧭 Genel Tablo" in out["parsed"]["visible_text"]
+    assert "🧭 KARAR" in out["parsed"]["visible_text"]
+    assert "📌 Eşikler" in out["parsed"]["visible_text"]
 
 
 def test_secret_redaction_and_deploy_check_partial_wrapper_warning(monkeypatch, capsys):

@@ -49,7 +49,7 @@ _INCOMPLETE_REASONS = frozenset({
 
 KAP_SYNTHESIS_INSTRUCTION = (
     "KAP VE MALİ BAĞLAM (`<ek_baglam ad=\"kap_baglam\">`)\n"
-    "- Haberi Genel Tablo'ya teknikle koşullu ekle; uyum destek, ayrışma risk; nedensellik kurma.\n"
+    "- Haberi 🧭 KARAR ve 📊 KANIT ile koşullu birleştir (uyum destek, ayrışma risk); nedensellik kurma.\n"
     "- Sıklık (seyrek/normal/sık), zaman (seans öncesi/sonrası, hafta sonu) ve yaşı gözet; seans dışı "
     "tepkiyi kapanıştan ayır.\n"
     "- Sözleşme/ciro oranı, mali tabloyu koru; kâr/ölçek uydurma. Revizyon/bekleyen varsa belirsizliği not et."
@@ -60,7 +60,13 @@ def _clean_inline(text: Any, *, limit: int | None = None) -> str:
     cleaned = re.sub(r"[\r\n\t]+", " ", str(text or "")).strip()
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     if limit is not None and len(cleaned) > limit:
-        return cleaned[: max(0, limit - 1)].rstrip() + "…"
+        # Kelime ortasında kesme: model yarım sözcüğü ("...sözl") kanıt sanmasın
+        # ve karta kopyalamasın. Sınırda son tam kelimeye kadar kırp.
+        kesik = cleaned[: max(0, limit - 1)].rstrip()
+        bosluk = kesik.rfind(" ")
+        if bosluk >= max(0, limit // 2):
+            kesik = kesik[:bosluk].rstrip()
+        return kesik + "…"
     return cleaned
 
 
@@ -232,13 +238,29 @@ def format_kap_for_prompt(
                 lines.append(f"Bekleyen bildirim: {p_time} TSİ tarihli {rel} detayı henüz bekleniyor.")
 
         section_text = "\n".join(lines)
-        if len(section_text) > section_limit and olay:
-            # Trim only the raw quote body so structured metadata (habit/timing/warnings) is never lost.
-            non_quote_len = sum(len(line) + 1 for idx, line in enumerate(lines) if idx != 1)
-            allowed_quote = max(60, section_limit - non_quote_len - len("Doğrulanmış metin: ") - 2)
-            shorter_quote = _clean_inline(baglam.get("olay"), limit=allowed_quote)
-            lines[1] = f"Doğrulanmış metin: {shorter_quote}"
-            section_text = "\n".join(lines)
+        if len(section_text) > section_limit:
+            # Kırpma ÖNCELİK sırasıyla: hedefe sığana kadar en az kritik
+            # satırdan başlanır. Alıntının BAŞLIĞI (olayın ne olduğu) korunur;
+            # önce kuyruktaki ikincil yapısal satırlar (bekleyen bildirim,
+            # revizyon, alışkanlık, mali tablo, önem notu) düşer, sonra alıntı
+            # kısalır, en son alıntı tamamen düşer. Çekirdek "Durum" satırı
+            # (gelişmenin türü + zamanı) tek başına hedefi aşsa bile korunur.
+            dropped: set[int] = set()
+            # 1) Kuyruktaki ikincil satırlar, sondan başa.
+            for idx in range(len(lines) - 1, 1, -1):
+                if len(section_text) <= section_limit:
+                    break
+                dropped.add(idx)
+                section_text = "\n".join(l for i, l in enumerate(lines) if i not in dropped)
+            # 2) Alıntıyı kalan bütçeye sığdır (başlık korunur).
+            if len(section_text) > section_limit and olay:
+                non_quote_len = len(section_text) - len(lines[1]) - 1
+                allowed_quote = section_limit - non_quote_len - len("Doğrulanmış metin: ") - 1
+                if allowed_quote < 60:
+                    dropped.add(1)
+                else:
+                    lines[1] = "Doğrulanmış metin: " + _clean_inline(baglam.get("olay"), limit=allowed_quote)
+                section_text = "\n".join(l for i, l in enumerate(lines) if i not in dropped)
 
         return {
             "status": "var",

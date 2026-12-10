@@ -41,14 +41,21 @@ from kap.baglam import DisclosureStub, make_candidate, open_archive  # noqa: E40
 from kap.runtime import active_kap_universe  # noqa: E402
 from telegram_commands import ArkaPlanYaniti  # noqa: E402
 
+#: v3 sözleşmesi: 🧭 KARAR / 📊 KANIT / ⚖️ İTİRAZ / 📌 Eşikler.
 VALID_AI_TEXT = (
-    "🧭 Genel Tablo\n"
-    "Hisse 4s grafikte Simetrik Üçgen yukarı kırılım teyidi üretti; 2s yapı yukarı yönlü, "
-    "ancak 1s yapı geçiş aşamasında. Son 4s mumunda hacim ortalamanın üzerinde. "
-    "KAP tarafında geçmiş tarihli sözleşme bildirimi teyitli, gelecek tarihli kayıt yok.\n\n"
-    "📍 Kritik Denge ve Seviyeler\n"
-    "4s +OB bandı ilk destek; kırılım seviyesi altı 4s kapanış mevcut görünümü geçersizleştirir. "
-    "Altta günlük Stabil destek ana zemin, üstte −OB bölgesi ilk direnç olarak izlenir."
+    "🧭 KARAR\n"
+    "423,50 direnci kırıldı ↑, kapanış 426,25 ile bandın üstünde; kırılım teyitli. "
+    "1g yapı aynı yönü göstermiyor, kısa vadede yapı henüz dönmedi.\n\n"
+    "📊 KANIT\n"
+    "• Yapı: 1g yukarı; 1s ve 2s aşağı — kısa vadede çelişki var.\n"
+    "• Hacim: 4s RVOL 2,05× — kırılım hacimle geldi.\n"
+    "• Bölge: kapanış +OB 410,75–423,50 üstünde; bölge destek.\n"
+    "• KAP: kayıt var — sözleşme bildirimi teyitli, gelecek tarihli kayıt yok.\n\n"
+    "⚖️ İTİRAZ\n"
+    "Kısa vadeli yapı henüz dönmedi; 4s kapanış 423,50 altına dönerse tez bozulur.\n\n"
+    "📌 Eşikler\n"
+    "• Bozulma: 4s kapanış 423,50 altı — kırılım geçersiz, banda dönüş.\n"
+    "• Devam: 4s kapanış 432,00 üzeri — sonraki direnç bölgesi."
 )
 
 PAST_KAP_QUOTE = "Şirketimiz 250 milyon TL tutarında yeni yatırım sözleşmesi imzalamıştır."
@@ -535,7 +542,7 @@ def main() -> int:
             sent_system = payload["system"]
             assert PAST_KAP_QUOTE in sent_prompt, "Geçmiş KAP bildirimi canlı prompta girmemiş!"
             assert FUTURE_KAP_QUOTE not in sent_prompt, "GELECEK KAP bildirimi prompta sızmış!"
-            assert "🧭 Genel Tablo" in sent_system
+            assert "🧭 KARAR" in sent_system
             assert len(state.gemini_calls) == 0  # Birincil AI API başarılı, yedek çağrılmadı!
 
             # Telegram DM + Public kontrolü
@@ -544,7 +551,8 @@ def main() -> int:
             pub_msg = next(m["body"]["text"] for m in state.telegram_messages if str(m["body"]["chat_id"]) == "-1007770002")
             assert dm_msg == pub_msg, "Public mesajı DM'den farklı (metni_sigdir bozması?)"
             assert dm_msg.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
-            assert "🧭 Genel Tablo" in dm_msg and "📍 Kritik Denge ve Seviyeler" in dm_msg
+            assert "🧭 KARAR" in dm_msg and "📌 Eşikler" in dm_msg
+            assert "\n• " in dm_msg  # KANIT/Eşikler maddeleri satır satır
             assert "\n   " not in pub_msg, "Public AI paragrafı yapay 3-boşluk girintiye bölünmüş!"
             assert state.supabase_rows == [], "Gölge tablo kaldırıldı; Supabase'e yazılmamalı!"
             print("[OK] Aşama 3: scan_all_stocks -> AI API SSE + nedensel KAP + DM=Public AI")
@@ -670,7 +678,7 @@ def main() -> int:
                 assert len(state.telegram_messages) == 1
                 ai_cmd_reply = state.telegram_messages[0]["body"]["text"]
                 assert ai_cmd_reply.startswith("🤖 BIMAS · Ana odak: 4 saat · AI çoklu zaman dilimi analizi (ApiWrapper"), ai_cmd_reply
-                assert "🧭 Genel Tablo" in ai_cmd_reply and "📍 Kritik Denge ve Seviyeler" in ai_cmd_reply
+                assert "🧭 KARAR" in ai_cmd_reply and "📌 Eşikler" in ai_cmd_reply
                 assert "\n   " not in ai_cmd_reply, "DM /ai mesajı yapay 3-boşlukla kırılmış!"
             finally:
                 main_mod._deque_manager_ref = None

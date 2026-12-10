@@ -48,12 +48,19 @@ from secrets_redaction import redact_sensitive_text
 logger = logging.getLogger("notifier")  # eski kayıt adıyla aynı
 
 
+#: v3 başlıkları (`🧭 KARAR` / `📊 KANIT` / `⚖️ İTİRAZ` / `📌 Eşikler`) ve eski
+#: başlıklar birlikte tanınır: sağlayıcı eski rehberi hatırlasa bile düzyazı
+#: olarak teslim edilir, 283px tablo satırlarına bölünmez.
+_AI_DUZYAZI_BASLIKLARI = (
+    "🧭 KARAR", "🧭 Genel Tablo", "🧭 Mevcut durum", "🧭 Görünüm",
+    "📊 KANIT", "📌 Eşikler", "⚖️ İTİRAZ",
+)
+
+
 def _ai_duzyazi_mesaji_mi(text: object) -> bool:
     """Doğal düzyazı AI yorumu mu? (283px tablo satırı gibi yapay girintiyle sarılmaz.)"""
     s = str(text or "")
-    return s.startswith("🤖 ") and (
-        "🧭 Genel Tablo" in s or "🧭 Mevcut durum" in s or "🧭 Görünüm" in s
-    )
+    return s.startswith("🤖 ") and any(heading in s for heading in _AI_DUZYAZI_BASLIKLARI)
 
 
 def _metin_govdesi(text: object, *, sar: bool | None = None) -> str:

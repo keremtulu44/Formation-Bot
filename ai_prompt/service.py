@@ -6,8 +6,10 @@ Sorumluluklar:
   - Ana API hata verdiğinde paylaşımlı canlı router üzerinde soğuma
     (varsayılan 600 sn) aktif kalır ve istekler doğrudan Gemini'ye geçer.
   - Canlı çağrılarda geçici Matplotlib PNG çizimi yapılmaz (`render_charts=False`).
-  - Hem canlı alarmlarda hem manuel `/ai` komutunda aynı iki başlıklı, sıfır-edebiyat
-    standardını (`🧭 Genel Tablo` / `📍 Kritik Denge ve Seviyeler`, ≤120 kelime) uygular.
+  - Hem canlı alarmlarda hem manuel `/ai` komutunda v3 karar standardını
+    (`🧭 KARAR` / `📊 KANIT` / isteğe bağlı `⚖️ İTİRAZ` / `📌 Eşikler`,
+    60–110 kelime, kesin üst sınır 140) uygular. Eşikler yalnız veriden gelir;
+    model uydurduğu seviyeyle metin üretirse kart düz karta düşer.
   - AI asla alarm tetiklemesini engellemez veya filtrelemez; herhangi bir hata,
     zaman aşımı veya doğrulama başarısızlığında arayan katman kesintisiz düz kartı gönderir.
 """
@@ -80,7 +82,10 @@ _TF_TR = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}
 _TF_LONG_TR = {"1h": "1 saat", "2h": "2 saat", "4h": "4 saat", "1d": "Günlük"}
 _STATE_TR = {
     "KIRILIM_TEYITLI": "Kırılım Teyitli",
+    "KIRILIM_ADAY": "Kırılım Adayı",
+    "KIRILIM_ADAYI": "Kırılım Adayı",
     "RETEST_BASARILI": "Retest Başarılı",
+    "RETEST_BEKLENIYOR": "Retest Bekleniyor",
     "KIRILIM_GECERSIZLESTI": "Kırılım Geçersizleşti",
     "STABIL_GERI_ALIM": "Stabil Geri Alım",
     "YENI_DOMAIN": "Teknik Tetikleme",
@@ -464,7 +469,11 @@ def format_ai_alarm_message(
     *,
     data_note: str | None = None,
 ) -> str:
-    """Ana alarm kartının YERİNE gidecek iki başlıklı temiz Telegram AI bildirimini biçimlendirir."""
+    """Ana alarm kartının YERİNE gidecek başlıklı, sade Telegram AI bildirimini biçimlendirir.
+
+    v3: gövde `🧭 KARAR / 📊 KANIT / ⚖️ İTİRAZ? / 📌 Eşikler` sırasıyla gelir;
+    KANIT ve Eşikler maddeleri `• ` ile satır satır yazılır (telefonda taranır).
+    """
     stock = str(alert_data.get("stock_name") or "").strip().upper()
     tf = str(alert_data.get("timeframe") or "").strip().lower()
     tf_tr = _TF_LONG_TR.get(tf, tf or "4 saat")

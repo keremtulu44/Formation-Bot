@@ -1,41 +1,56 @@
-"""AI yanıt biçimlendirme ve doğrulama katmanı (iki başlıklı net bildirim standardı)."""
+"""AI yanıt biçimlendirme ve doğrulama katmanı — v3 "karar → kanıt → eşik".
+
+Sözleşme (2026-12-09 kullanıcı kararı)
+-------------------------------------
+Kart dört bölümden oluşur; ikisi zorunlu, ikisi koşullu:
+
+    🧭 KARAR        (zorunlu)  tek cümle hüküm + tek cümle gerekçe
+    📊 KANIT        (zorunlu)  3–4 kısa madde: yapı, hacim, bölge, KAP
+    ⚖️ İTİRAZ       (koşullu)  kurulumu bozan tek en güçlü neden, ≤2 cümle
+    📌 Eşikler      (zorunlu)  bozulma / devam kapanış seviyeleri, yalnız veriden
+
+Eski başlıklar (`🧭 Genel Tablo`, `📍 Kritik Denge ve Seviyeler`) ve eski
+`⚖️ En Güçlü İtiraz` adı okuma kolaylığı için takma ad olarak kabul edilir;
+çıktıda kanonik ada çekilir. Böylece sağlayıcı eski rehberi hatırlasa bile kart
+bozulmaz — ama yeni istek her zaman kanonik başlıkları ister.
+
+Doğrulayıcı "fail-closed" değildir (alarm asla engellenmez): yapı bozuksa düz
+karta düşülür, gövde uyarıları yalnız raporlanır. Yeni ve **ölümcül** tek kural
+eşik denetimidir: model, veri sözleşmesinde olmayan bir fiyatı eşik diye
+yazarsa metin reddedilir. Seviye uydurma artık sessizce geçemez.
+"""
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
 import re
-from typing import Any
+from typing import Any, Iterable
+
+from .karar import allowed_price_tokens, close_tokens, tf_kisa  # noqa: F401  (yeniden dışa aktarım)
 
 HEADINGS = (
-    ("🧭 Genel Tablo", ("genel tablo", "görünüm", "gorunum", "mevcut durum")),
-    (
-        "📍 Kritik Denge ve Seviyeler",
-        (
-            "kritik denge ve seviyeler",
-            "kritik seviyeler ve denge",
-            "kritik seviyeler",
-            "izlenecek bölgeler",
-            "izlenecek bolgeler",
-        ),
-    ),
-    # Üçüncü bölüm İSTEĞE BAĞLIDIR (AI_ITIRAZ): "normal alarm" kartına eklenen,
-    # en fazla 2 cümlelik en güçlü itiraz. İki başlıklı yanıtlar aynen geçerli kalır.
-    ("⚖️ En Güçlü İtiraz", ("en güçlü itiraz", "itiraz", "karşı itiraz", "en güçlü karşı argüman")),
+    ("🧭 KARAR", ("karar", "genel tablo", "görünüm", "gorunum", "mevcut durum")),
+    ("📊 KANIT", ("kanit", "kanıt", "gerekçe", "gerekce", "veri", "kanıtlar")),
+    ("⚖️ İTİRAZ", ("itiraz", "en güçlü itiraz", "en guclu itiraz", "karşı itiraz", "karsi itiraz",
+                   "en güçlü karşı argüman")),
+    ("📌 Eşikler", ("esikler", "eşikler", "eşik", "esik", "kritik denge ve seviyeler",
+                    "kritik seviyeler", "izlenecek bölgeler", "izlenecek bolgeler")),
 )
 
 API_MIN_WORDS = 25
-API_TARGET_MIN_WORDS = 90
-API_TARGET_MAX_WORDS = 100
-API_MAX_WORDS = 120
-# İtiraz bölümü "çoook kısa" olmalı: en fazla 2 cümle ve en fazla 32 kelime.
+API_TARGET_MIN_WORDS = 60
+API_TARGET_MAX_WORDS = 110
+API_MAX_WORDS = 140
+#: İtiraz bölümü "çok kısa" olmalı: en fazla 2 cümle ve en fazla 36 kelime.
 ITIRAZ_MAX_CUMLE = 2
-ITIRAZ_MAX_KELIME = 32
+ITIRAZ_MAX_KELIME = 36
+#: Aynı TF etiketi ve aynı fiyat en fazla bu kadar tekrar edebilir.
+MAX_TF_REPEAT = 2
 
 _HEADING_DECORATION = re.compile(r"^[#>*\-\s🧭🔎🕯️📍📊📌⚖️]+|[*:：\-\s]+$")
 _WORD_RE = re.compile(r"\S+")
 _MARKDOWN_TABLE_RE = re.compile(r"(?m)^\s*\|.+\|\s*$")
-_DISCLAIMER_RE = re.compile(
-    r"yatırım\s+tavsiyesi\s+değildir|\bytd\b",
-    re.IGNORECASE,
-)
+_DASHED_BULLET_RE = re.compile(r"(?m)^\s*[•●▪·\-*]\s*")
+_DISCLAIMER_RE = re.compile(r"yatırım\s+tavsiyesi\s+değildir|\bytd\b", re.IGNORECASE)
 _FORBIDDEN_DIRECTIVE_RE = re.compile(
     r"\b(?:kesinlikle\s+(?:yükselecek|düşecek)|kesin\s+(?:yükseliş|düşüş)|"
     r"hedef\s+fiyat|stop[\s\-]?loss|zarar\s+kes|alım\s+fırsatı|satım\s+fırsatı|"
@@ -47,16 +62,17 @@ _RAW_ENUM_OR_JARGON_RE = re.compile(
     r"KIRILIM_[A-Z_]+|RETEST_[A-Z_]+|FORMASYON_[A-Z_]+|"
     r"epizot(?:u|lar|larda|ların)?|checkpoint)\b"
 )
+#: v3: "belirleyici", "kritik önemde", "görünüm bozulur" gibi boş hükümler yasak.
 _LITERARY_FLUFF_RE = re.compile(
-    r"(?:tek\s+yönlü\s+iyimserliği\s+dengel|"
-    r"ivmeyi\s+destekl|"
-    r"tezini\s+bozar|"
-    r"sınav\s+alanı|"
-    r"temkinli\s+okunmalı|"
-    r"göz\s+kırpıyor|"
-    r"güç\s+topluyor|"
-    r"nefes\s+alıyor)",
+    r"(?:tek\s+yönlü\s+iyimserliği\s+dengel|ivmeyi\s+destekl|tezini\s+bozar|"
+    r"sınav\s+alanı|temkinli\s+okunmalı|göz\s+kırpıyor|güç\s+topluyor|nefes\s+alıyor|"
+    r"belirleyici|kritik\s+önemde|dikkat\s+çekici|genel\s+tabloda|"
+    r"görünümü\s+bozacak|görünüm\s+bozulur)",
     re.IGNORECASE,
+)
+_PRICE_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:[.,]\d+)?)")
+_CONFIG_WORDS = re.compile(
+    r"\b(?:AI_WRAPPER|TELEGRAM_|GEMINI_|\.env|PromptBudget|system prompt)\b", re.IGNORECASE
 )
 
 
@@ -78,8 +94,32 @@ def _match_heading(line: str) -> int | None:
     return None
 
 
+def _section_token(heading: str) -> str:
+    """`🧭 KARAR` -> `KARAR`; itiraz/eşikler ASCII karşılaştırma anahtarı."""
+    token = _HEADING_DECORATION.sub("", heading.strip())
+    for source, target in (("İ", "I"), ("ı", "i"), ("ş", "s"), ("Ş", "S"), ("E", "E")):
+        token = token.replace(source, target)
+    return token.replace(" ", "")
+
+
+#: Sıra karşılaştırması Türkçe büyük/küçük harf duyarsız yapılır:
+#: `_section_token("📌 Eşikler")` -> `ESIKLER`; sabit de o biçimde tutulur.
+_ESIKLER = _section_token(HEADINGS[3][0]).upper()   # "ESIKLER"
+_ITIRAZ = _section_token(HEADINGS[2][0]).upper()    # "ITIRAZ"
+_KARAR = _section_token(HEADINGS[0][0]).upper()
+_KANIT = _section_token(HEADINGS[1][0]).upper()
+#: Kabul edilen başlık sıraları. Üçüncü küme eski iki başlıklı biçimdir
+#: (`Genel Tablo` + `Kritik Denge`): sağlayıcı eski rehberi hatırlarsa alarm
+#: düz karta düşmesin; KANIT eksikliği uyarı olarak raporlanır.
+_REQUIRED_ORDER = {
+    (_KARAR, _KANIT, _ESIKLER),
+    (_KARAR, _KANIT, _ITIRAZ, _ESIKLER),
+    (_KARAR, _ESIKLER),
+}
+
+
 def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
-    """Başlıkları ayrıştır: iki ana başlık + isteğe bağlı `⚖️ En Güçlü İtiraz`."""
+    """Başlıkları ayrıştır: KARAR, KANIT, (İTİRAZ), Eşikler sırasıyla."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     lines = normalized.split("\n")
     positions: list[tuple[int, int]] = []
@@ -88,14 +128,13 @@ def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
         if matched is not None:
             positions.append((line_no, matched))
 
-    # İki ana başlık zorunlu; üçüncü (itiraz) isteğe bağlıdır ve yalnız SONDA olabilir.
-    sirali = [idx for _, idx in positions]
-    if sirali not in ([0, 1], [0, 1, 2]):
+    tokens = tuple(_section_token(HEADINGS[idx][0]).upper() for _line, idx in positions)
+    if tokens not in _REQUIRED_ORDER:
         raise ValueError(
             "AI yorumu beklenen başlıkları sırayla içermiyor "
-            "(🧭 Genel Tablo / 📍 Kritik Denge ve Seviyeler [/ ⚖️ En Güçlü İtiraz])"
+            "(🧭 KARAR / 📊 KANIT [/ ⚖️ İTİRAZ] / 📌 Eşikler)"
         )
-    if any(lines[ i ].strip() for i in range(positions[0][0])):
+    if any(lines[i].strip() for i in range(positions[0][0])):
         raise ValueError("İlk başlıktan önce beklenmeyen metin var")
 
     sections: list[tuple[str, str]] = []
@@ -114,12 +153,13 @@ def parse_commentary_sections(text: str) -> list[tuple[str, str]]:
 
 
 def format_ai_commentary(text: str) -> str:
-    """Başlık satırlarını kanonik başlıklara dönüştürür; gövde metnine dokunmaz."""
+    """Başlık satırlarını kanonik başlıklara dönüştürür; gövdeye dokunmaz."""
     sections = parse_commentary_sections(text)
     return "\n\n".join(f"{heading}\n{body}" for heading, body in sections)
 
 
 def _collapse_section_paragraphs(body: str) -> str:
+    """Paragrafları tek akışa indirger (KARAR/İTİRAZ düz metin kalır)."""
     paragraphs = [
         " ".join(line.strip() for line in chunk.split("\n") if line.strip())
         for chunk in re.split(r"\n\s*\n", body.strip())
@@ -128,13 +168,36 @@ def _collapse_section_paragraphs(body: str) -> str:
     return " ".join(paragraphs)
 
 
+def _bullet_lines(body: str) -> list[str]:
+    """KANIT/Eşikler gövdesini madde satırlarına çevirir (Telegram'da okunur)."""
+    lines = [line.strip() for line in body.split("\n") if line.strip()]
+    if not lines:
+        return []
+    cleaned = [_DASHED_BULLET_RE.sub("", line).strip() for line in lines]
+    # Model tek paragraf yazdıysa madde zorlanmaz; cümle akışı korunur.
+    return cleaned if len(cleaned) > 1 else [cleaned[0]]
+
+
 def format_telegram_ai_body(text: str) -> str:
-    """Kanonik iki başlığı ve sıkı paragraf akışını Telegram kartı için düzenler."""
+    """Kanonik başlıkları ve satır akışını Telegram kartı için düzenler.
+
+    KARAR/İTİRAZ tek blok düz metindir; KANIT ve Eşikler madde satırlarını
+    korur (her satır başına `• ` eklenir) — böylece telefonda taranabilir olur.
+    """
     sections = parse_commentary_sections(text)
-    return "\n\n".join(
-        f"{heading}\n{_collapse_section_paragraphs(body)}"
-        for heading, body in sections
-    )
+    out: list[str] = []
+    for heading, body in sections:
+        token = _section_token(heading).upper()
+        if token in {"KANIT", _ESIKLER}:
+            bullets = _bullet_lines(body)
+            if len(bullets) > 1:
+                rendered = "\n".join(f"• {line}" for line in bullets)
+            else:
+                rendered = _collapse_section_paragraphs(body)
+        else:
+            rendered = _collapse_section_paragraphs(body)
+        out.append(f"{heading}\n{rendered}")
+    return "\n\n".join(out)
 
 
 def _cumlelere_bol(body: str) -> list[str]:
@@ -156,17 +219,82 @@ def _birlestir(sections: list[tuple[str, str]]) -> str:
     return "\n\n".join(f"{heading}\n{body}" for heading, body in sections)
 
 
+def _normalize_decimal(token: str) -> set[Decimal]:
+    """Türkçe/İngilizce sayı metnini Decimal varyantlarına çevirir."""
+    text = token.strip().replace("−", "-").replace(" ", "")
+    if not text:
+        return set()
+    out: set[Decimal] = set()
+    for candidate in {text, text.replace(",", "."), text.replace(".", "").replace(",", ".")}:
+        try:
+            value = Decimal(candidate)
+        except InvalidOperation:
+            continue
+        if value.is_finite():
+            out.add(value.normalize())
+    return out
+
+
+def _prices_in(text: str) -> list[tuple[str, Decimal]]:
+    """Metindeki fiyat adaylarını çıkarır.
+
+    Fiyat sayılmayanlar: yüzde (`%7,0`), çarpan (`3,52×` / `3.52x`), sıra
+    numarası (`1.`) ve bağlaçsız minik tam sayılar (TF etiketi, madde sayısı).
+    Böylece "1s 3,52×" gibi ifadeler "1" ve "3,52" diye seviye sayılmaz.
+    """
+    out: list[tuple[str, Decimal]] = []
+    for match in _PRICE_RE.finditer(text or ""):
+        token = match.group(1)
+        start, end = match.start(), match.end()
+        head = text[max(0, start - 2): start]
+        tail = text[end: end + 3]
+        if head.endswith("%") or tail[:1] in {"%", "×", "x", "X", "/"}:
+            continue
+        if tail.lstrip().startswith("×"):
+            continue
+        if tail[:1] == "." and not re.match(r"\d", tail[1:2] or ""):
+            continue          # "1." gibi sıra numarası
+        values = _normalize_decimal(token)
+        if len(values) == 1:
+            value = next(iter(values))
+            if value == value.to_integral_value() and 0 <= value <= 10:
+                continue      # TF etiketi / madde sayısı: fiyat değil
+        for value in values:
+            out.append((token, value))
+    return out
+
+
+_TF_LABEL_RE = re.compile(r"\b(1s|2s|4s|1g)\b")
+#: Yapı/hacim satırları TF'yi zaten bir kez sayar; eşik satırları ("4s kapanış
+#: 24,86 üzeri") farklı bilgi taşır ve tekrar sayılmaz.
+_TF_COUNT_SKIP = re.compile(r"^\s*[•●▪·\-*]?\s*(?:bozulma|devam|teyit|eşik)\s*:", re.IGNORECASE)
+
+
+def _tf_mentions(text: str, main_tf: str | None) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for line in (text or "").split("\n"):
+        if not line.strip() or line.strip().startswith("📌") or _TF_COUNT_SKIP.search(line):
+            continue
+        for label in _TF_LABEL_RE.findall(line):
+            counts[label] = counts.get(label, 0) + 1
+    return counts
+
+
 def validate_ai_commentary(
     text: str,
     *,
     min_words: int = API_MIN_WORDS,
     max_words: int = API_MAX_WORDS,
     itiraz_izinli: bool = True,
+    allowed_levels: Iterable[Any] | None = None,
+    main_tf: str | None = None,
+    close_values: Iterable[Any] | None = None,
 ) -> dict[str, Any]:
-    """AI çıktısının başlık yapısını, kelime sınırını ve güvenlik kurallarını doğrular.
+    """AI çıktısını yapı, uzunluk, tekrar, üslup ve **eşik kaynağı** açısından doğrular.
 
-    İtiraz bölümü kartı uzatmamalıdır: 2 cümleye kısaltılır, yine de 32 kelimeyi
-    aşarsa veya toplam kelime sınırı aşılıyorsa bölüm düşürülür (kart geçerli kalır).
+    `allowed_levels` verilirse (karar verisinden gelen fiyatlar) metindeki her
+    fiyat bu kümeyle eşleşmelidir; eşleşmeyen fiyat `uydurulmus_seviye` üretir ve
+    ölümcüldür (kart düz karta düşer). Seviye uydurma sessizce geçemez.
     """
     raw = text or ""
     word_count = len(_WORD_RE.findall(raw))
@@ -185,29 +313,31 @@ def validate_ai_commentary(
             "error": str(exc),
         }
 
-    if len(sections) == 3:
+    if len(sections) == 4:
         if not itiraz_izinli:
-            sections = sections[:2]
+            sections = [sections[0], sections[1], sections[3]]
             warnings.append("itiraz_atildi")
         else:
             govde, kisaltildi = _itiraz_kisalt(sections[2][1])
             if kisaltildi:
                 warnings.append("itiraz_kisaltildi")
             if len(_WORD_RE.findall(govde)) > ITIRAZ_MAX_KELIME:
-                sections = sections[:2]
+                sections = [sections[0], sections[1], sections[3]]
                 warnings.append("itiraz_atildi")
             else:
                 sections[2] = (sections[2][0], govde)
 
+    if len(sections) == 2:
+        warnings.append("kanit_eksik")   # eski iki başlıklı biçim: kabul, not düşülür
+
     formatted = _birlestir(sections)
-    # Kelime sayısını kanonik başlıklar hariç mi dahil mi? Tutarlılık için biçimlenmiş metin üzerinden ölç.
     formatted_words = len(_WORD_RE.findall(formatted))
-    if formatted_words > max_words and len(sections) == 3:
-        # Toplam sınır aşılıyorsa önce EK bölüm düşer; ana metin eski kuralla denetlenir.
-        sections = sections[:2]
-        formatted = _birlestir(sections)
-        formatted_words = len(_WORD_RE.findall(formatted))
-        if "itiraz_atildi" not in warnings:
+    if formatted_words > max_words:
+        # Toplam sınır aşılıyorsa önce itiraz düşer; ana metin sınırı ayrı denetlenir.
+        if len(sections) == 4:
+            sections = [sections[0], sections[1], sections[3]]
+            formatted = _birlestir(sections)
+            formatted_words = len(_WORD_RE.findall(formatted))
             warnings.append("itiraz_atildi")
     if formatted_words < min_words:
         warnings.append("cok_kisa")
@@ -223,14 +353,51 @@ def validate_ai_commentary(
         warnings.append("ic_jargon_veya_ham_enum")
     if _LITERARY_FLUFF_RE.search(formatted):
         warnings.append("edebi_dolgu_dili")
+    if _CONFIG_WORDS.search(formatted):
+        warnings.append("yapilandirma_sizintisi")
+
+    # v3: tekrar denetimi — aynı TF etiketi en fazla MAX_TF_REPEAT.
+    tf_counts = _tf_mentions(formatted, main_tf)
+    if any(count > MAX_TF_REPEAT for count in tf_counts.values()):
+        warnings.append("tekrar_etiketi")
+    if re.search(r"\b(?:aynı şekilde|yine de\b.*\byine de|tekrar tekrar)\b", formatted, re.IGNORECASE):
+        warnings.append("tekrar_etiketi")
+
+    # v3: eşik kaynağı — metindeki fiyatlar izinli kümede olmalı.
+    if allowed_levels is not None:
+        allowed: set[Decimal] = set()
+        for item in allowed_levels:
+            values = item if isinstance(item, (list, tuple, set)) else [item]
+            for value in values:
+                if value is None or isinstance(value, bool):
+                    continue
+                for variant in (_normalize_decimal(str(value)),
+                                _normalize_decimal(f"{float(value):.2f}")):
+                    allowed.update(variant)
+        for item in (close_values or ()):
+            for variant in (_normalize_decimal(str(item)),
+                            _normalize_decimal(f"{float(item):.2f}")):
+                allowed.update(variant)
+        if allowed:
+            unproven = [
+                token for token, value in _prices_in(formatted)
+                if not any(abs(value - known) <= Decimal("0.0051") for known in allowed)
+            ]
+            if unproven:
+                warnings.append("uydurulmus_seviye")
+                detail = sorted(set(unproven))[:5]
+                if detail:
+                    warnings.append("uydurulmus_seviye:" + ",".join(detail))
 
     fatal_set = {
         "cok_uzun",
         "tablo_iceriyor",
         "yasak_tavsiye_veya_kesin_tahmin",
         "ic_jargon_veya_ham_enum",
+        "yapilandirma_sizintisi",
+        "uydurulmus_seviye",
     }
-    fatal_warnings = [w for w in warnings if w in fatal_set]
+    fatal_warnings = [w for w in warnings if w in fatal_set or w.startswith("uydurulmus_seviye:")]
     ok_for_telegram = not fatal_warnings and formatted_words > 0
 
     return {
@@ -264,17 +431,24 @@ def parse_ai_response(
     max_words: int = API_MAX_WORDS,
     itiraz_izinli: bool = True,
     accept_unstructured: bool = False,
+    allowed_levels: Iterable[Any] | None = None,
+    main_tf: str | None = None,
+    close_values: Iterable[Any] | None = None,
 ) -> dict[str, Any]:
     """Ham AI çıktısını doğrular ve Telegram teslimine hazır metni döndürür."""
     cleaned = (raw_text or "").strip()
     validation = validate_ai_commentary(
-        cleaned, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli
+        cleaned, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
+        allowed_levels=allowed_levels, main_tf=main_tf, close_values=close_values,
     )
     visible = validation["formatted"] if validation["formatted"] is not None else cleaned
     if accept_unstructured:
         # Gizli makine çıktısı yanlışlıkla üretilirse Telegram'a taşınmaz.
         visible = re.sub(r"\[AI_SONUC\b[^\]]*\]", "", visible, flags=re.IGNORECASE).strip()
-        if visible and not is_explicit_refusal(visible) and not _FORBIDDEN_DIRECTIVE_RE.search(visible):
+        # v3: yapı esnek kabul edilse bile UYDURULMUŞ SEVİYE asla geçemez.
+        fabricated = [w for w in validation["warnings"] if w.startswith("uydurulmus_seviye")]
+        if (visible and not is_explicit_refusal(visible)
+                and not _FORBIDDEN_DIRECTIVE_RE.search(visible) and not fabricated):
             validation["ok_for_telegram"] = True
         else:
             validation["ok_for_telegram"] = False
