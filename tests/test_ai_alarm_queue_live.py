@@ -835,11 +835,9 @@ def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
     today = frame.iloc[-6:].set_axis(expected)
     frame = pd.concat([frame.loc[frame.index < day], today.iloc[:4] if missing else today])
     requests_seen = []
-    reply = ("🧭 KARAR\nBIMAS grafiğinde eldeki kapanışlar fiyatın bir denge alanında "
-             "kaldığını gösteriyor; kırılım teyitli değil.\n\n"
-             "📊 KANIT\n• Hacim bu hareketin devamına tek başına teyit sağlamıyor.\n\n"
-             "📌 Eşikler\n• Son tepe üzerindeki kapanış yapıyı güçlendirir; son dip "
-             "altındaki kapanış görünümü zayıflatır.")
+    reply = ("🧠 BAĞLAM\nAna zaman dilimindeki tetik, mevcut kısa yapıdan destek alıyor; "
+             "geniş zaman diliminde aynı yön henüz doğrulanmadı.\n\n"
+             "⚠️ İZLENECEK\nSeans kapsamı eksik ve ana TF güncelliği gecikmiş; eldeki veriyle yeni teyit çıkarılamaz.")
 
     elapsed = [0.0]
     budgets = []
@@ -898,7 +896,9 @@ def test_real_alarm_pipeline_provider_to_both_targets_with_automatic_coverage(
         assert all(warning in " ".join(row["text"].split()).split("Veri durumu (otomatik):")[-1]
                    for row in telegram)
     else:
-        assert dm == public and "BIMAS grafiğinde eldeki kapanışlar" in dm
+        # DM ve public aynı AI bölümlerini taşır; public biçimleyici uzun başlığı sarabilir.
+        for text in (dm, public):
+            assert "🧠 BAĞLAM" in text and "⚠️ İZLENECEK" in text
     if warning:
         assert warning in requests_seen[0]["prompt"] and "yeni teyit çıkarma" in requests_seen[0]["prompt"]
         assert dm.count("Veri durumu (otomatik)") == 1 and warning in dm.splitlines()[-1]

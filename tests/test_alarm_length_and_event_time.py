@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from ai_prompt import API_MAX_WORDS, build_api_prompt, parse_ai_response
+from ai_prompt import API_MAX_WORDS, build_api_prompt, parse_ai_response, parse_alarm_ai_response
 from ai_prompt.api_messages import _build_system_prompt
 from ai_prompt.budget import API_STANDARD_BUDGET, utf16_len
 from ai_prompt.commentary import format_telegram_ai_body, validate_ai_commentary
@@ -12,6 +12,7 @@ from notification_delivery import DeliveryOutbox, _olay_zamani
 from test_ai_live_integration import (
     OVERLONG_AI_REPLY,
     VALID_AI_REPLY,
+    VALID_ALARM_AI_REPLY,
     _load_bimas_1h_frame,
     _mock_router_wrapper_ok,
     _sample_alert_data,
@@ -69,31 +70,38 @@ def test_enrichment_sends_human_direction_and_breakout_levels_in_trigger(monkeyp
         payload,
         df_1h=_load_bimas_1h_frame(),
         as_of="2026-09-25 18:05+03:00",
-        router=_mock_router_wrapper_ok(),
+        router=_mock_router_wrapper_ok(VALID_ALARM_AI_REPLY),
     )
     assert bundles[0]["metadata"]["has_trigger"] is True
     assert bundles[0]["metadata"]["compact_context"] is True
-    # v3: tetikleyici alanları karar bloğunda okunur biçimde taşınır.
+    # Alarm paketi yalnızca tetik olayını ve ona göreli bağlamı taşır.
+    assert bundles[0]["response_contract"] == "alarm_focus_v1"
+    assert "Tetik: 4s" in bundles[0]["user"]
     assert "Kırılım teyitli" in bundles[0]["user"]
-    assert "yön ↑" in bundles[0]["user"]
-    assert "415,00" in bundles[0]["user"]
-    assert "<karar_verisi>" in bundles[0]["user"]
+    assert "yön yukarı" in bundles[0]["user"]
+    assert "Tetik TF kapanışı:" in bundles[0]["user"]
+    assert "<alarm_olayi>" in bundles[0]["user"]
+    assert "<karar_verisi>" not in bundles[0]["user"]
 
 
-def test_over_140_words_but_telegram_safe_ai_reply_is_kept(monkeypatch):
-    import test_ai_live_integration as integration
+def test_alarm_commentary_over_100_words_is_rejected_without_truncation():
+    overlong = (
+        "🧠 BAĞLAM\n" + "olay " * 60
+        + "\n\n⚠️ İZLENECEK\n" + "sınırlama " * 60
+    )
+    parsed = parse_alarm_ai_response(overlong)
+    assert parsed["ok_for_telegram"] is False
+    assert "cok_uzun" in parsed["validation"]["fatal_warnings"]
 
-    monkeypatch.setattr(integration, "VALID_AI_REPLY", OVERLONG_AI_REPLY)
     payload = _sample_alert_data()
     assert enrich_alarm_with_ai(
         payload,
         df_1h=_load_bimas_1h_frame(),
         as_of="2026-09-25 18:05+03:00",
-        router=_mock_router_wrapper_ok(),
-    )
-    assert "olarak duruyor." in payload["ai_yorum_mesaji"]
-    assert utf16_len(payload["ai_yorum_mesaji"]) <= 4000
-    json.dumps(payload, default=str)
+        router=_mock_router_wrapper_ok(overlong),
+    ) is False
+    assert "ai_yorum_mesaji" not in payload
+    assert payload["ai_yorum_durum"] == "validation_failed"
 
 
 @pytest.mark.parametrize("destination", ["dm", "public"])

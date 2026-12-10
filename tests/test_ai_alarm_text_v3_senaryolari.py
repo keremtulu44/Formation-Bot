@@ -1,26 +1,9 @@
-"""v3 alarm metni: beş senaryo üzerinden uçtan uca metin sözleşmesi testi.
-
-Neden bu dosya var
-------------------
-Kullanıcı geri bildirimi: canlı alarmlar "yetersiz, okunmaya değer değil,
-gereksiz karmaşık". Çözüm olarak önce hedeflenen 3–5 alarm tipinin *örnek
-metni* yazıldı (`docs/tasarim/ALARM_METIN_STANDARDI_2026-12-09.md`), sonra
-mevcut OHLCV'lerden türetilen sentetik veri üreten senaryo koşumu kuruldu
-(`scripts/diagnostics/alarm_senaryolari.py`), sonra talimat ve doğrulayıcı
-yeniden yazıldı.
-
-Bu test o zincirin tamamını kilitler:
-  1. Sentetik veri gerçek parser'dan (`build_from_frames`) geçer.
-  2. Karar iskeleti (`build_karar_verisi`) veriden doğru türetilir.
-  3. Örnek metinler yalnızca verideki seviyeleri kullanır (uydurma yok).
-  4. Metinler yeni kurallarla uyarısız geçer (uzunluk, tekrar, üslup).
-  5. Telegram kartı başlık + `• ` maddeleriyle teslim edilir.
-"""
+"""Beş sentetik alarm senaryosunda olay-odaklı kısa düzyazı sözleşmesi."""
 from __future__ import annotations
 
 import pytest
 
-from ai_prompt.commentary import validate_ai_commentary
+from ai_prompt.commentary import parse_alarm_ai_response
 from ai_prompt.service import format_ai_alarm_message
 from scripts.diagnostics.alarm_orinek_metinleri import ORNEKLER
 from scripts.diagnostics.alarm_senaryolari import SENARYOLAR, build_senaryo
@@ -58,39 +41,33 @@ def test_sentetik_veri_parserdan_gecer_ve_karar_uretir(senaryo):
 @pytest.mark.parametrize("senaryo", SENARYOLAR, ids=[s.key for s in SENARYOLAR])
 def test_ornek_metinler_uyarisiz_gecer(senaryo, senaryolar):
     karar = senaryolar[senaryo.key]["karar"]
-    sonuc = validate_ai_commentary(
+    sonuc = parse_alarm_ai_response(
         ORNEKLER[senaryo.key],
         allowed_levels=[level.price for level in karar.allowed_levels],
-        main_tf=karar.main_tf,
         close_values=[karar.close],
     )
-    assert sonuc["valid_structure"] is True
+    assert sonuc["validation"]["valid_structure"] is True
     assert sonuc["ok_for_telegram"] is True
-    assert sonuc["warnings"] == [], sonuc["warnings"]
-    assert 60 <= sonuc["word_count"] <= 110
+    assert sonuc["validation"]["warnings"] == [], sonuc["validation"]["warnings"]
+    assert 25 <= sonuc["validation"]["word_count"] <= 100
 
 
 @pytest.mark.parametrize("senaryo", SENARYOLAR, ids=[s.key for s in SENARYOLAR])
 def test_ornek_metinler_yeni_basliklari_ve_karar_cumlesini_tasir(senaryo, senaryolar):
     metin = ORNEKLER[senaryo.key]
-    assert metin.startswith("🧭 KARAR\n")
-    assert "📊 KANIT" in metin
-    assert "📌 Eşikler" in metin
-    # KARAR'ın ilk cümlesi yön oku taşır (↑/↓) — "şuna bak" bilgisi ilk satırda.
-    ilk_cumle = metin.split("\n")[1].split(".")[0]
-    assert ("↑" in ilk_cumle) or ("↓" in ilk_cumle)
-    # Her senaryoda tetik yönü ve seviyesi metinde geçer.
-    karar = senaryolar[senaryo.key]["karar"]
-    assert f"{karar.level:.2f}".replace(".", ",") in metin
+    assert metin.startswith("🧠 BAĞLAM\n")
+    assert "⚠️ İZLENECEK" in metin
+    assert "🧭 KARAR" not in metin and "📌 Eşikler" not in metin
+    assert "TL" not in metin
+    assert not any(token in metin for token in ("KIRILIM_TEYITLI", "RVOL", "+OB", "−OB"))
 
 
 @pytest.mark.parametrize("senaryo", SENARYOLAR, ids=[s.key for s in SENARYOLAR])
 def test_telegram_karti_yeni_bicimde_teslim_edilir(senaryo, senaryolar):
     karar = senaryolar[senaryo.key]["karar"]
-    sonuc = validate_ai_commentary(
+    sonuc = parse_alarm_ai_response(
         ORNEKLER[senaryo.key],
         allowed_levels=[level.price for level in karar.allowed_levels],
-        main_tf=karar.main_tf,
         close_values=[karar.close],
     )
     mesaj = format_ai_alarm_message(
@@ -103,12 +80,12 @@ def test_telegram_karti_yeni_bicimde_teslim_edilir(senaryo, senaryolar):
             "candle_close_price": karar.close,
             "bar_metni": "25 Eyl 14:00–18:00",
         },
-        sonuc["formatted"],
+        sonuc["visible_text"],
+        alarm_focus=True,
     )
     assert mesaj.startswith(f"🤖 {senaryo.symbol} ·")
-    assert "🧭 KARAR" in mesaj and "📌 Eşikler" in mesaj
-    # KANIT maddeleri ayrı satırlarda okunur.
-    assert "\n• " in mesaj
+    assert "🧠 BAĞLAM" in mesaj and "⚠️ İZLENECEK" in mesaj
+    assert "\n• " not in mesaj
     assert mesaj.rstrip().endswith("yatırım tavsiyesi değildir")
     # Eski karmaşık başlıklar yok.
     assert "Genel Tablo" not in mesaj

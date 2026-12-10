@@ -1,86 +1,39 @@
-"""v3 hedef alarm örnekleri: 5 senaryo için kanonik referans metinler.
+"""Alarm odaklı kısa yorum örnekleri.
 
-Her metin, `scripts/diagnostics/alarm_senaryolari.py` içindeki bir senaryonun
-karar iskeletinden yazıldı ve `validate_ai_commentary` sözleşmesinden uyarısız
-geçiyor. Amaç: hem tasarım referansı hem testte kilitli örnek.
-
-Kural özeti (v3):
-  🧭 KARAR  — ilk cümlede yön + seviye + kapanışın konumu; ikinci cümlede tek gerekçe.
-  📊 KANIT  — 3–4 madde: yapı, hacim, bölge, KAP.
-  ⚖️ İTİRAZ — yalnız gerçek itiraz varsa; en fazla 2 cümle.
-  📌 Eşikler — yalnız verideki seviyeler; bozulma / devam / teyit.
-
-Kotarma listesi (eski canlı çıktılardan): ham enum (`KIRILIM_TEYITLI`),
-`+OB/−OB` gibi yalın jargon, yuvarlanmamış ondalık, "klasik beklenti ile
-çelişiyor" gibi sonucu gizleyen cümle, aynı TF'nin tekrarı, KAP/RVOL plumbing
-gürültüsü.
+Örnekler yalnızca ilgili senaryoda mevcut olan yapısal rolü anlatır; fiyat
+seviyesi tekrarlamaz, eksik KAP verisinden sonuç çıkarmaz ve bir TF'in hacmini
+başka TF'lere genellemez. Canlı alarm şeması: BAĞLAM + İZLENECEK; doğrulanmış
+KAP/mali kayıt gerçekten varsa üçüncü bölüm eklenebilir.
 """
 
 ORNEKLER = {
-"ismen_4s_asagi": """🧭 KARAR
-30,59 desteği kırıldı ↓; kapanış 30,42 ile bandın altında. Düşüş yönü kısa vadede tutarlı.
+    "ismen_4s_asagi": """🧠 BAĞLAM
+Dört saatlik aşağı kırılım kısa zaman dilimlerinde de destek buluyor; mevcut veride bu, ana tetik yönünün yerel ölçekte tutarlı olduğunu gösteriyor. Günlük yapı belirlenemediğinden bunu daha geniş eğilimin değiştiği şeklinde okumak mümkün değil.
 
-📊 KANIT
-• Yapı: 1s ve 2s aşağı, 1g kontrol edilemedi.
-• Hacim: 4s 2,05×, 1s 3,52× — kırılım hacimle geldi.
-• Bölge: kapanışın altında kayıtlı OB yok.
-• KAP: doğrulanamadı — arşiv bağlamı yok.
+⚠️ İZLENECEK
+Kırılımın kendi zaman dilimindeki hacmi olağan seviyenin üzerinde; bu, tetik mumunu destekler ama sonraki mumların devamını garanti etmez. Günlük doğrulama olmadığı için etkinin kapsamı ana zaman dilimiyle sınırlı tutulmalı.""",
 
-📌 Eşikler
-• Bozulma: 4s kapanış 30,59 üzeri — kırılım geçersiz, banda dönüş.""",
+    "eregl_2s_aday": """🧠 BAĞLAM
+İki saatlik üst bant denemesi kapanışta teyit almamış; dolayısıyla bu, tamamlanmış bir kırılımdan çok izlenmesi gereken bir aday. Daha kısa yapı karışık olduğundan tek başına tetik, yönün yerleştiğini göstermiyor.
 
-"eregl_2s_aday": """🧭 KARAR
-32,38 üst bandı denendi ↑ ama kapanış 31,75 ile bandın içinde; kırılım teyitsiz.
+⚠️ İZLENECEK
+Günlük hacim bilgisi iki saatlik tetik mumunun teyidi yerine geçmez. Daha uzun yapı belirlenemediği için olası devamı veya geniş eğilime etkisini kesinleştirecek veri yok.""",
 
-📊 KANIT
-• Yapı: 1s çelişkili, 4s ve 1g kontrol edilemedi.
-• Hacim: 1g 1,61× artış; 4s normal.
-• Bölge: kapanış +OB 27,71–29,60 üstünde, bölge destek.
-• KAP: doğrulanamadı — arşiv bağlamı yok.
+    "sise_1s_retest": """🧠 BAĞLAM
+Bir saatlik aşağı kırılımın ardından geri testte seviyenin altında kalınması, kısa vadeli olayın şimdilik korunduğunu gösteriyor. Üst zaman dilimleri belirlenemediğinden bu hareketin daha geniş yapıyı değiştirdiği sonucu çıkarılamaz.
 
-⚖️ İTİRAZ
-Kırılım mumu hacimsiz; teyit gelmediği sürece hareketin sürmesi kanıtlı değil.
+⚠️ İZLENECEK
+Yüksek görünen hacim yalnızca bir saatlik son kapanmış mumun kendi geçmişine göredir. Bu teyidi iki, dört saatlik veya günlük hacim kanıtı gibi yorumlamamak gerekir.""",
 
-📌 Eşikler
-• Teyit: 2s kapanış 32,38 üstü — kırılım teyitli olur.""",
+    "asels_4s_celiski": """🧠 BAĞLAM
+Dört saatlik yukarı kırılım kısa TF yapılarından destek alıyor; ancak günlük dış yapının ters yönde kalması, tetik ile geniş görünüm arasında ayrışma olduğunu gösteriyor. Bu nedenle olay kısa vadeli güçlenme anlatır, tek başına günlük dönüşü değil.
 
-"sise_1s_retest": """🧭 KARAR
-43,29 alt bandı kırıldı ↓, geri testte tuttu; kapanış 43,00 ile seviyenin altında kaldı.
+⚠️ İZLENECEK
+Günlük kapanışla teyit verilmediği sürece karşıt dış yapı önemini korur. Dört saatlik kırılım hacmi kendi TF verisiyle değerlendirilmelidir; alt TF hacmi günlük uyuşmazlığı ortadan kaldırmaz.""",
 
-📊 KANIT
-• Yapı: 2s, 4s ve 1g kontrol edilemedi.
-• Hacim: 1s 3,52× — kırılım ve retest hacimli geçti.
-• Bölge: kapanış +OB 41,74–41,88 üstünde; destek. 45,07–45,25 direnç.
-• KAP: doğrulanamadı — arşiv bağlamı yok.
+    "thyao_4s_temiz": """🧠 BAĞLAM
+Dört saatlik yukarı kırılım, mevcut kısa zaman dilimi yapılarıyla aynı yönde ve ana TF'de teyitli. Bu, tetik çevresinde yerel uyumu güçlendiriyor; yine de günlük veri belirlenemediğinden geniş eğilim hakkında hüküm vermiyor.
 
-📌 Eşikler
-• Bozulma: 1s kapanış 43,29 üzeri — kırılım geçersiz.
-• Devam: 1s kapanış 41,88 altı — sonraki destek açılır.""",
-
-"asels_4s_celiski": """🧭 KARAR
-129,80 üst bandı kırıldı ↑, kapanış 130,58 ile üstünde; kırılım teyitli.
-
-📊 KANIT
-• Yapı: 1s ve 2s yukarı, 1g kontrol edilemedi.
-• Hacim: 4s 2,05×, 1s 3,52× — kırılım hacimle geldi.
-• Bölge: kapanışın üstünde kayıtlı direnç yok.
-• KAP: doğrulanamadı — arşiv bağlamı yok.
-
-⚖️ İTİRAZ
-1g dış yapısı hâlâ aşağı. Günlük kapanış üst bandın üstüne geçmezse kırılım kısa vadede kalır.
-
-📌 Eşikler
-• Bozulma: 4s kapanış 129,80 altı — kırılım geçersiz, banda dönüş.""",
-
-"thyao_4s_temiz": """🧭 KARAR
-327,80 üst bandı kırıldı ↑, kapanış 329,77 ile üstünde; kırılım teyitli.
-
-📊 KANIT
-• Yapı: 1s ve 2s yukarı, 1g kontrol edilemedi.
-• Hacim: 4s 2,05×, 1s 3,52× — kırılım hacimle desteklendi.
-• Bölge: kapanışın üstünde kayıtlı direnç yok.
-• KAP: doğrulanamadı — arşiv bağlamı yok.
-
-📌 Eşikler
-• Bozulma: 4s kapanış 327,80 altı — kırılım geçersiz, banda dönüş.""",
+⚠️ İZLENECEK
+Kırılım hacmi ana zaman diliminde destekleyici görünse de bu yalnızca kapanmış tetik mumuna aittir. Sonraki hareketin sürmesi veya günlük yapının değişmesi ayrıca doğrulanmış değil.""",
 }

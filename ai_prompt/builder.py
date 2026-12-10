@@ -38,7 +38,7 @@ from notification_context import _VOLUME_STATE_LABELS, _VOLUME_LEVEL_LABELS
 
 TF_ORDER = ("1h", "2h", "4h", "1d")
 ROOT = Path(__file__).resolve().parent
-PROMPT_LIMIT = 120_000
+PROMPT_LIMIT = 9_000
 STATE_LABELS = {
     "STATE_BULLISH": "yukarı yönlü", "STATE_BEARISH": "aşağı yönlü",
     "STATE_TRANSITION_UP": "yukarı geçişte", "STATE_TRANSITION_DOWN": "aşağı geçişte",
@@ -218,9 +218,17 @@ def _cand_frame(candidate: Any, state: str | None, frame: pd.DataFrame, warning:
             return frame.index[index].isoformat() if 0 <= index < len(frame) else None
         except (ValueError, TypeError):
             return None
+    apex_bar_raw = getattr(candidate, "apex_bar", None)
+    try:
+        apex_bars_remaining = int(apex_bar_raw) - (len(frame) - 1) if apex_bar_raw is not None else None
+    except (TypeError, ValueError, OverflowError):
+        apex_bars_remaining = None
+    apex_progress = _num(getattr(candidate, "progress", None)) if apex_bars_remaining and apex_bars_remaining > 0 else None
     return {
         "status": "available", "type": candidate.pattern_type, "state": state,
         "quality": _num(getattr(candidate, "effective_quality", None)),
+        "apex_progress": apex_progress,
+        "apex_bars_remaining": apex_bars_remaining if apex_bars_remaining and apex_bars_remaining > 0 else None,
         "known_bar_open": stamp_index(getattr(candidate, "known_bar", None)),
         "upper_now": _num(getattr(candidate, "upper_now", None)),
         "lower_now": _num(getattr(candidate, "lower_now", None)),
@@ -1013,6 +1021,11 @@ def render_prompt(packet: dict) -> str:
             # ties this concise model-facing text back to that manifest.
             lines.append(f"{item['id']} [{item['timeline']}; rapor={item['recorded_at'] or 'bilinmiyor'}, veri sonu={item['data_through'] or 'bilinmiyor'}]: {text}")
     prompt = "\n".join(lines).strip() + "\n"
-    if len(prompt) > PROMPT_LIMIT:
-        raise ValueError(f"Prompt üst sınırı aşıyor: {len(prompt)} > {PROMPT_LIMIT}; sessiz kırpma yapılmadı")
+    from .budget import utf16_len
+    prompt_size = utf16_len(prompt)
+    if prompt_size > PROMPT_LIMIT:
+        raise ValueError(
+            f"Prompt üst sınırı aşıyor: {prompt_size} UTF-16 birim > {PROMPT_LIMIT}; "
+            "sessiz kırpma yapılmadı"
+        )
     return prompt

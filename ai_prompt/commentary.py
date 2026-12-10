@@ -1,23 +1,20 @@
-"""AI yanıt biçimlendirme ve doğrulama katmanı — v3 "karar → kanıt → eşik".
+"""AI yanıtlarını biçimlendirme ve doğrulama katmanı.
 
-Sözleşme (2026-12-09 kullanıcı kararı)
--------------------------------------
-Kart dört bölümden oluşur; ikisi zorunlu, ikisi koşullu:
+Sohbet/manuel analizler, eski akışla uyumlu v3 `karar → kanıt → eşik`
+şemasını kullanır. Canlı alarm bunun yerine ayrı, katı ve kısa düz metin
+sözleşmesini (`🧠 BAĞLAM` / `⚠️ İZLENECEK` / isteğe bağlı doğrulanmış
+`🏢 KAP / MALİ`) kullanır; yapısız veya geçersiz alarm yanıtı reddedilerek
+mevcut düz karta düşülür.
+
+Sohbet/manuel v3 sözleşmesi (2026-12-09 kararı):
 
     🧭 KARAR        (zorunlu)  tek cümle hüküm + tek cümle gerekçe
     📊 KANIT        (zorunlu)  3–4 kısa madde: yapı, hacim, bölge, KAP
     ⚖️ İTİRAZ       (koşullu)  kurulumu bozan tek en güçlü neden, ≤2 cümle
     📌 Eşikler      (zorunlu)  bozulma / devam kapanış seviyeleri, yalnız veriden
 
-Eski başlıklar (`🧭 Genel Tablo`, `📍 Kritik Denge ve Seviyeler`) ve eski
-`⚖️ En Güçlü İtiraz` adı okuma kolaylığı için takma ad olarak kabul edilir;
-çıktıda kanonik ada çekilir. Böylece sağlayıcı eski rehberi hatırlasa bile kart
-bozulmaz — ama yeni istek her zaman kanonik başlıkları ister.
-
-Doğrulayıcı "fail-closed" değildir (alarm asla engellenmez): yapı bozuksa düz
-karta düşülür, gövde uyarıları yalnız raporlanır. Yeni ve **ölümcül** tek kural
-eşik denetimidir: model, veri sözleşmesinde olmayan bir fiyatı eşik diye
-yazarsa metin reddedilir. Seviye uydurma artık sessizce geçemez.
+Her iki sözleşme de uydurulmuş fiyat/seviye ve yatırım yönlendirmesini
+reddeder; sohbet/manuel biçim esnekliği canlı alarma taşınmaz.
 """
 from __future__ import annotations
 
@@ -422,6 +419,128 @@ _REFUSAL_RE = re.compile(
 
 def is_explicit_refusal(text: str) -> bool:
     return bool(_REFUSAL_RE.search((text or "").strip()))
+
+
+_ALARM_HEADINGS = (
+    ("🧠 BAĞLAM", ("bağlam", "baglam", "context")),
+    ("⚠️ İZLENECEK", ("izlenecek", "risk", "izlenecek risk")),
+    ("🏢 KAP / MALİ", ("kap / mali", "kap mali", "kap / mali bağlam", "kap mali bağlam")),
+)
+_ALARM_REQUIRED = ((0, 1), (0, 1, 2))
+_ALARM_MAX_WORDS = 100
+_ALARM_MIN_WORDS = 25
+
+
+def _alarm_heading_index(line: str) -> int | None:
+    cleaned = line.strip()
+    for emoji in ("🧠", "⚠️", "⚠", "🏢"):
+        cleaned = cleaned.replace(emoji, "")
+    cleaned = re.sub(r"^[#>*\-\s]+|[*:：\-\s]+$", "", cleaned).strip().casefold()
+    cleaned = cleaned.replace("\u0307", "").replace("ı", "i").replace("ş", "s").replace("ğ", "g")
+    key = re.sub(r"\s+", " ", cleaned)
+    for index, (_canonical, aliases) in enumerate(_ALARM_HEADINGS):
+        if key in aliases:
+            return index
+    return None
+
+
+def parse_alarm_commentary_sections(text: str) -> list[tuple[str, str]]:
+    """Alarm için kısa, serbest düzyazı bölümlerini ayrıştır; sohbet v3'ten ayrı tut."""
+    normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
+    lines = normalized.split("\n")
+    positions = [(n, index) for n, line in enumerate(lines)
+                 if (index := _alarm_heading_index(line)) is not None]
+    headings = tuple(index for _line, index in positions)
+    if headings not in _ALARM_REQUIRED:
+        raise ValueError("Alarm yanıtı 🧠 BAĞLAM / ⚠️ İZLENECEK ve isteğe bağlı 🏢 KAP / MALİ sırasını izlemeli")
+    if any(line.strip() for line in lines[:positions[0][0]]):
+        raise ValueError("İlk alarm başlığından önce beklenmeyen metin var")
+    sections: list[tuple[str, str]] = []
+    for position, (line_no, heading_index) in enumerate(positions):
+        end = positions[position + 1][0] if position + 1 < len(positions) else len(lines)
+        body = "\n".join(lines[line_no + 1:end]).strip()
+        if not body:
+            raise ValueError(f"Alarm bölümü boş: {_ALARM_HEADINGS[heading_index][0]}")
+        sections.append((_ALARM_HEADINGS[heading_index][0], body))
+    return sections
+
+
+def format_alarm_commentary(text: str) -> str:
+    """Alarm bölüm başlıklarını kanonikleştir; gövdeyi düz metin olarak koru."""
+    return "\n\n".join(
+        f"{heading}\n{' '.join(line.strip() for line in body.splitlines() if line.strip())}"
+        for heading, body in parse_alarm_commentary_sections(text)
+    )
+
+
+def parse_alarm_ai_response(
+    raw_text: str,
+    *,
+    allowed_levels: Iterable[Any] | None = None,
+    close_values: Iterable[Any] | None = None,
+    allow_kap_section: bool = False,
+) -> dict[str, Any]:
+    """Canlı alarm için katı, kısa düzyazı sözleşmesi; yapısız metin kabul edilmez."""
+    cleaned = (raw_text or "").strip()
+    warnings: list[str] = []
+    try:
+        formatted = format_alarm_commentary(cleaned)
+    except ValueError as exc:
+        return {"visible_text": cleaned, "ok_for_telegram": False,
+                "validation": {"valid_structure": False, "ok_for_telegram": False,
+                               "formatted": None, "word_count": len(_WORD_RE.findall(cleaned)),
+                               "warnings": warnings, "fatal_warnings": ["gecersiz_yapi"],
+                               "error": str(exc)}}
+
+    sections = parse_alarm_commentary_sections(formatted)
+    words = len(_WORD_RE.findall(formatted))
+    if not allow_kap_section and any(heading == "🏢 KAP / MALİ" for heading, _body in sections):
+        warnings.append("dogrulanmamis_kap_bolumu")
+    if words < _ALARM_MIN_WORDS:
+        warnings.append("cok_kisa")
+    for _heading, body in parse_alarm_commentary_sections(formatted):
+        if re.search(r"(?m)^\s*(?:[•●▪·*]|\d+[.)])\s+", body):
+            warnings.append("liste_bicimi")
+            break
+    if words > _ALARM_MAX_WORDS:
+        warnings.append("cok_uzun")
+    if _MARKDOWN_TABLE_RE.search(formatted):
+        warnings.append("tablo_iceriyor")
+    if _DISCLAIMER_RE.search(formatted):
+        warnings.append("genel_yatirim_uyarisi")
+    if _FORBIDDEN_DIRECTIVE_RE.search(formatted):
+        warnings.append("yasak_tavsiye_veya_kesin_tahmin")
+    if _RAW_ENUM_OR_JARGON_RE.search(formatted):
+        warnings.append("ic_jargon_veya_ham_enum")
+    if _CONFIG_WORDS.search(formatted):
+        warnings.append("yapilandirma_sizintisi")
+    if _LITERARY_FLUFF_RE.search(formatted):
+        warnings.append("edebi_dolgu_dili")
+
+    allowed: set[Decimal] = set()
+    for source in (allowed_levels or (), close_values or ()):
+        values = source if isinstance(source, (list, tuple, set, frozenset)) else (source,)
+        for value in values:
+            allowed.update(_normalize_decimal(str(value)))
+            try:
+                allowed.update(_normalize_decimal(f"{float(value):.2f}"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+    unproven = [token for token, number in _prices_in(formatted)
+                if not any(abs(number - known) <= Decimal("0.0051") for known in allowed)]
+    if unproven:
+        warnings.append("uydurulmus_seviye")
+        warnings.append("uydurulmus_seviye:" + ",".join(sorted(set(unproven))[:5]))
+
+    fatal = {"cok_kisa", "cok_uzun", "liste_bicimi", "dogrulanmamis_kap_bolumu", "tablo_iceriyor", "yasak_tavsiye_veya_kesin_tahmin",
+             "ic_jargon_veya_ham_enum", "yapilandirma_sizintisi", "uydurulmus_seviye"}
+    fatal_warnings = [warning for warning in warnings
+                      if warning in fatal or warning.startswith("uydurulmus_seviye:")]
+    valid = not fatal_warnings and words >= _ALARM_MIN_WORDS and words <= _ALARM_MAX_WORDS
+    validation = {"valid_structure": True, "ok_for_telegram": valid, "formatted": formatted,
+                  "word_count": words, "warnings": warnings, "fatal_warnings": fatal_warnings,
+                  "error": None}
+    return {"visible_text": formatted, "ok_for_telegram": valid, "validation": validation}
 
 
 def parse_ai_response(

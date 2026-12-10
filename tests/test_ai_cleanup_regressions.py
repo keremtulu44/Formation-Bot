@@ -14,6 +14,7 @@ from ai_prompt import service
 from ai_prompt.budget import utf16_len
 from test_ai_live_integration import (
     VALID_AI_REPLY,
+    VALID_ALARM_AI_REPLY,
     _mock_router_wrapper_ok,
     _sample_alert_data,
 )
@@ -101,7 +102,7 @@ def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms
                         gem_calls.__setitem__("n", gem_calls["n"] + 1),
                         httpx.Response(
                             200,
-                            json={"candidates": [{"content": {"parts": [{"text": VALID_AI_REPLY}]}}]},
+                            json={"candidates": [{"content": {"parts": [{"text": VALID_ALARM_AI_REPLY}]}}]},
                         ),
                     )[1]
                 ),
@@ -126,8 +127,12 @@ def test_compact_context_compacts_labels_without_dropping_evidence(packet):
     std_bundle = build_api_prompt(packet, **kwargs)
     assert utf16_len(std_bundle["user"]) <= 4000
 
-    normal = build_api_prompt(packet, budget="extended", **kwargs)
-    compact = build_api_prompt(packet, budget="extended", compact_context=True, **kwargs)
+    # Keep the compaction comparison within the new 9k combined ceiling; with
+    # the intentionally worst-case KAP payload, both versions must already
+    # compact to the same stage and the label-specific optimization is moot.
+    compact_kwargs = {"trigger": kwargs["trigger"]}
+    normal = build_api_prompt(packet, budget="extended", **compact_kwargs)
+    compact = build_api_prompt(packet, budget="extended", compact_context=True, **compact_kwargs)
     stable = lambda text: [
         line
         for line in text.splitlines()
@@ -137,7 +142,8 @@ def test_compact_context_compacts_labels_without_dropping_evidence(packet):
     assert utf16_len(compact["user"]) < utf16_len(normal["user"])
     assert packet == before
     assert "hazır değil" in compact["user"]
-    assert compact["metadata"]["kap_rules_included"]
+    kap_bundle = build_api_prompt(packet, budget="extended", **kwargs)
+    assert kap_bundle["metadata"]["kap_rules_included"]
 
 
 def test_telegram_utf16_limit_rejects_without_cutting_conditions(monkeypatch, packet):

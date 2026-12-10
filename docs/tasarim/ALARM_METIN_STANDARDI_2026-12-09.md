@@ -1,6 +1,12 @@
-# Alarm metni standardı v3 — "önce karar, sonra kanıt" (2026-12-09)
+# Alarm metni standardı v3 — tarihsel karar/kanıt biçimi (2026-12-09)
 
-Bu belge, AI alarm kartının (formasyon, Stabil ve domain tetiklemeleri) metin
+> **Durum (2026-12-10):** Bu dört bölümlü v3 sözleşmesi sohbet/manuel AI
+> analizlerinde yaşamaya devam eder; canlı alarm üretiminde artık kullanılmaz.
+> Canlı alarmlar için yürürlükteki kısa olay-bağlamı sözleşmesi:
+> [`AI_ALARM_YORUM_PLANI_2026-12-10.md`](AI_ALARM_YORUM_PLANI_2026-12-10.md)
+> ve `alarm_focus_v1` uygulamasıdır.
+
+Bu belge, önceki AI alarm kartının (formasyon, Stabil ve domain tetiklemeleri) metin
 sözleşmesini tanımlar. Eski iki/üç başlıklı akış ("🧭 Genel Tablo / 📍 Kritik
 Denge ve Seviyeler / ⚖️ En Güçlü İtiraz") tek bir serbest paragraf üretiyordu:
 hangi rakamın neden önemli olduğu okunmuyor, aynı TF'ler ve RVOL değerleri tekrar

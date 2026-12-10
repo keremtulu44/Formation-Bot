@@ -1,9 +1,9 @@
 """AI istemci katmanı: ApiWrapper `/v1/ask` -> Gemini #1 -> Gemini #2.
 
 Varsayılan canlı istemci `POST /v1/ask` JSON/SSE sözleşmesini kullanır; `fleet`
-varsayılan sanal modeldir ve yalnız kamuya açık sanal alias'lar seçilebilir. İstek
-metni 7.500 karakter sınırında tutulur; ApiWrapper kendi varsayılan 2.048 output
-token kotasını uygular. API anahtarı yalnız Bearer başlığında kalır. İsteğe bağlı
+varsayılan sanal modeldir ve yalnız kamuya açık sanal alias'lar seçilebilir. Sistem
++ kullanıcı girdisi en fazla 9.000 UTF-16 birimdir; sınırı aşan istek kırpılmadan
+reddedilir. ApiWrapper kendi varsayılan 2.048 output token kotasını uygular. API anahtarı yalnız Bearer başlığında kalır. İsteğe bağlı
 `AI_WRAPPER_PROTOCOL=chat` geriye dönük OpenAI-compatible `/models` ve
 `/chat/completions` yolunu seçer. Ana API hatalarında paylaşılan cooldown uygulanır
 ve istek Gemini yedeklerine geçer.
@@ -26,7 +26,13 @@ from secrets_redaction import redact_sensitive_text
 
 logger = logging.getLogger(__name__)
 
-from .commentary import API_MAX_WORDS, API_MIN_WORDS, is_explicit_refusal, parse_ai_response
+from .commentary import (
+    API_MAX_WORDS,
+    API_MIN_WORDS,
+    is_explicit_refusal,
+    parse_ai_response,
+    parse_alarm_ai_response,
+)
 
 DEFAULT_CONNECT_TIMEOUT_S = 10.0
 DEFAULT_READ_TIMEOUT_S = 45.0
@@ -43,7 +49,10 @@ API_WRAPPER_VIRTUAL_MODELS: tuple[str, ...] = (
     "code",
     "vision",
 )
-API_WRAPPER_MAX_INPUT_CHARS = 7_500
+# Tek AI girdi sınırı: system + user, UTF-16 kod birimi dahil.
+MAX_AI_INPUT_CHARS = 9_000
+API_WRAPPER_MAX_INPUT_CHARS = MAX_AI_INPUT_CHARS
+MAX_CHAT_PROMPT_CHARS = MAX_AI_INPUT_CHARS
 API_WRAPPER_MAX_OUTPUT_TOKENS = 2_048
 
 DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -449,7 +458,6 @@ class ApiWrapperClient:
         return text, record
 
 
-MAX_CHAT_PROMPT_CHARS = 240_000
 MAX_CHAT_PROMPT_TOKENS = 131_000
 MAX_CHAT_COMPLETION_TOKENS = 2_048
 DEFAULT_CHAT_COMPLETION_TOKENS = 2_048
@@ -520,38 +528,39 @@ def _shorten_chat_text(text: str, keep_chars: int) -> str:
 
 
 def _fit_api_wrapper_input(prompt: str, system: str | None) -> tuple[str, str | None]:
-    """/v1/ask için system+prompt toplamını wrapper'ın 7.500 karakter sınırında tut.
-
-    Ölçüm UTF-16 kod birimidir: emoji (🧭 📊 ⚖️ 📌) tek Python karakteri ama
-    iki birim sayılır. Bu istemci fonksiyonu son savunma hattıdır; `len()` ile
-    saymak v3 alarm başlıklarında 100+ birimlik sessiz aşım bırakabiliyordu.
-    """
+    """/v1/ask için toplam sınırı doğrula; rol talimatlarını sessizce kesme."""
     from .budget import utf16_len
 
     system_text = str(system or "")
     prompt_text = str(prompt)
-    if utf16_len(system_text) + utf16_len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
-        # System yönergesini mümkün olduğunca koru; taşma varsa mevcut kullanıcı
-        # isteğine en azından yer bırak ve önce fazla uzun içeriği kısalt.
-        min_prompt_chars = min(utf16_len(prompt_text), 512)
-        system_budget = min(
-            utf16_len(system_text),
-            API_WRAPPER_MAX_INPUT_CHARS - min_prompt_chars,
+    total = utf16_len(system_text) + utf16_len(prompt_text)
+    if total > API_WRAPPER_MAX_INPUT_CHARS:
+        raise ValueError(
+            f"AI girdisi sınırı aşıldı: {total} UTF-16 birim > "
+            f"{API_WRAPPER_MAX_INPUT_CHARS}; girdi gönderilmedi."
         )
-        system_text = _shorten_chat_text(system_text, system_budget)
-        prompt_budget = max(1, API_WRAPPER_MAX_INPUT_CHARS - utf16_len(system_text))
-        prompt_text = _shorten_chat_text(prompt_text, prompt_budget)
-        # Kırpma Python karakteriyle yapılır; emoji yoğun metinde iki birim/karakter
-        # farkı kalabilir. Son adımda UTF-16 tavanı kesin uygula.
-        while utf16_len(system_text) + utf16_len(prompt_text) > API_WRAPPER_MAX_INPUT_CHARS:
-            fazla = utf16_len(system_text) + utf16_len(prompt_text) - API_WRAPPER_MAX_INPUT_CHARS
-            if utf16_len(prompt_text) > fazla:
-                prompt_text = prompt_text[: max(1, len(prompt_text) - fazla)]
-            elif utf16_len(system_text) > fazla:
-                system_text = system_text[: max(1, len(system_text) - fazla)]
-            else:
-                break
     return prompt_text, system_text or None
+
+
+def _shorten_chat_text_to_utf16(text: str, max_units: int) -> str:
+    """Head/tail korumasını koruyarak metni UTF-16 birim tavanına indir."""
+    from .budget import utf16_len
+
+    if max_units <= 0:
+        return ""
+    if utf16_len(text) <= max_units:
+        return text
+    low, high = 0, len(text)
+    best = ""
+    while low <= high:
+        middle = (low + high) // 2
+        candidate = _shorten_chat_text(text, middle)
+        if utf16_len(candidate) <= max_units:
+            best = candidate
+            low = middle + 1
+        else:
+            high = middle - 1
+    return best
 
 
 def fit_chat_messages(
@@ -580,8 +589,10 @@ def fit_chat_messages(
     char_cap = max(1, int(max_chars))
     token_cap = max(1, int(max_tokens))
 
+    from .budget import utf16_len
+
     def _char_size(items: Sequence[Mapping[str, str]]) -> int:
-        return sum(len(item["role"]) + len(item["content"]) + 4 for item in items)
+        return sum(utf16_len(item["role"]) + utf16_len(item["content"]) + 4 for item in items)
 
     def _fits(items: Sequence[Mapping[str, str]]) -> bool:
         total = _char_size(items)
@@ -601,29 +612,66 @@ def fit_chat_messages(
 
         # If the current turn/system prompt alone is too large, shorten the
         # largest body while preserving its beginning and end.
-        target_index = max(range(len(normalized)), key=lambda i: len(normalized[i]["content"]))
+        # Compact older conversational context first, preserving the system
+        # contract. If no older non-system turn exists, shorten the current turn.
+        candidates = [
+            i for i in range(len(normalized) - 1)
+            if normalized[i]["role"] != "system"
+        ]
+        if not candidates:
+            candidates = [
+                i for i, item in enumerate(normalized)
+                if item["role"] != "system"
+            ] or list(range(len(normalized)))
+        target_index = max(candidates, key=lambda i: len(normalized[i]["content"]))
         target = normalized[target_index]
         total = _char_size(normalized)
         joined = "\n".join(item["content"] for item in normalized)
-        over_chars = max(0, total - char_cap)
-        estimated = estimate_tokens(joined)
-        over_tokens_chars = (
-            max(0, len(joined) - token_cap * 3)
-            if estimated > token_cap
-            else 0
-        )
-        reduction = max(over_chars, over_tokens_chars, 1)
-        new_length = max(0, len(target["content"]) - reduction)
-        if new_length == len(target["content"]):
-            break
-        target["content"] = _shorten_chat_text(target["content"], new_length)
+        if total > char_cap:
+            target_units = utf16_len(target["content"])
+            allowed_units = max(0, char_cap - (total - target_units))
+            reserve = min(512, max(1, char_cap // 4))
+            if target["role"] != "system" and allowed_units < reserve:
+                # An oversized system instruction must not consume the entire
+                # allowance and erase the current user turn.
+                system_indexes = [i for i, item in enumerate(normalized) if item["role"] == "system"]
+                if system_indexes:
+                    system_index = max(system_indexes, key=lambda i: utf16_len(normalized[i]["content"]))
+                    system_message = normalized[system_index]
+                    system_cap = max(1, char_cap - reserve - len(system_message["role"]) - 4)
+                    if utf16_len(system_message["content"]) > system_cap:
+                        system_message["content"] = _shorten_chat_text_to_utf16(
+                            system_message["content"], system_cap
+                        )
+                        continue
+            target["content"] = _shorten_chat_text_to_utf16(target["content"], allowed_units)
+        else:
+            estimated = estimate_tokens(joined)
+            if estimated <= token_cap:
+                break
+            keep_units = max(0, utf16_len(target["content"]) - max(1, len(joined) - token_cap * 3))
+            target["content"] = _shorten_chat_text_to_utf16(target["content"], keep_units)
         if not target["content"] and len(normalized) > 1:
-            normalized.pop(target_index)
+            if target["role"] == "system":
+                normalized.pop(target_index)
+            elif target_index < len(normalized) - 1:
+                normalized.pop(target_index)
+            else:
+                raise ValueError("Güncel sohbet turu karakter bütçesine sığmıyor")
 
-    # The hard character cap is authoritative and much tighter than the safe
-    # token ceiling; retain a final guard in case unusual roles were supplied.
-    while _char_size(normalized) > char_cap and len(normalized) > 1:
-        normalized.pop(1 if len(normalized) > 2 else 0)
+    # Final UTF-16 cap is authoritative. Reduce message bodies (rather than
+    # silently dropping the current turn) if surrogate-heavy text crossed it.
+    while _char_size(normalized) > char_cap:
+        over = _char_size(normalized) - char_cap
+        target_index = max(range(len(normalized)), key=lambda i: utf16_len(normalized[i]["content"]))
+        target = normalized[target_index]
+        body_units = utf16_len(target["content"])
+        if body_units <= over:
+            if len(normalized) == 1:
+                raise ValueError("Sohbet mesajı karakter bütçesine sığmıyor")
+            normalized.pop(target_index)
+            continue
+        target["content"] = _shorten_chat_text_to_utf16(target["content"], body_units - over)
     return normalized
 
 
@@ -828,6 +876,7 @@ class ChatCompletionsClient:
         read_timeout: float | None = None,
         _use_default_model: bool = False,
     ) -> tuple[str | None, AIAttemptRecord]:
+        messages = fit_chat_messages(messages, max_chars=MAX_AI_INPUT_CHARS - 256)
         if max_wall_seconds is not None and (not math.isfinite(max_wall_seconds) or max_wall_seconds <= 0):
             raise ValueError("max_wall_seconds pozitif sonlu olmalı")
         base_read = _validated_read_timeout(read_timeout, self.read_timeout)
@@ -1092,6 +1141,7 @@ class GeminiFreeClient:
     ) -> tuple[str | None, AIAttemptRecord]:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
+        _fit_api_wrapper_input(prompt, system)
         if max_wall_seconds is not None and float(max_wall_seconds) <= 0:
             raise ValueError("max_wall_seconds pozitif olmalı")
         base_read = _validated_read_timeout(read_timeout, self.read_timeout)
@@ -1200,7 +1250,9 @@ class GeminiFreeClient:
         # yapılandırılmış Gemini modelini kullanır; fleet/alias Gemini URL'sine
         # taşınmaz.
         del model, max_tokens
-        system, prompt = _chat_messages_as_prompt(fit_chat_messages(messages))
+        system, prompt = _chat_messages_as_prompt(
+            fit_chat_messages(messages, max_chars=MAX_AI_INPUT_CHARS - 256)
+        )
         text, record = self.ask(prompt, system=system, max_wall_seconds=max_wall_seconds)
         if record.ok and text and on_delta is not None:
             try:
@@ -1393,6 +1445,7 @@ class AIClientRouter:
     ) -> AIAskResult:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt boş olamaz")
+        _fit_api_wrapper_input(prompt, system)
         if max_total_seconds is not None and (not math.isfinite(max_total_seconds) or max_total_seconds <= 0):
             raise ValueError("max_total_seconds sonlu ve pozitif olmalı")
         if max_wall_seconds_per_provider is not None and (
@@ -1495,7 +1548,7 @@ class AIClientRouter:
         max_total_seconds: float | None = None,
     ) -> AIAskResult:
         """Sohbet turunu sırayla çalıştır; ana API akışında kesinti olursa Gemini yedekle."""
-        normalized = fit_chat_messages(messages)
+        normalized = fit_chat_messages(messages, max_chars=MAX_AI_INPUT_CHARS - 256)
         if max_total_seconds is not None and (
             not math.isfinite(max_total_seconds) or max_total_seconds <= 0
         ):
@@ -1509,6 +1562,13 @@ class AIClientRouter:
         attempts: list[AIAttemptRecord] = []
         partial_text: str | None = None
         system, prompt = _chat_messages_as_prompt(normalized)
+        from .budget import utf16_len
+        flattened_total = utf16_len(system or "") + utf16_len(prompt)
+        if flattened_total > MAX_AI_INPUT_CHARS:
+            raise ValueError(
+                f"AI sohbet girdisi sınırı aşıldı: {flattened_total} UTF-16 birim > "
+                f"{MAX_AI_INPUT_CHARS}; sağlayıcı çağrılmadı."
+            )
 
         for provider in self.providers:
             now = self._clock()
@@ -1611,14 +1671,18 @@ class AIClientRouter:
         read_timeout: float | None = None,
         reserve_fallback_time: bool = False,
         accept_unstructured: bool = False,
+        alarm_output: bool = False,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
+        if alarm_output and accept_unstructured:
+            raise ValueError("Canlı alarm çıktısında yapısız yanıt kabul edilemez")
         usr_prompt = str(bundle["user"])
         sys_prompt = str(bundle.get("system") or "") or None
         allowed_levels = bundle.get("allowed_levels")
         close_values = bundle.get("close_values")
         if not usr_prompt.strip():
             raise ValueError("prompt boş olamaz")
+        _fit_api_wrapper_input(usr_prompt, sys_prompt)
         if max_total_seconds is not None and (not math.isfinite(max_total_seconds) or max_total_seconds <= 0):
             raise ValueError("max_total_seconds sonlu ve pozitif olmalı")
         if max_wall_seconds_per_provider is not None and (
@@ -1722,12 +1786,21 @@ class AIClientRouter:
                 continue
 
             self._clear_cooldown(provider)
-            parsed = parse_ai_response(
-                text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
-                allowed_levels=allowed_levels,
-                close_values=close_values,
-                accept_unstructured=accept_unstructured,
-            )
+            if alarm_output:
+                metadata = bundle.get("metadata") if isinstance(bundle.get("metadata"), Mapping) else {}
+                parsed = parse_alarm_ai_response(
+                    text,
+                    allowed_levels=allowed_levels,
+                    close_values=close_values,
+                    allow_kap_section=bool(metadata.get("kap_rules_included")),
+                )
+            else:
+                parsed = parse_ai_response(
+                    text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
+                    allowed_levels=allowed_levels,
+                    close_values=close_values,
+                    accept_unstructured=accept_unstructured,
+                )
             last_parsed = parsed
 
             if parsed["ok_for_telegram"] and not (accept_unstructured and is_explicit_refusal(text)):

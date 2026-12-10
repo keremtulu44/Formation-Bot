@@ -1,6 +1,6 @@
 # Depo Yapısı (`Formation-Bot`)
 
-> **Güncelleme:** 2026-12-06 — Faz F2 (tüm testlerin `tests/` dizinine taşınması), Faz F5 (`ornek_gorseller/` → `docs/gorseller/ornek_kartlar/`), `public_komut_teshis.py` → `scripts/diagnostics/` ve eski `.md` arşiv temizliği tamamlandı. Kök dizindeki dosya sayısı **313 → 56**'ya indirildi.
+> **Güncelleme:** 2026-12-10 — Dizin ağacı güncel kaynak dosyalarına göre gözden geçirildi. Git tarafından izlenen kök dosya sayısı **58**; statik import haritasında **632 Python dosyası / 2.345 yerel import bağı** var (`python scripts/dosya_haritasi.py --check`). Harita import ilişkilerini gösterir; dinamik çağrı veya çalışma zamanı teslim kanıtı değildir.
 
 ## Üst Düzey Dizin Ağacı
 
@@ -12,8 +12,13 @@ Formation-Bot/
 ├── config.py                         ← Ortam değişkenleri, profiller, aktif evren (48 hisse + 9 endeks/makro)
 ├── live_state.py                     ← Thread-safe canlı tarama durumu (Europe/Istanbul aware)
 ├── health_server.py                  ← HTTP /health, /ready, /test, /webhook sunucusu
-├── notification_delivery.py          ← Atomik Telegram teslim outbox & dedup
-├── notification_context.py           ← Ortak alarm bağlam sözleşmesi
+├── notification_delivery.py          ← Ana formasyon Telegram outbox'ı & dedup
+├── private_aux_outbox.py /           ← Stabil/domain özel DM ve public teslim outbox'ları
+│   public_aux_outbox.py
+├── notification_context.py           ← Ortak alarm kartı bağlamı ve biçim kuralları
+├── alarm_context_packet.py /         ← Alarm AI bağlam paketi, event sözleşmesi ve lifecycle teşhisi
+│   alarm_event_contract.py /
+│   alarm_lifecycle.py
 ├── secrets_redaction.py              ← URL / query / auth header sır maskeleme
 ├── supabase_store.py                 ← Supabase REST istemcisi (salt-okunur / yazılabilir mod)
 ├── supabase_schema.sql               ← Aktif Supabase şeması (bot_store, f2_*, weekend_decisions)
@@ -22,6 +27,9 @@ Formation-Bot/
 │   tutarlilik.py / oneri.py          │  gece replay tutarlılık denetimi ve /evet-/hayır önerisi
 ├── ampirik_referans.py /             ← Ampirik beklenti ("1·2·3"), devamlılık puanı,
 │   devamlilik.py / zone_scoring.py   │  OB/FVG bölge puanlaması
+├── bist_calendar.py / scan_pacer.py  ← BIST seans takvimi ve istek temposu
+├── chart_experience.py /             ← Grafik deneyimi ve rapor üretimi
+│   chart_report.py / grafik_uret.py
 ├── telegram_commands.py /            ← Komut ayrıştırıcı, menü, butonlar, açılış metinleri
 │   telegram_menu.py / ...
 │
@@ -40,7 +48,7 @@ Formation-Bot/
 ├── analytics/                        ← Backtest / tarihsel analiz motoru
 ├── transport/                        ← Telegram HTTP/webhook/polling taşıma katmanı
 │
-├── tests/                            ← Tüm pytest birim testleri + conftest.py + 7 bağımsız regresyon scripti (257 dosya)
+├── tests/                            ← 265 test_*.py dosyası (7 bağımsız regresyon scripti dahil) + conftest.py (266 Python dosyası)
 ├── scripts/                          ← Operasyonel, backfill, teşhis (diagnostics/) ve analiz scriptleri
 ├── research/                         ← Çevrimdışı replay ve ölçüm modülleri
 ├── docs/                             ← Yaşayan dokümantasyon (mimari, kurulum, operasyon, rehber, tasarim, denetim, arastirma, gorseller)

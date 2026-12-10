@@ -297,7 +297,8 @@ def test_extended_budget_allows_large_extra_context():
     )
     assert ext["budget"]["profile"] == "extended"
     assert ext["budget"]["within_hard_cap"] is True
-    assert ext["budget"]["sections"]["ek_baglam_diger"] > 3000
+    assert ext["budget"]["total"]["utf16"] <= API_EXTENDED_BUDGET.total_hard_max == 9_000
+    assert "makro" in ext["metadata"]["dropped_sections"]
     assert ext["user_size"] <= API_EXTENDED_BUDGET.user_hard_max
 
 
@@ -309,8 +310,8 @@ def test_evaluate_api_budget_explicit_max_user_chars_respects_extra_allowance():
         effective_user_max=7000,
     )
     assert rep["user"]["hard_max"] == 7000
-    assert rep["total"]["hard_max"] == 11200
-    assert rep["within_hard_cap"] is True
+    assert rep["total"]["hard_max"] == API_STANDARD_BUDGET.total_hard_max == 9_000
+    assert rep["within_hard_cap"] is False
 
 
 def test_compact_prompt_contract_preserved():

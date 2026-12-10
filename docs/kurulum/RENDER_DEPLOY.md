@@ -341,10 +341,14 @@ hook çağırmaz. Bu değişiklikten önce yalnız hook'a güveniyorsanız Dashb
 Auto-Deploy kapısını etkinleştirmeden otomatik deploy durur. Manuel kullanım:
 Render → Deploy Hook URL'ini GitHub Actions secret `RENDER_DEPLOY_HOOK` olarak
 kaydedin; Actions → Render deploy (manuel) → Run workflow → main. Girdi alanına
-hook URL'i yapıştırmayın. Secret eksikse koşu başarısızdır. Manuel hook **CI'ı
-atlayabilir**, o anda bağlı branch'in son commitini ister; kabul yanıtı, deploy'un
-bittiği veya koşudaki SHA'nın dağıtıldığı anlamına gelmez. `ref` parametresiyle
-belirli bir commit deploy etmek Render otomatik deploy'u devre dışı bırakabilir.
+hook URL'i yapıştırmayın. Secret eksikse koşu başarısızdır. Workflow hook'tan önce GitHub API'de aynı
+`github.sha` için başarılı CI çalışmasını ve `main` dalının hâlâ aynı SHA'da
+olduğunu doğrular; bu nedenle CI kapısını atlamaz. Bununla birlikte hook, Render'ın
+bağlı branch'inin isteğin işlendiği andaki son commit'ini deploy eder. Kontrol ile
+POST arasında yeni commit gelirse küçük bir yarış penceresi vardır; exact-SHA
+garantisi değildir. HTTP kabul yanıtı deploy'un bittiği anlamına gelmez.
+`ref` parametresiyle belirli bir commit deploy etmek Render otomatik deploy'u
+devre dışı bırakabilir.
 
 **Deploy gerçekten düştü mü?** `python deploy_check.py --url
 https://<servis>.onrender.com` komutu `/health` içindeki `commit` alanını yerel

@@ -28,8 +28,7 @@ from notifier import TelegramNotifier
 from telegram_commands import ArkaPlanYaniti
 
 
-#: v3 sözleşmesi: 🧭 KARAR / 📊 KANIT [/ ⚖️ İTİRAZ] / 📌 Eşikler; 60–110 kelime,
-#: kesin üst sınır 140. Yalnız verideki seviyeler yazılır (uydurma seviye ölümcül).
+#: alarm_focus_v1 sözleşmesi: kısa, olay-bağlamı odaklı iki bölüm; KAP/MALİ yalnızca doğrulanmışsa eklenir.
 OVERLONG_AI_REPLY = (
     "🧭 KARAR\n"
     + " ".join(["kırılım"] * 70)
@@ -53,6 +52,15 @@ VALID_AI_REPLY = (
     "📌 Eşikler\n"
     "• Bozulma: 4s kapanış 423,50 altı — kırılım geçersiz, banda dönüş.\n"
     "• Devam: 4s kapanış 432,00 üzeri — sonraki direnç bölgesi."
+)
+
+
+VALID_ALARM_AI_REPLY = (
+    "🧠 BAĞLAM\n"
+    "Ana zaman dilimindeki kırılım yerel yapıdan destek alıyor; daha geniş yapı henüz aynı yöne dönmemiş. "
+    "Bu nedenle hareketi geniş trend değişimi olarak değil, ana zaman dilimiyle sınırlı bir tetik olarak okumak gerekir.\n\n"
+    "⚠️ İZLENECEK\n"
+    "Daha uzun zaman diliminde teyit oluşmaması ve ana zaman dilimi hacminin zayıf kalması, kırılımın devam gücünü sınırlar."
 )
 
 
@@ -105,10 +113,11 @@ def _sample_alert_data() -> dict:
     }
 
 
-def _mock_router_wrapper_ok() -> AIClientRouter:
+def _mock_router_wrapper_ok(reply: str | None = None) -> AIClientRouter:
+    reply = VALID_AI_REPLY if reply is None else reply
     sse = (
         'data: {"status": "wait", "elapsed": 15}\n'
-        "data: " + json.dumps({"status": "done", "text": VALID_AI_REPLY}) + "\n"
+        "data: " + json.dumps({"status": "done", "text": reply}) + "\n"
     )
     return AIClientRouter([
         ApiWrapperClient(
@@ -137,7 +146,7 @@ def _mock_router_fallback_to_gemini2() -> AIClientRouter:
             transport=httpx.MockTransport(
                 lambda req: httpx.Response(
                     200,
-                    json={"candidates": [{"content": {"parts": [{"text": VALID_AI_REPLY}]}}]},
+                    json={"candidates": [{"content": {"parts": [{"text": VALID_ALARM_AI_REPLY}]}}]},
                 )
             ),
         ),
@@ -177,7 +186,7 @@ def _make_test_notifier(tmp_path, monkeypatch) -> TelegramNotifier:
     return n
 
 
-def test_alarm_replaced_by_two_section_ai_card_on_dm_and_public(tmp_path, monkeypatch):
+def test_alarm_replaced_by_contextual_ai_card_on_dm_and_public(tmp_path, monkeypatch):
     df_1h = _load_bimas_1h_frame()
     alert = _sample_alert_data()
     router = _mock_router_fallback_to_gemini2()
@@ -199,11 +208,11 @@ def test_alarm_replaced_by_two_section_ai_card_on_dm_and_public(tmp_path, monkey
 
     assert dm_text == pub_text
     assert dm_text.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
-    assert "🧭 KARAR" in dm_text
-    assert "📊 KANIT" in dm_text
-    assert "📌 Eşikler" in dm_text
-    # KANIT ve Eşikler maddeleri kartta "• " ile satır satır gelir.
-    assert "\n• " in dm_text
+    assert "🧠 BAĞLAM" in dm_text
+    assert "⚠️ İZLENECEK" in dm_text
+    assert "🧭 KARAR" not in dm_text
+    # Alarm yorumu düz paragraf olarak kalır; madde listesine zorlanmaz.
+    assert "\n• " not in dm_text
     assert "Mevcut durum" not in dm_text and "Replay notu" not in dm_text
     assert "AI_SONUC" not in dm_text
 
@@ -247,9 +256,9 @@ def test_alarm_falls_back_to_plain_card_when_all_ai_providers_fail_or_invalid_re
         as_of="2026-09-25 18:05+03:00",
         router=bad_router,
     )
-    assert ok_bad is True
-    assert "bozuk yanit" in alert_bad["ai_yorum_mesaji"]
-    assert "🤖 BIMAS" in notifier.format_message(alert_bad)
+    assert ok_bad is False
+    assert "bozuk yanit" not in alert_bad.get("ai_yorum_mesaji", "")
+    assert "🤖 BIMAS" not in notifier.format_message(alert_bad)
 
 
 def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_path, monkeypatch):
@@ -297,10 +306,10 @@ def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_pat
         _DummyNotifier(),
         state_path=str(tmp_path / "stabil_state.json"),
         frames_by_symbol=frames_map,
-        router=_mock_router_wrapper_ok(),
+        router=_mock_router_wrapper_ok(VALID_ALARM_AI_REPLY),
     )
     assert len(sent_dm) == 1 and sent_dm[0].startswith("🤖 BIMAS · 4 saat")
-    assert "🧭 KARAR" in sent_dm[0] and "📌 Eşikler" in sent_dm[0]
+    assert "🧠 BAĞLAM" in sent_dm[0] and "⚠️ İZLENECEK" in sent_dm[0]
     assert len(sent_pub) == 1 and sent_pub[0] == sent_dm[0]
 
     sent_dm.clear()
@@ -760,7 +769,7 @@ def test_ai_command_explains_default_and_rejects_extra_arguments(monkeypatch):
     assert "Kullanım:" in main_mod._komut_ai("THYAO 1g fazladan")
 
 
-def test_unstructured_wrapper_response_reaches_alarm_and_manual_without_gemini(monkeypatch):
+def test_unstructured_alarm_reply_is_rejected_but_manual_reply_remains_supported(monkeypatch):
     from ai_prompt import service
     from ai_prompt.client import AIClientRouter, ApiWrapperClient, GeminiFreeClient
 
@@ -778,14 +787,15 @@ def test_unstructured_wrapper_response_reaches_alarm_and_manual_without_gemini(m
     ])
     df = _load_bimas_1h_frame()
     alert = _sample_alert_data()
-    assert enrich_alarm_with_ai(alert, df_1h=df, as_of="2026-09-25 18:05+03:00", router=router)
-    assert reply in alert["ai_yorum_mesaji"]
+    assert enrich_alarm_with_ai(alert, df_1h=df, as_of="2026-09-25 18:05+03:00", router=router) is False
+    assert reply not in alert.get("ai_yorum_mesaji", "")
+    assert seen == ["wrapper", "gemini"]
     from ai_prompt import build_from_local_cache
     monkeypatch.setattr(service, "build_from_local_cache", lambda *args, **kwargs: build_from_local_cache(
         "BIMAS", as_of="2026-09-25 18:05+03:00", main_tf="4h", render_charts=False))
     result = service.run_manual_ai_analysis("BIMAS", router=router)
     assert reply in result
-    assert seen == ["wrapper", "wrapper"]
+    assert seen == ["wrapper", "gemini", "wrapper"]
 
 
 def test_explicit_wrapper_refusal_uses_gemini_and_preserves_answer():
