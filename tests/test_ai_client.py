@@ -49,6 +49,25 @@ class _UnexpectedProvider:
         raise RuntimeError("secret response must not be exposed")
 
 
+def test_router_rejects_oversized_total_input_before_any_fallback_provider():
+    calls = []
+
+    class Provider:
+        name = "api_wrapper"
+        model = "test"
+
+        def ask(self, *_args, **_kwargs):
+            calls.append(True)
+            return "should not be called", None
+
+    router = AIClientRouter([Provider()])
+    with pytest.raises(ValueError, match="AI girdisi sınırı aşıldı"):
+        router.ask("S" * 4_500, system="U" * 4_501)
+    with pytest.raises(ValueError, match="AI girdisi sınırı aşıldı"):
+        router.ask_bundle({"system": "U" * 4_501, "user": "S" * 4_500})
+    assert calls == []
+
+
 def test_router_ask_unexpected_provider_exception_still_uses_gemini_fallback():
     router = AIClientRouter([
         _UnexpectedProvider(),

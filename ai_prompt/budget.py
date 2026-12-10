@@ -72,9 +72,9 @@ API_EXTENDED_BUDGET = PromptBudget(
     name="extended",
     system_target=4600,
     system_hard_max=5200,
-    user_target=7500,
-    user_hard_max=9000,
-    total_hard_max=13500,
+    user_target=4700,
+    user_hard_max=5200,
+    total_hard_max=9000,
     section_targets={
         "meta": 450,
         "tetikleyici": 480,
@@ -177,8 +177,9 @@ def evaluate_api_budget(
     sys_m = measure_text(system_text)
     usr_m = measure_text(user_text)
     user_cap = int(effective_user_max) if effective_user_max is not None else budget.user_hard_max
-    extra_user = max(0, user_cap - budget.user_hard_max)
-    total_cap = budget.total_hard_max + extra_user
+    # User-specific overrides may redistribute space, never enlarge the global
+    # system + user ceiling.
+    total_cap = budget.total_hard_max
     total_chars = sys_m["chars"] + usr_m["chars"]
     total_u16 = sys_m["utf16"] + usr_m["utf16"]
     total_tok = sys_m["est_tokens"] + usr_m["est_tokens"]

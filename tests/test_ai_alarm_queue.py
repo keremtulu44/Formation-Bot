@@ -358,7 +358,10 @@ def test_alarm_wrapper_180_sonra_cevap_verirse_gemini_cagrilmaz():
     import config
     from ai_prompt import AIClientRouter, build_from_local_cache, service
     from ai_prompt.client import AIAttemptRecord
-    from test_ai_client import SAMPLE_COMMENTARY
+    alarm_reply = (
+        "🧠 BAĞLAM\nAna zaman dilimindeki olay kısa vadede destek buluyor; daha geniş yapı henüz aynı yöne dönmedi.\n\n"
+        "⚠️ İZLENECEK\nÜst zaman dilimi teyidi olmadığı için bu hareketi geniş eğilim değişimi saymamak gerekir."
+    )
 
     clock = [0.0]
     budgets = []
@@ -378,8 +381,8 @@ def test_alarm_wrapper_180_sonra_cevap_verirse_gemini_cagrilmaz():
 
     cut = config.ISTANBUL_TZ.localize(datetime(2026, 9, 25, 18, 5))
     packet = build_from_local_cache("BIMAS", as_of=cut, main_tf="4h", render_charts=False)
-    router = AIClientRouter([Provider("api_wrapper", SAMPLE_COMMENTARY, 180),
-                             Provider("gemini_free_1", SAMPLE_COMMENTARY, 0)],
+    router = AIClientRouter([Provider("api_wrapper", alarm_reply, 180),
+                             Provider("gemini_free_1", alarm_reply, 0)],
                             clock=lambda: clock[0])
     result = service._generate_ai_commentary_for_packet(packet, router=router, source_kind="alarm")
     assert result["ok"] is True

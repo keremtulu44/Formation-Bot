@@ -1,8 +1,8 @@
-"""Deploy denetimi (2026-12-09): ApiWrapper 7.500 karakter tavanı regresyon kapisi.
+"""Prompt bütçe regresyon kapısı: 9.000 UTF-16 global tavanı ve alarm profili.
 
-Neden bu dosya: canli `/ai` ve alarm yollari promptu `API_STANDARD_BUDGET`in
-`total_hard_max=7_500` kopyasiyla derler (`ai_prompt/service.py` -> wrapper
-butcesi). KAP baglami ve ek bolumler bu butceye sikistirma merdiveniyle
+Neden bu dosya: `/ai` ve API girdi zinciri en fazla 9.000 UTF-16 birimdir;
+canlı alarm bunun altında ayrıca 7.500 birimlik daha sıkı profil kullanır.
+KAP bağlamı ve ek bölümler bütçe içinde aşamalı sıkıştırma merdiveniyle
 girmelidir. Denetimde bulunan kusurlar:
 
 1. KAP govdesi yalnizca `stage >= 7`'de ekleniyordu; yani butce darsa KAP hic
@@ -66,11 +66,12 @@ def _kap(baglam_boyu: int = 0):
     }
 
 
-def test_wrapper_budget_matches_service_copy():
-    """service.py'nin kopyaladigi tavan istemci sabitiyle ayni kalmali."""
+def test_global_and_alarm_budgets_are_consistent():
+    """API wrapper global tavanı 9k; alarm profili daha sıkı kalabilir."""
     kaynak = Path("ai_prompt/service.py").read_text(encoding="utf-8")
     assert "total_hard_max=7_500" in kaynak
-    assert API_WRAPPER_MAX_INPUT_CHARS == 7_500
+    assert API_WRAPPER_MAX_INPUT_CHARS == 9_000
+    assert API_STANDARD_BUDGET.total_hard_max == 9_000
 
 
 def test_kap_baglami_sigdiginda_gonderilir():
@@ -146,3 +147,8 @@ def test_wrapper_kesmesi_devreye_girmez():
             f"istemci kirpti: {utf16_len(b['user']) + utf16_len(b['system'])} -> "
             f"{utf16_len(p) + utf16_len(s)}"
         )
+
+
+def test_wrapper_oversize_prompt_is_rejected_without_truncating_either_message():
+    with pytest.raises(ValueError, match="girdi gönderilmedi"):
+        _fit_api_wrapper_input("S" * 6_000, "U" * 3_001)

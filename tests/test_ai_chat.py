@@ -20,6 +20,7 @@ from ai_prompt import (
     select_ai_chat_model,
     selected_ai_chat_model,
     MAX_CHAT_PROMPT_CHARS,
+    MAX_AI_INPUT_CHARS,
     fit_chat_messages,
 )
 
@@ -46,7 +47,8 @@ def test_api_wrapper_uses_static_public_aliases_caps_input_and_sends_selected_vi
         payload = json.loads(request.content)
         assert set(payload) == {"prompt", "system", "model"}
         assert payload["model"] == "web"
-        assert len(payload["system"]) + len(payload["prompt"]) <= API_WRAPPER_MAX_INPUT_CHARS
+        from ai_prompt.budget import utf16_len
+        assert utf16_len(payload["system"]) + utf16_len(payload["prompt"]) <= API_WRAPPER_MAX_INPUT_CHARS
         return httpx.Response(
             200,
             text='data: {"status":"wait"}\n\ndata: {"status":"done","text":"Arama tamam."}\n',
@@ -230,7 +232,7 @@ def test_chat_output_token_limit_never_exceeds_service_cap(max_tokens):
     assert body_seen[0]["max_tokens"] == min(max_tokens, MAX_CHAT_COMPLETION_TOKENS)
 
 
-def test_all_chat_messages_are_shortened_under_240k_character_budget():
+def test_all_chat_messages_are_shortened_under_global_9000_character_budget():
     messages = [
         {"role": "system", "content": "S" * 20_000},
         {"role": "user", "content": "old" * 100_000},
@@ -238,10 +240,24 @@ def test_all_chat_messages_are_shortened_under_240k_character_budget():
         {"role": "user", "content": "latest question" * 20_000},
     ]
     fitted = fit_chat_messages(messages)
-    chars = sum(len(message["role"]) + len(message["content"]) + 4 for message in fitted)
+    from ai_prompt.budget import utf16_len
+    chars = sum(utf16_len(message["role"]) + utf16_len(message["content"]) + 4 for message in fitted)
     assert chars <= MAX_CHAT_PROMPT_CHARS
     assert "latest question" in fitted[-1]["content"]
     assert any("kısaltıldı" in message["content"] for message in fitted)
+
+
+def test_chat_budget_counts_utf16_and_preserves_current_turn():
+    from ai_prompt.budget import utf16_len
+
+    fitted = fit_chat_messages([
+        {"role": "system", "content": "Talimat 🧭" * 2_000},
+        {"role": "user", "content": "Güncel soru 🧭 " * 2_000},
+    ])
+    total = sum(utf16_len(m["role"]) + utf16_len(m["content"]) + 4 for m in fitted)
+    assert total <= MAX_AI_INPUT_CHARS
+    assert fitted[-1]["role"] == "user"
+    assert "Güncel soru" in fitted[-1]["content"]
 
 
 def test_gemini_one_failure_falls_through_to_gemini_two_and_reads_later_candidate():

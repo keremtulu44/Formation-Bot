@@ -1,12 +1,13 @@
 # Formation-Bot — Dokümantasyon Dizini
 
-> **Güncelleme:** 2026-12-07 — Mimari HTML dosya gezgini yenilendi; deploy zinciri, GitHub Actions durumu, import grafiği ve yerel doküman bağlantıları yeniden denetlendi. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
+> **Güncelleme:** 2026-12-10 — Depo ağacı/import grafiği ve AI alarm yorum zinciri gözden geçirildi; olay odaklı AI yorum planı eklendi. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
 
 ## Hızlı Erişim
 
 - **Repo yapısı ve modül haritası:** [YAPI.md](YAPI.md) · [Mimari merkez](mimari/README.md) · [Etkileşimli import haritası](mimari/DOSYA_HARITASI.html)
 - **Kurulum ve canlıya alma:** [LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) · [RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) · [AI_API_ENV_REHBERI.md](kurulum/AI_API_ENV_REHBERI.md)
 - **Canlı sistemin son durumu (Aralık 2026):** [DEPLOY_KONTROL_2026-12-04.md](denetim/DEPLOY_KONTROL_2026-12-04.md) · [RENDER_LOG_2026-12-04.md](denetim/RENDER_LOG_2026-12-04.md)
+- **Deployment zinciri son denetimi (10 Aralık 2026):** [DEPLOY_DENETIMI_2026-12-10.md](denetim/DEPLOY_DENETIMI_2026-12-10.md) — yerel CI/doctor doğrulandı; Render/GitHub canlı durumu teyit edilmedi.
 - **Deploy ve kaynak bağlantı denetimi (7 Aralık 2026):** [DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md](denetim/DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md)
 - **Tüm geçmiş replay ölçümleri tek dosyada:** [REPLAY_ANA_DERLEMESI.md](arastirma/REPLAY_ANA_DERLEMESI.md)
 
@@ -61,7 +62,7 @@
 | [tasarim/GRAFIK_TASARIM.md](tasarim/GRAFIK_TASARIM.md) | Grafik tasarım sözleşmesi (G0 → G5) |
 | [tasarim/GRAFIK_GUVEN_ODAK_AYRINTI.md](tasarim/GRAFIK_GUVEN_ODAK_AYRINTI.md) | Grafik odak/bağlam, bölge yaşam döngüsü ve açıklanabilirlik |
 | [tasarim/TELEGRAM_KART_FORMAT.md](tasarim/TELEGRAM_KART_FORMAT.md) | Telegram alarm kartı biçim sözleşmesi |
-| [tasarim/KART_ORNEK_2026-10-22.md](tasarim/KART_ORNEK_2026-10-22.md) | Uygulanmış sade dil alarm kartı örnekleri (v3) |
+| [tasarim/KART_ORNEK_2026-10-22.md](tasarim/KART_ORNEK_2026-10-22.md) | Önceki sade dil alarm kartı örnekleri (v3; canlı alarm yorumu 10 Aralık'ta olay odaklı sözleşmeye ayrıldı) |
 | [tasarim/BILDIRIM_TESLIM_POLITIKASI.md](tasarim/BILDIRIM_TESLIM_POLITIKASI.md) | Bildirim outbox, dedup ve atomik kalıcılık politikası |
 | [tasarim/BEKLENTI_NOTU.md](tasarim/BEKLENTI_NOTU.md) | `/not` beklenti notu, hatırlatma, genişlik ve bölge haritası sözleşmesi |
 | [tasarim/SAKIN_OZET.md](tasarim/SAKIN_OZET.md) | Sakin özet mesajları sözleşmesi (`reporting/sakin.py`) |
@@ -70,6 +71,7 @@
 | [tasarim/PHASE2_TASARIM_NOTLARI.md](tasarim/PHASE2_TASARIM_NOTLARI.md) | Çoklu formasyon kimlik defteri ve Supabase F2 aynası |
 | [tasarim/FAZ3_BACKTEST_VERI_ANALIZI.md](tasarim/FAZ3_BACKTEST_VERI_ANALIZI.md) | Backtest / tarihsel analiz modülü (`analytics/backtest.py`) |
 | [tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md](tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md) | Telegram DM `/egitim` replay eğitim modu tasarımı |
+| [tasarim/AI_ALARM_YORUM_PLANI_2026-12-10.md](tasarim/AI_ALARM_YORUM_PLANI_2026-12-10.md) | Alarm AI'ını grafik tekrarı olmaktan çıkarıp olay bağlamı değerlendirmesine dönüştürme planı |
 | [tasarim/API_SENARYOLARI_VE_URUN_FIKIRLERI_2026-11-03.md](tasarim/API_SENARYOLARI_VE_URUN_FIKIRLERI_2026-11-03.md) | API senaryoları ve ürün fikirleri |
 
 ---

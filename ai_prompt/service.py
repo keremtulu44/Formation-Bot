@@ -45,7 +45,7 @@ from .client import (
     _clean_env_value,
 )
 from .chat_state import AIModelOption
-from .commentary import format_telegram_ai_body
+from .commentary import format_telegram_ai_body, format_alarm_commentary
 from .compact import _time
 
 logger = logging.getLogger(__name__)
@@ -468,6 +468,7 @@ def format_ai_alarm_message(
     visible_text: str,
     *,
     data_note: str | None = None,
+    alarm_focus: bool = False,
 ) -> str:
     """Ana alarm kartının YERİNE gidecek başlıklı, sade Telegram AI bildirimini biçimlendirir.
 
@@ -504,7 +505,7 @@ def format_ai_alarm_message(
     if meta_parts:
         lines.append(" · ".join(meta_parts))
     lines.append("")
-    lines.append(_format_ai_body(visible_text))
+    lines.append(format_alarm_commentary(visible_text) if alarm_focus else _format_ai_body(visible_text))
     lines.append("")
     lines.append("📌 Yapay zekâ teknik özeti · yatırım tavsiyesi değildir")
 
@@ -651,6 +652,7 @@ def _generate_ai_commentary_for_packet(
             trigger=trigger,
             compact_context=(source_kind == "alarm"),
             include_itiraz=bool(getattr(config, "AI_ITIRAZ", True)),
+            alarm_focus=(source_kind == "alarm"),
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("AI prompt derlenemedi (%s %s): %s", sym, tf, exc)
@@ -682,13 +684,17 @@ def _generate_ai_commentary_for_packet(
     # sohbetinde seçilen modelden bağımsızdır. Operatör fleet'e döndürebilir.
     if isinstance(router, AIClientRouter):
         budget_args["task_model"] = os.getenv("AI_TECHNICAL_TASK_MODEL", "deep").strip() or "deep"
-        budget_args["accept_unstructured"] = True
+        # Alarm özel formatı yapısız yanıtı reddeder; chat/manual esnekliği
+        # alarmın teslim kapısına sızmamalı.
+        if source_kind != "alarm":
+            budget_args["accept_unstructured"] = True
     try:
         asked = router.ask_bundle(
             bundle,
             parse_response=True,
             itiraz_izinli=bool(getattr(config, "AI_ITIRAZ", True)),
             max_wall_seconds_per_provider=max_wall,
+            alarm_output=(source_kind == "alarm"),
             **budget_args,
         )
     except Exception as exc:  # noqa: BLE001
@@ -746,6 +752,7 @@ def _generate_ai_commentary_for_packet(
         "packet": packet,
         "result": result,
         "parsed": parsed,
+        "response_contract": bundle.get("response_contract", "commentary_v3"),
         "fallback_to_plain_card": False,
     }
 
@@ -834,7 +841,12 @@ def enrich_alarm_with_ai(
         return False
 
     try:
-        message = format_ai_alarm_message(alert_data, outcome["visible_text"], data_note=outcome.get("data_note"))
+        message = format_ai_alarm_message(
+            alert_data,
+            outcome["visible_text"],
+            data_note=outcome.get("data_note"),
+            alarm_focus=outcome.get("response_contract") == "alarm_focus_v1",
+        )
     except ValueError as exc:
         alert_data["ai_yorum_durum"] = "format_error"
         _note_alarm_outcome({"reason": "format_error"})

@@ -1,9 +1,9 @@
 # Üretim dağıtım yolu — kaynak, CI, Render, doğrulama
 
-> **Durum:** Yürürlükte — depo dosyaları ve kod akışı 2026-12-01'de denetlendi.
+> **Durum:** Yürürlükte — depo dağıtım zinciri 2026-12-10'da yeniden denetlendi.
 > Bu belge repodaki yapılandırmanın ne yaptığını açıklar; Render Dashboard'daki
-> mevcut servis ayarlarını veya canlı başarıyı uzaktan kanıtlamaz. Bu çalışma
-> kapsamında canlı deploy ve canlı ApiWrapper/Telegram isteği yapılmadı.
+> mevcut servis ayarlarını veya canlı başarıyı kanıtlamaz. Son incelemede canlı
+> deploy, Telegram/API isteği yapılmadı; GitHub Actions API yanıt vermedi.
 
 ## Kısa yol
 
@@ -17,7 +17,10 @@ Python 3.12 → ortak kurulum betiği → python main.py → /health ve /ready
 
 Normal üretim yolu **Render Dashboard'ın `main` branch'ine bağlı servisi ve
 `After CI Checks Pass` ayarıdır**. `.github/workflows/deploy.yml` normal yol
-olmaz; main üzerinde elle tetiklenen, CI'yi atlayabilen kurtarma hook'udur.
+olmaz; yalnız main'de elle tetiklenen kurtarma hook'udur. Hook'tan önce
+workflow ilgili commit için başarılı CI koşusunu ve `main` SHA eşleşmesini
+GitHub API'den doğrular. Küçük bir yarış penceresi tamamen kapalı değildir:
+Render hook'u bağlı branch'in isteğin işlendiği andaki son commit'ini deploy edebilir.
 
 ## 1. Kaynak ve CI kapısı
 
@@ -117,8 +120,10 @@ komut satırı URL'sine veya loga kopyalamayın.
   `workflow_dispatch` ile çalışır, `main` dışındaki ref'i reddeder ve
   `RENDER_DEPLOY_HOOK` Actions secret'ını ister. Hook'un HTTP 200/201/202 yanıtı
   **deploy talebinin kabulü** demektir, deploy başarısı değil; Render Deploys ve
-  `/health` içindeki commit'i ayrıca kontrol edin. Hook CI'yi atlayabilir; yalnız
-  bilinçli kurtarma/operasyon adımı olarak kullanın.
+  `/health` içindeki commit'i ayrıca kontrol edin. Workflow exact `github.sha`
+  için CI başarısı arar ve isteğin hemen öncesinde `main` SHA'sını karşılaştırır;
+  yine de hook bağlı branch'in son commit'ini deploy ettiğinden dar bir yarış
+  penceresi kalır. Yalnız bilinçli kurtarma/operasyon adımı olarak kullanın.
 - [`.github/workflows/keepalive.yml`](../../.github/workflows/keepalive.yml)
   `/health`'e en iyi çaba ping'i hedefler. GitHub cron garantili değildir; Render
   Free uyku/cold-start, cron boşluğu veya 60 günlük workflow durması mümkündür.

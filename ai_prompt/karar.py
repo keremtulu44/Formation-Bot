@@ -664,6 +664,97 @@ def render_karar_bloku(veri: KararVerisi) -> list[str]:
     return lines
 
 
+def render_alarm_context(
+    packet: Mapping[str, Any],
+    trigger: Mapping[str, Any] | None = None,
+    *,
+    kap_state: str | None = None,
+) -> tuple[list[str], KararVerisi]:
+    """Canlı alarm için az sayıda, olay rolü belirgin facts üret; grafik dökümünü ekleme."""
+    decision = build_karar_verisi(packet, trigger, kap_state=kap_state)
+    timeframes = packet.get("timeframes") or {}
+    rank = {tf: index for index, tf in enumerate(TF_ORDER)}
+    main_rank = rank[decision.main_tf]
+    lines = ["<alarm_olayi>"]
+    direction = decision.direction or "bilinmiyor"
+    lines.append(
+        f"Tetik: {tf_kisa(decision.main_tf)} {_escape(decision.pattern or 'teknik olay')}; "
+        f"durum {_escape(decision.state_tr or 'bilinmiyor')}; yön {direction}."
+    )
+    if decision.close is not None:
+        lines.append(f"Tetik TF kapanışı: {_fmt_price(decision.close)}.")
+    if decision.level is not None:
+        lines.append(f"Tetik seviyesi: {_fmt_price(decision.level)}.")
+
+    def _state(tf: str) -> str:
+        row = timeframes.get(tf) or {}
+        if row.get("status") != "available":
+            return "veri yok"
+        state = _direction_of_structure(_structure_state(row))
+        if state is None or decision.direction is None:
+            return "yön belirlenemedi"
+        return "tetikle uyumlu" if state == (decision.direction == "yukarı") else "tetikle ters"
+
+    shorter = [tf for tf in _MTF_SCOPE.get(decision.main_tf, ()) if rank[tf] < main_rank]
+    longer = [tf for tf in _MTF_SCOPE.get(decision.main_tf, ()) if rank[tf] > main_rank]
+    if shorter:
+        lines.append("Daha kısa TF yapısı: " + "; ".join(
+            f"{tf_kisa(tf)} {_state(tf)}" for tf in shorter) + ".")
+    if longer:
+        lines.append("Daha uzun TF yapısı: " + "; ".join(
+            f"{tf_kisa(tf)} {_state(tf)}" for tf in longer) + ".")
+    main_row = timeframes.get(decision.main_tf) or {}
+    main_pattern = main_row.get("pattern") or {}
+    apex_left = main_pattern.get("apex_bars_remaining") if isinstance(main_pattern, Mapping) else None
+    apex_progress = main_pattern.get("apex_progress") if isinstance(main_pattern, Mapping) else None
+    try:
+        apex_left_num = int(apex_left)
+        progress_num = float(apex_progress)
+        if apex_left_num > 0 and math.isfinite(progress_num) and progress_num >= 0.85:
+            lines.append(
+                f"Formasyon geometrisi tahmini apexe yakın: ilerleme {progress_num:.0%}, "
+                f"tahmini kalan {apex_left_num} ana-TF barı. Bu, kırılım yönü/garantisi değildir."
+            )
+    except (TypeError, ValueError, OverflowError):
+        pass
+
+    # RVOL her zaman kendi zaman diliminin son kapanmış mumunu, kendi 20-bar
+    # taban çizgisine göre ölçer. Diğer TF'ler ana tetik hacminin yerine geçmez.
+    volume_lines: list[str] = []
+    for tf in (decision.main_tf, *_MTF_SCOPE.get(decision.main_tf, ())):
+        row = timeframes.get(tf) or {}
+        if row.get("status") != "available":
+            continue
+        rvol = _num(row.get("last_bar_rvol"))
+        if rvol is None or rvol <= 0:
+            continue
+        label = "düşük" if rvol <= RVOL_ANORMAL_ALT else (
+            "yüksek" if rvol >= RVOL_ANORMAL_UST else "olağan")
+        volume_lines.append(f"{tf_kisa(tf)} son kapanmış mum RVOL {_fmt_price(rvol)}× ({label})")
+    if volume_lines:
+        lines.append("TF başına hacim (her biri kendi 20-bar tabanına göredir): "
+                     + "; ".join(volume_lines) + ".")
+
+    near = _zones_near(main_row, decision.close, limit=1)
+    if near and decision.zone_lines:
+        lines.append("Tetik TF en yakın bölge: " + decision.zone_lines[0] + ".")
+    if decision.counter_evidence:
+        lines.append("Olay karşı kanıtı: " + "; ".join(_escape(item) for item in decision.counter_evidence[:2]) + ".")
+    if decision.invalid_reason:
+        lines.append("Olay geçersizleşme bilgisi: " + _escape(decision.invalid_reason) + ".")
+    for threshold in decision.thresholds[:2]:
+        side = "üzeri" if threshold.direction == "up" else "altı"
+        lines.append(f"Kaynaklı koşul: {threshold.kind}, {tf_kisa(decision.main_tf)} kapanış "
+                     f"{_fmt_price(threshold.price)} {side} ({threshold.source}).")
+    lines.append(f"KAP durumu: {KAP_STATE_TR.get(decision.kap_state, decision.kap_state)}.")
+    if decision.kap_note and decision.kap_state == "dogrulanamadi":
+        lines.append("KAP notu: " + _escape(decision.kap_note) + ".")
+    if decision.data_quality:
+        lines.append("Veri kalitesi: " + _escape(decision.data_quality) + ".")
+    lines.append("</alarm_olayi>")
+    return lines, decision
+
+
 def close_tokens(veri: KararVerisi, extra: Sequence[Any] = ()) -> set[str]:
     """Kapanışın kendisi de bir fiyattır: karta yazılmasına izin verilir.
 
