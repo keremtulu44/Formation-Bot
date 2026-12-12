@@ -813,7 +813,7 @@ data/fetch.py,gecti,python_ast,,"{""bayt"": 29922, ""fonksiyon"": 21, ""sinif"":
 data/quality.py,gecti,python_ast,,"{""bayt"": 7235, ""fonksiyon"": 4, ""sinif"": 0}",397e8148f9d7e055ddd829b1c026a72849ee019255ddd185f29ed9cab97b13a3,verilmedi
 data/replay.py,gecti,python_ast,,"{""bayt"": 32274, ""fonksiyon"": 28, ""sinif"": 0}",f1ec23733401bd96e10601df38b8dcd2a27c358702d7e1539f909179811ee69a,verilmedi
 data/seed_cache.py,gecti,python_ast,,"{""bayt"": 48520, ""fonksiyon"": 33, ""sinif"": 1}",8560f7d72783b68c20b911bc766bbab34c585971836ecad831ee41ed6ee99124,verilmedi
-deploy_check.py,gecti,python_ast,,"{""bayt"": 90935, ""fonksiyon"": 41, ""sinif"": 0}",26b4191bea5560c9f1aab679ed4beb1ee8730fb7e4ea79c5f7bd60563da8ff94,verilmedi
+deploy_check.py,gecti,python_ast,,"{""bayt"": 80271, ""fonksiyon"": 41, ""sinif"": 0}",9ec1ff5c07f998e52c16fd2612f85d403740f36d09d1987ab1097896ccbf8942,verilmedi
 devamlilik.py,gecti,python_ast,,"{""bayt"": 6167, ""fonksiyon"": 6, ""sinif"": 0}",55198be7d748fb11b27526da47690b52d89611026cdcada1a3cddb69b1ce08ac,verilmedi
 directional_zone_replay.py,gecti,python_ast,,"{""bayt"": 30338, ""fonksiyon"": 19, ""sinif"": 0}",d6bc0de584b1720aab13a6ea390ea4be118bb388de449a3dbedf6a8b5f02d018,verilmedi
 docs/README.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 8861, ""bulunamayan_hedefler"": [], ""satir"": 104, ""yerel_inline_link"": 67}",2ffb833ec05bde20d774a59c1f2c940b1f4958179457262c6de827af1cadaa9d,verilmedi
@@ -1460,14 +1460,15 @@ docs/kurulum/TERMUX_CAPRAZ_PIYASA.md,gecti,utf8_okunabilirlik;markdown_inline_do
 docs/mimari/ALARM_CAGRILARI.csv,gecti,csv_yapi,,"{""bayt"": 16576, ""kolon"": 4, ""kolon_sayisi_uyusmayan"": 0, ""satir"": 182}",2b0e36634a73d07a7f30b7b20640548b2d07eab03d183e983927426edcd0da82,verilmedi
 docs/mimari/ARASTIRMA_KUME_SICILI.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 6518, ""bulunamayan_hedefler"": [], ""satir"": 49, ""yerel_inline_link"": 2}",438aaef998bbc5c2109260ece507c9026e8c05c59fa065a64ade388dfb5ec4ab,verilmedi
 docs/mimari/BAKIM.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 5231, ""bulunamayan_hedefler"": [], ""satir"": 40, ""yerel_inline_link"": 20}",1e1a990a1d9a9081fd7c575c1a2a7096b7e2e5fde58cf7bc62478f5fa79f0fa6,verilmedi
+docs/mimari/DOCTOR_PARCALAMA.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 5514, ""bulunamayan_hedefler"": [], ""satir"": 48, ""yerel_inline_link"": 0}",9eda62733f5d327caaac2c84eb8ce2b841a7fc302d0d6dc5e4f45f20da6105b0,verilmedi
 docs/mimari/DOGRULAMA_RAPORU.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 9091, ""bulunamayan_hedefler"": [], ""satir"": 89, ""yerel_inline_link"": 3}",6017a4e3cd666b6eaa74838400332d62ceca0e838fba3de75afc6b1ea8c99728,verilmedi
-docs/mimari/DOSYA_HARITASI.html,gecti,utf8_okunabilirlik;html_tokenize; browser_testi_yok,,"{""bayt"": 98504, ""satir"": 5}",855984f64694c15d4ee6ded4c738e9442375310d61211716c3cb83524c930fa2,verilmedi
+docs/mimari/DOSYA_HARITASI.html,gecti,utf8_okunabilirlik;html_tokenize; browser_testi_yok,,"{""bayt"": 99038, ""satir"": 5}",b4947e1309fd10e215edda3ca957ff319db1de0da0997c1e5a215fcbe53686a2,verilmedi
 docs/mimari/DUZENLEME_PLANI.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 27850, ""bulunamayan_hedefler"": [], ""satir"": 232, ""yerel_inline_link"": 6}",40b7526b7f5a9e528c65f279548b2cc1fc2a283ce47305b6cab7373b2210dc9e,verilmedi
-docs/mimari/KAYNAK_OKUMA_PLANI.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 16431, ""bulunamayan_hedefler"": [], ""satir"": 160, ""yerel_inline_link"": 2}",0175958aa05c4eb4fb3358ae52cf778d8d180eb785dad04ec5dba94f9e1f2f9b,verilmedi
-docs/mimari/NITELENDIRME.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 31735, ""bulunamayan_hedefler"": [], ""satir"": 219, ""yerel_inline_link"": 15}",fba5c2e6fbf82d3b8de0db8b627f42390c19c5bb3b401ddb2cd988a48050d1db,verilmedi
+docs/mimari/KAYNAK_OKUMA_PLANI.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 16465, ""bulunamayan_hedefler"": [], ""satir"": 160, ""yerel_inline_link"": 2}",4eb6a724cff26c0d7020dadd4a4842dec357ba320a91f1d31de08e6b2563c2d4,verilmedi
+docs/mimari/NITELENDIRME.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 33832, ""bulunamayan_hedefler"": [], ""satir"": 234, ""yerel_inline_link"": 16}",9e8ada968ae5cf47f4d8e5306ac424a8117ae4dab0f89abb257feb294ecdf5aa,verilmedi
 docs/mimari/NITELENDIRME_KURALLARI.json,gecti,json_parse,,"{""bayt"": 19275, ""json_standart_disi_sayi"": 0, ""json_tekrar_anahtar"": 0}",036df234e135afde41d0616bf59e374adcb9f447029f53cce519f7799b5ad5ca,verilmedi
 docs/mimari/PARCALAMA_KESITI.csv,gecti,csv_yapi,,"{""bayt"": 79601, ""kolon"": 10, ""kolon_sayisi_uyusmayan"": 0, ""satir"": 312}",9bd3797093b8bb60341a56659f7ed8d169b3a3bf41d6ab52665abc77e348b4e3,verilmedi
-docs/mimari/README.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 23975, ""bulunamayan_hedefler"": [], ""satir"": 139, ""yerel_inline_link"": 89}",5177d19c9dff8dbf15e7c152b781feacff55639b838cf56504d33945e1a76782,verilmedi
+docs/mimari/README.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 24069, ""bulunamayan_hedefler"": [], ""satir"": 141, ""yerel_inline_link"": 90}",47bb50cb65fbc815859b27d542cecd4e7a774d948fc578ff024c3945f56344cb,verilmedi
 docs/mimari/RUNTIME_VERI_SICILI.md,gecti,utf8_okunabilirlik;markdown_inline_dosya_hedefleri; anchor_haric,,"{""bayt"": 15355, ""bulunamayan_hedefler"": [], ""satir"": 106, ""yerel_inline_link"": 2}",8de89e0ee21937407482a305829fb91ad08c2226897e1147025ffc07518de7a6,verilmedi
 docs/mimari/envanter/DOGRULAMA.csv,uretilmis_envanter,kendi_cikti_dongusu_disinda,,,,verilmedi
 docs/mimari/envanter/DOGRULAMA_OZET.json,uretilmis_envanter,kendi_cikti_dongusu_disinda,,,,verilmedi
@@ -1602,6 +1603,12 @@ notifier/kart_yorum.py,gecti,python_ast,,"{""bayt"": 13683, ""fonksiyon"": 26, "
 notifier/util.py,gecti,python_ast,,"{""bayt"": 21847, ""fonksiyon"": 24, ""sinif"": 0}",0d8ae9231374d2a2c939007ea0ed1e1e488c129a786417c8b67236de0df7d44d,verilmedi
 olcum_tazele.py,gecti,python_ast,,"{""bayt"": 7157, ""fonksiyon"": 5, ""sinif"": 0}",09ec248efb8731accee3673e9a5e9e9c9a173e777d4b8e10269a4af89a95c31d,verilmedi
 oneri.py,gecti,python_ast,,"{""bayt"": 7373, ""fonksiyon"": 9, ""sinif"": 0}",a457c801b515abae4e95374491fa863eefff13e7cf403c17f40a6b6a4f599135,verilmedi
+operations/__init__.py,gecti,python_ast,,"{""bayt"": 69, ""fonksiyon"": 0, ""sinif"": 0}",c7ff2349054a1a23cdbc44aab9923cbb3d268147569d1d19ef128d19bcaee50d,verilmedi
+operations/doctor/__init__.py,gecti,python_ast,,"{""bayt"": 86, ""fonksiyon"": 0, ""sinif"": 0}",d7d0039555cbddcb4239a86032969ec1686c35aeca813d5fa5e6a42aced27cb9,verilmedi
+operations/doctor/context.py,gecti,python_ast,,"{""bayt"": 951, ""fonksiyon"": 2, ""sinif"": 3}",c7ae5e82421659c65fb00b3fdf9764059616c7a6fcee6e94fd87f99dbe5e2a0b,verilmedi
+operations/doctor/graphics.py,gecti,python_ast,,"{""bayt"": 6303, ""fonksiyon"": 3, ""sinif"": 0}",06ebea70dbfca6ebf0ea033f7649f2378522427cc1f3bb3c5e53c311db141132,verilmedi
+operations/doctor/local.py,gecti,python_ast,,"{""bayt"": 7080, ""fonksiyon"": 2, ""sinif"": 0}",7612aa2a04a793854cbf50307db131526689bf68a29e4d15ef673a076a29b840,verilmedi
+operations/doctor/report.py,gecti,python_ast,,"{""bayt"": 894, ""fonksiyon"": 2, ""sinif"": 1}",f26339923575e31c24f0e19f1c98103c42e4275b3edb430093475893217ce8ca,verilmedi
 patterns/__init__.py,gecti,python_ast,,"{""bayt"": 4081, ""fonksiyon"": 0, ""sinif"": 0}",dce63b837de2aa4a7d5ea5c77f340c66b429a2621098f887e8952a3aaadd1768,verilmedi
 patterns/candidate.py,gecti,python_ast,,"{""bayt"": 53812, ""fonksiyon"": 16, ""sinif"": 1}",3cd7e345b89946ab245bc9eed9a816f76d338b6fdcf4513d5b8c35ce0cc58662,verilmedi
 patterns/constants.py,gecti,python_ast,,"{""bayt"": 3531, ""fonksiyon"": 7, ""sinif"": 0}",f841cbdd71499e8f2313867ee033b7861e465448d50a45f6549ebb2b25389830,verilmedi
@@ -1829,6 +1836,7 @@ telegram_komut_menusu.py,gecti,python_ast,,"{""bayt"": 11595, ""fonksiyon"": 11,
 telegram_measure.py,gecti,python_ast,,"{""bayt"": 10468, ""fonksiyon"": 8, ""sinif"": 0}",d6407aff707f55ca68361ae7a2565e0b3735d6272d0a4b9112ffa3383cf7830e,verilmedi
 telegram_menu.py,gecti,python_ast,,"{""bayt"": 6990, ""fonksiyon"": 8, ""sinif"": 0}",11c93c4af0f3fe2d64db6f46589424fe5d7367f799b2b473d21b2139cc64e40e,verilmedi
 tests/conftest.py,gecti,python_ast,,"{""bayt"": 6940, ""fonksiyon"": 6, ""sinif"": 0}",f7d746a130b23adf93f301a184a29980daefe56d09ade1b2b2045882f9a7791a,verilmedi
+tests/fixtures/doctor_ast_baseline.json,gecti,json_parse,,"{""bayt"": 2296, ""json_standart_disi_sayi"": 0, ""json_tekrar_anahtar"": 0}",4452a6a493abde83800f0bb8fc9656403fbbb1b2a3abe33eea177f5033cbef05,verilmedi
 tests/fixtures/kap_archive_collector_ast_baseline.json,gecti,json_parse,,"{""bayt"": 1953, ""json_standart_disi_sayi"": 0, ""json_tekrar_anahtar"": 0}",244dc7b1c995481085ccf8fa1d03712484f5dc133ae437ee7dd3bb812b3324b4,verilmedi
 tests/fixtures/kap_core_ast_baseline.json,gecti,json_parse,,"{""bayt"": 1619, ""json_standart_disi_sayi"": 0, ""json_tekrar_anahtar"": 0}",7026ea2e664c35f7b0155baeeeae9214d7f2a48640d2a4204ef4e2bde34d375a,verilmedi
 tests/fixtures/kap_layers_ast_baseline.json,gecti,json_parse,,"{""bayt"": 1822, ""json_standart_disi_sayi"": 0, ""json_tekrar_anahtar"": 0}",a4307c36bf795d7726f7fdc4d340ec2ae3c9fb2ebcd4c700594799844efc5c42,verilmedi
@@ -1902,6 +1910,7 @@ tests/test_deploy_workflows.py,gecti,python_ast,,"{""bayt"": 23937, ""fonksiyon"
 tests/test_devamlilik.py,gecti,python_ast,,"{""bayt"": 9625, ""fonksiyon"": 20, ""sinif"": 0}",65c32b3210ef4bb55f88c52ce4216ddac6160e2001beb23dca90d5252d1d2a95,verilmedi
 tests/test_dip_geri_alim_hacmi.py,gecti,python_ast,,"{""bayt"": 567, ""fonksiyon"": 1, ""sinif"": 0}",518a8ab8f8c5c2401bc2b66468c6ddf1ced98590998a0de0ec5669d9de4f12e6,verilmedi
 tests/test_directional_zone_replay.py,gecti,python_ast,,"{""bayt"": 7943, ""fonksiyon"": 10, ""sinif"": 0}",3bf292c099bb6f7e3ca3ec2fb6f0f1be8cf45428e07527334be907b970085c8d,verilmedi
+tests/test_doctor_extraction.py,gecti,python_ast,,"{""bayt"": 5496, ""fonksiyon"": 9, ""sinif"": 1}",4c7ff055f9d9bc273a7325a1d880cbefa183d015f93250561660173d39e107e9,verilmedi
 tests/test_domain_alarm_politika.py,gecti,python_ast,,"{""bayt"": 11304, ""fonksiyon"": 19, ""sinif"": 0}",7472a6ed973aadce69257d31727484d993e6bb50f7ef9696ffbff20ac35c4dc3,verilmedi
 tests/test_domain_alarm_replay.py,gecti,python_ast,,"{""bayt"": 25040, ""fonksiyon"": 45, ""sinif"": 0}",2f0bfdeb0376b2f5158be3ed701272b990f3267ab2bfd72c942efc92dbbaee5d,verilmedi
 tests/test_domain_alarm_service.py,gecti,python_ast,,"{""bayt"": 29131, ""fonksiyon"": 41, ""sinif"": 1}",49be21940e468cda7d5d855a1b77f58a141b10c8aebfb837177be4b4ed1385fb,verilmedi

@@ -4,6 +4,21 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Doctor kontrol noktası ve parçalama (12 Aralık 2026)
+
+1. **Git kontrol noktası `962851d`** oluşturuldu: önceki envanter/belge ve KAP uygulamasının 50 dosyalık değişiklik grubu kaydedildi. Push yapılmadı.
+2. **Doctor ayrımı**: tek DoctorReport sayacı + açık context protokolleri + local/graphics bileşenleri. CLI, kök çözümü, env/sır yardımcıları ve ağ kontrolleri yerinde. Eski wrapper imzaları ve main AST'si korunur; keyfi alias varsayımı yerine context üzerinden geç bağlama kullanılır.
+
+Ayrıntılı sahiplik, yedek/geri dönüş ve sözleşme kaydı: [Doctor parçalama](DOCTOR_PARCALAMA.md).
+
+- Yedek: Git dışı `var/refactor-backups/doctor-01/`; başlangıç kaynak/SHA256/baz commit.
+- Mevcut 104 Doctor testi + 13 yeni sözleşme testi **117 geçti**. KAP/patch yüzeyi/grafik regresyonuyla birleşik set **1.788 geçti (14,48 sn)**.
+- İlk birleşik koşuda yeni testin `import transport.telegram` yazımını patch-hedef statik çözümleyicisi iki kez telegram olarak yorumladı. Test açık `as telegram_transport` importuna düzeltildi; üretim davranışı veya koruyucu test gevşetilmedi. Tekrar koşu tamamen başarılı.
+- Gerçek ağsız CLI+grafik smoke: **94 OK / 10 uyarı / 0 hata, exit 0**; AKBNK 4h PNG, Stabil direnç ve fotoğraf gönderilmedi kontrolleri başarılı. Seed/çıktılar izole Git dışı var dizininde, gerçek gönderim yok.
+- CLI main ve taşınan beş fonksiyon için taşıma öncesi AST/imza baseline'ı testlere eklendi. Yeni kontroller REPO_ROOT, sayaç yeniden-ataması, sır maskeleme, callback yamaları ve skip-network kapılarını özellikle sınar.
+- Repo Ruff, whitespace, harita/envanter freshness ve dosya format taramaları tekrar çalıştırılır. KAP snapshot'ındaki **6.464** tam paket sonucu Doctor sonrası tam paket sonucu değildir; bu turda tam paket yeniden koşulmadı.
+- Uygulama sınırı: kaynak planındaki Doctor report/local/graphics hedefi tamamlandı. Diğer ağ kontrollerini sırf dosyayı küçültmek için ayırma veya politika değiştirme bu kapsamda yapılmadı.
+
 ## KAP-01–06 kapanış doğrulaması (12 Aralık 2026)
 
 **KAP parçalama hedefi tamamlandı.** Son hedefli set **1.668 geçti (9,34 sn)**. Tam proje regresyonu aynı uygulama gövdeleri/testleri üzerinde **6.464 geçti, 43 atlandı; 1.240,95 sn (20 dk 40 sn), exit 0**. Önceki 6.388 sonucunun yerine bu turun ayrı kanıtı kullanılır. Tam koşu veri/log dizinleri Git dışı `var/dogrulama/kap-final-*` altında, credential ortam değişkenleri boşaltılarak çalıştırıldı. Atlanan testler başarı sayılmaz; canlı sağlayıcı/dağıtım/restore veya Python 3.12 kanıtı değildir (yerel Python 3.11.2).

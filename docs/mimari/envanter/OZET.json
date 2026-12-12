@@ -1,20 +1,27 @@
 {
-  "kume_sayisi": 80,
+  "kume_sayisi": 81,
   "eslesmeyen_dosyalar": [],
-  "kok_inceleme_kuyrugu": [],
-  "semantik_onay_bekleyen": 2126,
+  "kok_inceleme_kuyrugu": [
+    "operations/__init__.py",
+    "operations/doctor/__init__.py",
+    "operations/doctor/context.py",
+    "operations/doctor/graphics.py",
+    "operations/doctor/local.py",
+    "operations/doctor/report.py"
+  ],
+  "semantik_onay_bekleyen": 2135,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 2126,
+  "dosya_sayisi": 2135,
   "roller": {
     "arac_betigi": 83,
     "arastirma_kanit_veya_fixture": 499,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
-    "belge": 183,
+    "belge": 184,
     "seed_veri": 28,
     "tarihsel_veri": 723,
-    "test": 279,
-    "uygulama_kodu_adayi": 209
+    "test": 281,
+    "uygulama_kodu_adayi": 215
   },
   "ayni_icerik_gruplari": [
     [
