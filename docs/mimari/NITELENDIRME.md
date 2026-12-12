@@ -4,6 +4,19 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## AI istemci parçalama (12 Aralık 2026)
+
+Doctor `bb973b5` kontrol noktası üzerine AI istemci ayrımı uygulandı. [Ayrıntılı sahiplik ve uyum kaydı](AI_ISTEMCI_PARCALAMA.md).
+
+- `ai_prompt/client.py` **97 satırlık facade**; uygulama `providers/{types,support,wrapper,chat,gemini}.py`, `messages.py` ve `router.py` içinde. Sağlayıcılar birbirlerini/CLI facade'ını import etmez, grafik çevrimsizdir.
+- Yerel başlangıç yedeği/SHA256/baz commit: `var/refactor-backups/ai-01/`. Git dışı yereldir, uzak backup değildir.
+- Özgün **22 fonksiyon/sınıf** yeni yerlerinde AST olarak eşit bulundu; yalnız sağlayıcı gövdesindeki chat_state göreli import derinliği aynı hedefe ulaşacak şekilde normalize edilir. Logger kategorisi ai_prompt.client olarak korunur.
+- İlk testler iç göreli import hatasını yakaladı; üretim kuralı veya test gevşetilmeden düzeltildi. Mevcut istemci/bütçe/APIWrapper seti **95 geçti (92,44 sn)**; ek **9 AST/alias/çevrim testi geçti**.
+- Bütçe, varsayılan timeout/output limitleri, fallback/cooldown, kilit/cache sahipliği ve transport/clock enjeksiyonu değiştirilmedi. Eski adlar aynı nesnelere bağlı; keyfi facade global atamalarının sağlayıcı/router'a yayılması veya dış pickle tüketicileri için evrensel uyum iddia edilmez.
+- **Kapanış tam regresyonu: 6.523 geçti, 43 atlandı; 1.227,67 sn (20 dk 27 sn), exit 0**. Bu koşu Doctor ve AI değişikliklerini birlikte kapsar; log `var/dogrulama/ai-tam-regresyon.log` (yerel/Git dışı). Veri/log dizinleri izole ve sağlayıcı/Telegram/Supabase credential env değerleri boşaltılmıştır. Atlanan testler başarı veya canlı doğrulama sayılmaz.
+- Son statik harita **673 Python / 2.466 yerel import bağı**. Format taraması **2.146 dosya: 1.913 geçti, 228 uyarı, 5 üretilmiş envanter, 0 hata**. Ruff, whitespace ve harita/envanter freshness kontrolleri başarılı. Önceden kaydedilen veri uyarıları korunmuştur.
+- AI başlangıcında client **1.858**, kapanışta **97 satır**. Uygulama sahip modüllere taşındı; işlev veya bütçe kuralı kaldırılmadı. Yerel Python 3.11.2 sonucu canlı sağlayıcı/Python 3.12 CI kanıtı değildir.
+
 ## Doctor kontrol noktası ve parçalama (12 Aralık 2026)
 
 1. **Git kontrol noktası `962851d`** oluşturuldu: önceki envanter/belge ve KAP uygulamasının 50 dosyalık değişiklik grubu kaydedildi. Push yapılmadı.

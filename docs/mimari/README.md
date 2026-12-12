@@ -139,3 +139,5 @@ Burada **tetik**, birleşik domain kartına gerekçe olan koşul; **bağlam**, b
 - **HTML dosya gezgini:** Python standart kütüphanesinin AST çözümlemesi; bu checkout'ta 7 Aralık 2026'da yenilendi: **619 Python dosyası / 2.324 yönlü yerel import bağı** (`python scripts/dosya_haritasi.py`), ardından `--check` başarılı. İki dosya arasındaki birden çok import tek yönlü bağ sayılır ve satırlar kaynakta izlenir. Test, araştırma ve koşullu importlar dahil; dış kütüphane, dinamik import, string konfigürasyon, HTTP çağrısı ve veri dosyası bağı dahil değil. Bu yüzden HTML import bağları ile GitNexus düğüm/bağ sayıları aynı evren değildir.
 
 - [Doctor parçalama: kontrol noktası, sorumluluklar ve uyum testleri](DOCTOR_PARCALAMA.md)
+
+- [AI istemci parçalama: sağlayıcılar, bütçe ve router](AI_ISTEMCI_PARCALAMA.md)

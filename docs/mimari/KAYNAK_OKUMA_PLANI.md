@@ -1,6 +1,6 @@
 # Kaynak içinden çıkarılmış doğrudan parçalama planı
 
-**12 Aralık 2026 · Refactor öncesi tarihsel kaynak kesiti. KAP-01–06 ile KAP ve ardından Doctor report/local/graphics hedefleri uygulandı; diğer dosyaların partileri öneridir. Güncel uygulama/doğrulama kaydı NITELENDIRME.md içindedir.**
+**12 Aralık 2026 · Refactor öncesi tarihsel kaynak kesiti. KAP-01–06 ile KAP, Doctor report/local/graphics ve AI istemci hedefleri uygulandı; diğer dosyaların partileri öneridir. Güncel uygulama/doğrulama kaydı NITELENDIRME.md içindedir.**
 
 [Genel geçiş planı](DUZENLEME_PLANI.md) · [Fonksiyon/sınıf kesiti](PARCALAMA_KESITI.csv)
 

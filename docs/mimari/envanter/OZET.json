@@ -9,19 +9,19 @@
     "operations/doctor/local.py",
     "operations/doctor/report.py"
   ],
-  "semantik_onay_bekleyen": 2135,
+  "semantik_onay_bekleyen": 2146,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 2135,
+  "dosya_sayisi": 2146,
   "roller": {
     "arac_betigi": 83,
     "arastirma_kanit_veya_fixture": 499,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
-    "belge": 184,
+    "belge": 185,
     "seed_veri": 28,
     "tarihsel_veri": 723,
-    "test": 281,
-    "uygulama_kodu_adayi": 215
+    "test": 283,
+    "uygulama_kodu_adayi": 223
   },
   "ayni_icerik_gruplari": [
     [
