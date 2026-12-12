@@ -13,6 +13,10 @@
 
 ---
 
+**Düzenleme önerisi:** [Hedef ağaç ve aşamalı refactor/temizlik planı](mimari/DUZENLEME_PLANI.md). Henüz uygulanmadı.
+
+**Dosya/veri nitelendirmesi:** [Merkez ve çalışma kuralları](mimari/NITELENDIRME.md) · [Runtime sicili](mimari/RUNTIME_VERI_SICILI.md) · [Araştırma kümeleri](mimari/ARASTIRMA_KUME_SICILI.md). Otomatik kapsam ve semantik onay ayrı tutulur.
+
 ## 1. Mimari (`docs/mimari/`)
 
 | Belge | İçerik |

@@ -1,7 +1,12 @@
 """Formation-Bot KAP alarm bağlamı paketi.
 
-- `kap.baglam`: Çekirdek BIST-Man KAP ayrıştırıcı, SQLite WAL arşivi,
-  doğrulanmış kanıt çıkarıcı ve `KapCollectorService`.
+- `kap.models` / `kap.routing`: Veri/protokol tipleri ve saf sınıflandırma.
+- `kap.parsing`: Metin/tarih/para/geçmiş/kanıt ayrıştırma.
+- `kap.client` / `kap.companies`: KAP istemcisi ve şirket listesi.
+- `kap.fundamentals` / `kap.packet`: Yayın anı seçimi ve kanıt paketi.
+- `kap.archive_context`: SQLite WAL arşivi ve salt-okunur alarm bağlama.
+- `kap.collector`: Kanıt çıkarıcı, ingest/sync ve `KapCollectorService`.
+- `kap.baglam`: Eski adları koruyan uyum cephesi.
 - `kap.runtime`: Formation-Bot konfigürasyon, `DATA_DIR` arşiv yolu,
   salt-okunur alarm sorgusu ve senkron bot için `KapBackgroundRunner`.
 """

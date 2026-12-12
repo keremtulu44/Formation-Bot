@@ -2,6 +2,8 @@
 
 **Ana adres: `docs/mimari/README.md`** · Durum: Yürürlükte · Alarm/AI/teslim kaynak incelemesi: 7 Aralık 2026; piyasa yorumu web yolu 6 Aralık 2026'da güncellendi. Bu sayfa **kodun nasıl bağlandığını** anlatır. 7 Aralık'ta Supabase'e salt-okunur bakıldı; erişilen mirror kayıtları Ekim/Kasım tarihli olduğundan çalışan deploy ile ilişkilendirilemedi. Üretim ortamı değişkenleri ve güncel Telegram teslimatı doğrulanmadı. Belge yerleşimi için [depo düzenine](../YAPI.md), deploy için [dağıtım haritasına](../kurulum/DEPLOYMENT_PATH.md), hangi kuralın yürürlükte olduğu için [belge dizinine](../README.md) bakın.
 
+**Dosya ve veri nitelendirmesi:** [Envanter ve ilk kritik akış incelemesi](NITELENDIRME.md) — kullanım kanıtı, koruma koşulları ve açık inceleme kuyruğu.
+
 ## İhtiyaca göre giriş
 
 | Sorunuz | Başlangıç noktası | Nasıl okuyacaksınız? |

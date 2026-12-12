@@ -1,0 +1,19 @@
+{
+  "dosya_sayisi": 2126,
+  "sonuclar": {
+    "gecti": 1893,
+    "uyari": 228,
+    "uretilmis_envanter": 5
+  },
+  "python_surum": "3.11.2",
+  "ohlc_satir_toplam": 1477908,
+  "csv_satir_toplam": 3016777,
+  "yerel_inline_link_toplam": 693,
+  "kontrol_uyarilari": {
+    "bar_sifir_hacim": 227,
+    "bar_ohlc_geometri": 1,
+    "powershell_gramer_ve_yurutme_kontrolu_yok": 1
+  },
+  "hatalar": [],
+  "sinir": "Format/statik bütünlük; semantik onay, provider doğruluğu, canlı kullanım veya restore kanıtı değildir."
+}

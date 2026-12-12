@@ -64,6 +64,9 @@ jobs:
       - name: Yerel import haritası güncel mi?
         run: python scripts/dosya_haritasi.py --check
 
+      - name: Dosya ve küme nitelendirmesi güncel mi?
+        run: python scripts/nitelendirme_envanteri.py --check
+
       - name: Unit testler (pytest)
         run: python -m pytest -q
         env:

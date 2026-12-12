@@ -1,0 +1,219 @@
+# Dosya ve veri nitelendirmesi
+
+İlk inceleme: **12 Aralık 2026** · Durum: **Envanter + kritik akışların ilk kaynak incelemesi; dosya bazında insan denetimi tamamlanmadı.**
+
+Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
+
+## KAP-01–06 kapanış doğrulaması (12 Aralık 2026)
+
+**KAP parçalama hedefi tamamlandı.** Son hedefli set **1.668 geçti (9,34 sn)**. Tam proje regresyonu aynı uygulama gövdeleri/testleri üzerinde **6.464 geçti, 43 atlandı; 1.240,95 sn (20 dk 40 sn), exit 0**. Önceki 6.388 sonucunun yerine bu turun ayrı kanıtı kullanılır. Tam koşu veri/log dizinleri Git dışı `var/dogrulama/kap-final-*` altında, credential ortam değişkenleri boşaltılarak çalıştırıldı. Atlanan testler başarı sayılmaz; canlı sağlayıcı/dağıtım/restore veya Python 3.12 kanıtı değildir (yerel Python 3.11.2).
+
+- Tam koşu logu: `var/dogrulama/kap-tam-regresyon.log`; hedefli log: `var/dogrulama/kap-son-hedefli.log`. Bunlar yerel ve Git dışıdır.
+- İlk KAP-01 yedeğindeki **125 üst-seviye fonksiyon/sınıfın tamamı**, yeni sahip dosyalarında `ast.dump(..., include_attributes=False)` ile eşit bulundu. `baglam.__all__` korunur; altı bölümün ad/gövde baseline testleri dahil bütün ekstraksiyon testleri tam koşuda geçti.
+- Son harita **657 Python dosyası / 2.424 yerel import bağı**; envanter ve harita freshness kontrolü, repo Ruff ve `git diff --check` başarılı.
+- Format taraması **2.126 dosya: 1.893 geçti, 228 uyarı, 5 üretilmiş envanter, 0 hata**. Önceden kaydedilen veri uyarıları refactor nedeniyle silinmedi veya düzelmiş sayılmadı.
+- Değişiklikler mevcut çalışma dalındadır; otomatik commit/push yapılmadı. Önceki audit/belge çalışmaları korunmuştur.
+- KAP dışı geniş plan tamamlanmış değildir; sonraki bağımsız çalışma doctor/AI/komut handler sahipliği olacaktır. Bu kapanış yalnız uygulanan KAP paketinin kaynak parçalama kapsamındadır.
+
+## Uygulama kaydı — KAP-05/06 (12 Aralık 2026)
+
+KAP kaynak dosyasının kalan özgün sınırları ayrıldı. `kap/baglam.py` artık üst-seviye uygulama fonksiyonu/sınıfı içermeyen, eski isimleri açık importlarla sunan **392 satırlık uyum cephesi**. KAP-05 öncesi 3.309 satırdı (KAP-04 başlık güncellemesi dahil); ilk yerel yedek 4.628 satırdır. Kod silinmedi, sahip modüllere taşındı.
+
+| Modül | Sorumluluk | Bağımlılık yönü |
+|---|---|---|
+| `kap/client.py` | KAP hataları, light/detail parse, HTTP retry ve istemci | models/parsing |
+| `kap/companies.py` | şirket listesi parse/fetch, ana pay seçimi | client/resolver |
+| `kap/fundamentals.py` | yayın anına göre finansal tablo seçimi | models/dates |
+| `kap/packet.py` | aday/kanıt paketleme | models/routing/fundamentals/parsing |
+| `kap/archive_context.py` | SQLite arşiv + salt-okunur alarm bağlama birlikte | packet/companies ve alt katmanlar |
+| `kap/collector.py` | kanıt çıkarımı, ingest/sync, servis | archive_context/client/companies ve alt katmanlar |
+
+Arşiv collector'a geri bağlanmaz; hiçbir yeni modül baglam facade'ını import etmez. Arşiv/alarm bağlamı kendi içinde yeniden parçalanmadı. SQL şema/migration metinleri, sorgular, known_at kuralları, retry/default değerleri ve gövdeler taşıma öncesi AST baseline'larıyla korunur. Canlı veri taşınmadı veya silinmedi, sağlayıcı çağrısı ve mesaj gönderimi yapılmadı.
+
+- Yerel yedekler: `var/refactor-backups/kap-05/` ve `kap-06/`; baglam, SHA256, her tur öncesi bütün HEAD çalışma farkı. KAP-06 ayrıca değişiklik öncesi layers testini içerir. Yedekler Git dışı yereldir, uzak backup değildir. Bütün HEAD patch'i yalnız son partinin ters patch'i değildir; geri dönüşte ilgili parti dosyaları hedeflenmeli, önceki çalışma toplu resetlenmemeli.
+- `kap_layers_ast_baseline.json` ve `kap_archive_collector_ast_baseline.json` altı bölümün taşıma öncesi AST/ad listelerini tutar. Testler bütün eski bölüm adlarının aynı nesne olduğunu, geri import olmadığını, enjekte HTTP transport/sleep, Retry-After, dış istemci sahipliği ve şirket listesinin enjekte istemciyle çözümlenmesini denetler.
+- Önceki 1.660 test seti + katman testleri ve archive/collector AST vakalarıyla **1.668 geçti**. Tam proje regresyonu üstteki kapanış kaydında raporlanmıştır.
+- `__all__` önceki sürümle aynı. Ruff ve diff whitespace kontrolü başarılı.
+- Uyumluluk sınırı tüm taşınan sembollere uygulanır: eski ad/nesne kimliği korunur; sınıf/fonksiyon `__module__` konumu değişir, facade üzerindeki keyfi yeniden atama modül globaline yayılmaz. Dış pickle tüketicileri ayrıca doğrulanmış değildir. Desteklenen enjeksiyon yolları (transport/client/sleep/clock) korunur.
+- Bu, **KAP kaynak parçalama hedefinin** tamamlanmasıdır; bütün repo için AI/commands/doctor/graphics/scan hedeflerinin tamamlandığı anlamına gelmez. Bu katmanlar ayrı bağımlılık sahipliği ve test partileri gerektirir.
+
+## Uygulama kaydı — KAP-04 (12 Aralık 2026)
+
+Özgün ticker_map bölümü `kap/resolver.py` içine gövdeleri değiştirilmeden çıkarıldı. `Resolution`, `TickerResolver`, tip/sabitler ve özel yardımcılar baglam'da aynı nesnelere bağlanır. Bağımlılıklar standart kütüphane + parsing.text.name_norm ile sınırlı; şirket listesi edinimi, HTTP istemcisi, collector ve arşiv taşınmadı.
+
+- Yerel işlem öncesi yedek: `var/refactor-backups/kap-04/` (baglam, SHA256, o andaki bütün HEAD çalışma farkı). Git dışı yerel kopya; uzak backup değildir. Patch yalnız bu partinin ters patch'i değildir, toplu reset için kullanılmamalı.
+- Taşıma öncesi AST hash/ad baseline'ı `tests/fixtures/kap_resolver_ast_baseline.json` içine alındı. Eski public `kap.TickerResolver` / `kap_baglam.TickerResolver` kimlikleri ve forward annotation çözümü test edildi.
+- Yeni **7 test**: gövde/alias/import yönü, exact normalizasyon/üyelik/boş evren, ASCII çakışmasında ambiguous, çekim farkında fuzzy ve cutoff, farklı marka ve iştiraklerin ana hisseye bağlanmaması. KAP/core/parser/AI/hafta sonu/patch setiyle **1.660 geçti (9,01 sn)**. Ruff başarılı.
+- baglam'da kalan **63 fonksiyon/sınıf AST'si** ve `__all__` değişmedi. Satır **3.501 → 3.308**. Tam proje paketi bu parti sonrası tekrar koşulmadı.
+- Sınıfların `__module__` konumu değişir; keyfi facade global yeniden-ataması taşınan fonksiyonlara yayılmaz. Dış pickle tüketicileri doğrulanmış değildir. Bunlar önceki turların aynı uyum sınırlarıdır.
+- Geri dönüş yalnız bu turun baglam ve eklenen resolver/test/baseline değişikliklerini hedeflemeli; önceki turlar korunmalı.
+- Sonraki sınır: şirket listesi edinimi/istemci. Ağ/clock/monkeypatch sahipliği ayrıca okunmadan taşınmayacak; canlı ağ testi veya mesaj gönderimi yapılmadı.
+
+## Uygulama kaydı — KAP-03 (12 Aralık 2026)
+
+`sources/base` özgün bölümü `kap/models.py`, `triage` bölümü `kap/routing.py` içine gövdeleri değiştirilmeden çıkarıldı. Dataclass/protokoller, Route enum'u, sınıflandırma sabitleri (annotated assignment'lar dahil) ve fonksiyonlar eski baglam adlarına aynı nesneler olarak bağlandı. Modeller yalnız standart kütüphaneye, routing yalnız standart kütüphane + text parser'ına bağlıdır; facade/collector/runtime'a ters import yok.
+
+- Yerel işlem öncesi yedek `var/refactor-backups/kap-03/`: özgün baglam, SHA256 ve o andaki bütün HEAD çalışma farkı. Git dışı yereldir, uzak backup değildir; patch yalnız KAP-03'e özel ters patch sayılmaz.
+- `tests/fixtures/kap_core_ast_baseline.json`: iki özgün bölümün taşıma öncesi AST hash'leri, tüm isimleri ve baglam.__all__ listesi. Önceki parser baseline'ları değiştirilmedi.
+- Yeni **13 test**: AST/alias ve export kimliği, default listelerin bağımsızlığı, forward annotation çözümü, minute_precision/detail eşlemesi, runtime_checkable protokol, Route enum identity, sınıf alias'ları, rutin/mekanik/önemli/fail-open kararları. Mevcut KAP/parser/AI/hafta sonu/patch setiyle **1.653 geçti**; Ruff başarılı.
+- baglam'da kalan **70 üst-seviye fonksiyon/sınıfın AST'si** işlem öncesiyle aynı; satır **3.778 → 3.501**. SQL, collector, sağlayıcı HTTP, disk yolları ve alarm politikası değiştirilmedi.
+- Sınıfların gerçek `__module__` konumu değişti; eski ad/enum nesne kimlikleri test edildi fakat keyfi facade yeniden-atama ve dış pickle kullanıcıları için evrensel uyum iddia edilmez.
+- Geri dönüş yalnız bu partinin baglam değişikliğini ve eklediği models/routing/test/baseline dosyalarını hedeflemeli; önceki parser turları ve belgeler toplu reset ile geri alınmamalı.
+- Tam proje paketi bu parti sonrası tekrar koşulmadı. Sonraki aday ticker resolver bölümü; şirket listesi/HTTP istemci bağımlılıkları okunmadan birlikte taşınmayacak.
+
+## Uygulama kaydı — KAP-02 (12 Aralık 2026)
+
+HTML geçmiş ve kanıt ayrıştırma, özgün bölüm gövdeleri korunarak `kap/parsing/history.py` ve `kap/parsing/evidence.py` içine çıkarıldı. Modeller, routing, istemci, collector, SQL ve disk yolları bu partide yerinde kaldı. History yalnız text/dates, evidence yalnız text/money parser'larına bağlanır; facade/runtime'a geri import yok.
+
+- Yerel işlem öncesi yedek: `var/refactor-backups/kap-02/` (baglam, parser baseline, SHA256 ve o andaki HEAD çalışma farkı). KAP-01 yedeği de korunur. Bunlar Git dışı yerel kopyalardır; uzak backup garantisi değildir.
+- Önceki 3 parser AST baseline'ı korunup history/evidence için **taşıma öncesi** AST hash/ad listeleri fixture'a eklendi. Beş modülün tüm eski bölüm adları baglam'da aynı nesnelere bağlı. `kap` ve `kap_baglam` üzerindeki public body_text/parse_history yolları da test edildi.
+- Yeni kontroller: 12 sütunlu HTML tablo, hisse/ilgili sayısı, strict bozuk satır reddi, Türkçe gövde/İngilizce kopya temizliği, sözleşme tutarı/ofseti, belirsiz birden fazla tutar, duruş olumsuzlaması ve kaynak-okuma polaritesi. Tarih hücresinin mevcut naive tarih davranışı değiştirilmedi.
+- Parser testi **11**, aynı KAP/AI/hafta sonu/patch entegrasyon setiyle **1.640 test geçti**. Repo genelinde Ruff başarılı. Kalan 84 üst-seviye fonksiyon/sınıfın AST'si ve `baglam.__all__` listesi işlem öncesiyle aynı. baglam bu partide **4.223 → 3.778 satır**; kod gövdeleri silinmedi, yeni modüllerde.
+- Önceki turda belirtilen `__module__` ve keyfi facade monkeypatch sınırı HistoryRow/KapTableError/EventAmount için de geçerlidir. Dış pickle kullanıcıları ayrıca doğrulanmış değildir.
+- Geri dönüş: yalnız bu partinin baglam/baseline/test değişiklikleri ve eklediği iki parser hedeflenir; KAP-01 veya önceki belgelere toplu reset uygulanmaz. Yedekteki HEAD patch'i yalnız bu partiye özel ters patch değildir.
+- Tam proje paketi bu partiden sonra yeniden koşulmadı. Sonraki aday model/protokol ve routing sınırları; bunlar ayrı okuma/test partisi olacak.
+
+## Uygulama kaydı — KAP-01 (12 Aralık 2026)
+
+İlk kontrollü refactor uygulandı: `kap/baglam.py` içindeki text/dates/money bölümleri `kap/parsing/{text,dates,money}.py` altına **gövdeleri değiştirilmeden** ayrıldı. Paket `__init__.py` yalnız açıklama içerir. Eski private/public parser adları baglam'da aynı nesnelere alias; `baglam.__all__` listesi değişmedi. Arşiv, SQL şeması, collector, veri yolları ve alarm politikası değiştirilmedi. baglam 4.628 satırdan yaklaşık 4.220 satıra indi; amaç kod silmek değil sorumluluk ayırmaktır.
+
+- Yerel yedek: `var/refactor-backups/kap-01/` altında özgün baglam, SHA256, işlem öncesi status ve **HEAD'e göre o andaki bütün çalışma farkı** (`calisma-oncesi.patch`). Yedek Git dışıdır; uzak/kalıcı yedek olarak doğrulanmadı.
+- Geri dönüşte yalnız bu parti hedeflenmeli: özgün baglam yedeği geri alınır; yalnız bu tur eklenen parsing dosyaları ve testi incelenerek kaldırılır. Toplu `reset --hard` önceki turlardaki commit edilmemiş envanter/belgeleri de kaybettireceğinden kullanılmamalı.
+- `tests/fixtures/kap_parser_ast_baseline.json` taşıma öncesi üç bölümün AST hash'lerini ve eski ad listesini saklar; çalışma yedeği test bağımlılığı değildir.
+- Yeni 6 test: gövde AST eşitliği, eski ad/nesne kimliği, Türkçe metin, göreli tarih/hata sınıfı, Decimal/tutar/ofset ve yaprak import yönü. İlgili KAP/AI/hafta sonu/patch testleriyle toplam **1.635 geçti**. Repo genelinde Ruff başarılı. Tam 21 dakikalık paket bu refactor sonrasında yeniden koşulmadı; önceki tam koşu bu yeni snapshot'ın tam regresyonu sayılmaz.
+- Sınır: fonksiyon globals ve sınıfların `__module__` konumu artık yeni modüllerdir. Mevcut test yüzeyi geçti; facade'a keyfi isim yeniden atamanın bütün yeni modüllere otomatik yayıldığı veya dış pickle kullananların doğrulandığı iddia edilmez.
+- Sonraki parti: KAP history/evidence/model bağlarını inceleyerek devam; doktor/AI/notifier henüz parçalanmadı. Kaynak okuma CSV'si refactor **öncesi** snapshot'tır; eski hash/satırlar tarihsel kesittir ve güncel dosyaya uygulanamaz.
+
+## Sembol bazında kaynak okuması
+
+[Doğrudan taşıma kararları](KAYNAK_OKUMA_PLANI.md) · [8 dosya / 312 üst-seviye fonksiyon-sınıf kesiti](PARCALAMA_KESITI.csv). Kaynak hash'leri, aralıklar, hedefler ve geç bağlama riskleri. Statik kesit tam semantik okuma veya otomatik taşıma onayı değildir.
+
+## Düzenleme ve hedef yerleşim planı
+
+[Parçalama, düzenleme, koruma/silme kararları ve hedef ağaç](DUZENLEME_PLANI.md): tüm dosya aileleri için P0–P11 geçiş sırası, uyumluluk ve rollback kapıları. **Plan öneridir; uygulama taşıma/silme onayı değildir.** Tam test baz çizgisi artık sonuçlandı: 6.388 geçti, 43 atlandı; yeni denetim testleri ayrıca doğrulandı.
+
+## Tüm dosyalarda içerik doğrulaması
+
+[Ayrıntılı doğrulama raporu](DOGRULAMA_RAPORU.md) · [Dosya bazında kontrol/uyarı ve kaynak hash'leri](envanter/DOGRULAMA.csv) · [Özet](envanter/DOGRULAMA_OZET.json).
+
+Format kontrolü artık Python, CSV/gzip, JSON, PNG, ZIP, PDF, YAML, TOML, INI, SQL, shell ve belge hedeflerini kapsar. Bu ek doğrulama semantik onay sütununu otomatik kapatmaz. USDTRY günlük serisinde 31 OHLC sınır uyuşmazlığı ayrı bulgudur. Çalıştırma: `.venv/bin/python scripts/dosya_dogrulama.py`; bağımlılıklar `requirements-audit.txt`.
+
+## Kurulan sistem: kapsam, kurallar ve onay
+
+**Makine kapsamı tüm izlenen dosyalarda; semantik onay hâlâ dosya/deney bazında bekliyor.** Kurulu nitelendirme altyapısı tamamdır; bütün içeriklerin doğruluğu ve fiili kullanım denetimi tamamlanmış değildir.
+
+- [Kural sicili](NITELENDIRME_KURALLARI.json): ilk eşleşen desenle küme/amaç/kanıt/koruma ataması. Kanıt dosyası yoksa üretim başarısız olur. `*` fallback yeni veya özel sınıfı olmayan dosyayı inceleme kuyruğuna alır; sessizce onaylamaz.
+- [Küme envanteri](envanter/KUMELER.csv): her kümenin dosya sayısı, boyutu, amacı, kaynakları ve dış import/metinsel atıfları. Araştırma deneyleri ayrı alt kümeler alır.
+- [Araştırma sicili](ARASTIRMA_KUME_SICILI.md): bilgi aileleri, elle aktarılmış ölçümler, uygulama köprüleri ve arşiv güvenliği.
+- [Runtime sicili](RUNTIME_VERI_SICILI.md): 21 kayıt/varlık grubunun saklama, backup ve restore nitelikleri.
+- `DOSYALAR.csv` içindeki `dosya_bazinda_semantik_onay=bekliyor` bilinçlidir. Küme için kanıt bulunması, her üyenin doğru/güncel/aktif olduğu anlamına gelmez.
+- `rol_onerisi` basit konum/uzantı taramasıdır; `kume_rolu` kanıt bağlantılı grup atamasıdır. İkisi farklı inceleme katmanlarıdır; örneğin domain TXT kaynağı, sıradan ayar çıktısıyla aynı koruma sınıfı değildir.
+
+### Günlük bakım akışı
+
+1. Yeni dosyayı Git indeksine al (`git add <yol>`; henüz stage etmek istenmiyorsa `git add -N <yol>`). Araç Git dışı runtime ve gizli dosyaları taramaz.
+2. Gerekirse kural sicilini güncelle. Özel sınıfı olmayanlar `kok_inceleme_kuyrugu` alanında görünür. Hiçbir kural eşleşmeyen durum ayrıca `eslesmeyen_dosyalar` olarak raporlanır.
+3. Python dosyası değiştiyse `python scripts/dosya_haritasi.py` çalıştır.
+4. `python scripts/nitelendirme_envanteri.py` çalıştır. İlk üretimde yeni çıktı dosyasını da Git indeksine alıp tekrar üret.
+5. Envanter değişikliğinde yeni/çıkan dosyaları ve hash değişimlerini incele; raporun güncellenmesi semantik onay değildir.
+6. `python scripts/nitelendirme_envanteri.py --check` ve `python scripts/dosya_haritasi.py --check` çalıştır. CI artık iki kapıyı da kontrol eder.
+7. Bulgu/düzenleme kararı için aşağıdaki karar kuyruğunu ve ilgili sicili güncelle. Yeniden üretimden sonra başka kaynak/belge değişirse envanteri yeniden üret; hash'ler değişir.
+
+### Onay ve karar kuyruğu
+
+| Konu | Şimdiki durum | Kapanış kanıtı |
+|---|---|---|
+| R-01 history sonucu koruma | Testle doğrulandı, davranış değiştirilmedi | Mutlak koruma/katı tavan/ön arşiv politikası kullanıcıyla seçilmeli; hedef sözleşme ve regresyon |
+| R-02 anchor yazma dönüşü | Testle doğrulandı, davranış değiştirilmedi | Caller etkisi ve hata sonucu/log sözleşmesi; yazma başarısızlığı regresyonu |
+| R-03 ileri test kırpma | Mevcut davranış belgelendi | Sonuçlu kontrol grubunun arşiv ve rapor dönemi kararı |
+| Uzak koruma | Kod koşulları biliniyor, üretim bilinmiyor | Etkin writer + başarılı backup + yeni diskte restore |
+| Aynı içerik grupları | SHA eşitliği; silme onayı yok | Bağlam/fixture/atıf ve tutulacak asıl kaynak kararı |
+| Araştırma deneyleri | Tümü küme kapsamında, tek tek yöntem denetimi açık | Manifest, komut, kaynak veri, sonuç ve tüketici ilişkisi |
+| Taşıma / birleştirme / silme | Kapalı | Kullanıcı onayı, gerekçe, bağlantı/test kontrolleri ve geri dönüş yolu |
+
+### Doğrulama (kurulum dilimi)
+
+Yeni sınıflandırma kuralı önceliği, deney ayrımı, bilinmeyen dosya ve eksik kanıt reddi de test kapsamına eklendi. İki denetim dosyasının izole testleri toplam **9 geçti**. Tam uygulama regresyonu ve gerçek servis restore testi bu kapsama dahil değildir. CI kapısı kaynakta eklendi; GitHub Actions üzerinde koştuğu henüz doğrulanmadı.
+
+## İkinci dilim: runtime kayıtlarının ayrıntılandırılması
+
+[Runtime veri sicili](RUNTIME_VERI_SICILI.md): 14 kayıt/varlık grubu için üretici-tüketici, saklama, uzak koruma ve restore ihtiyacı. Beş yeni izole karakterizasyonla history sonuç koruması, anchor yazma dönüşü, ileri test kırpma/backup ve AI timeout davranışları incelendi. **R-01 ve R-02 somut sözleşme/güvenilirlik açıklarıdır; düzeltme yapılmadı.** Sicil tüm runtime kayıtlarını henüz kapsamıyor.
+
+## Envanteri nasıl okuyacağız?
+
+- [DOSYALAR.csv](envanter/DOSYALAR.csv): Git indeksindeki her dosya için bir satır; boyut, SHA256, rol/durum **önerisi**, statik import edenler ve sınırlı metinsel yol atıfları.
+- [OZET.json](envanter/OZET.json): kapsam, rol sayıları ve birebir aynı içerik grupları.
+- Üretim: `python scripts/nitelendirme_envanteri.py`; kontrol: aynı komuta `--check` ekleyin. Yeni dosyalar Git indeksine alındıktan sonra yeniden üretin. Araç yalnız metadata raporu yazar; uygulama modüllerini başlatmaz, ağ çağrısı yapmaz.
+- Envanterin kendi çıktılarında hash/boyut ve atıf taraması dışarıda bırakılır; kendi kendini değiştiren çıktı döngüsü oluşmaz.
+
+**Bu otomatik kapsam taramasıdır, 2.000'den fazla dosyanın tek tek semantik denetiminin tamamlandığı iddiası değildir.** Rol ve durum konum/uzantı kurallarıyla önerilir. `referans_adayi`, doğrulanmış güncellik veya arşiv kalitesi demek değildir. `uygulama_kodu_adayi`, üretimde etkin demek değildir.
+
+### Kanıt sınırları
+
+1. Import ilişkileri mevcut AST haritasından gelir; dinamik yükleme, facade ve CLI çağrıları eksik kalabilir. Import edilmiş olması işlevin çalıştığını kanıtlamaz.
+2. Metinsel atıf, tam yol token'ı veya dosyanın konumuna göre çözülen göreli yol eşleşmesidir. Yalnız belirli metin uzantıları ve 2 MB altı dosyalar taranır. Basename, parçalı yol, glob, HTML ve sıkıştırılmış içerik kapsam dışıdır. Atıf yorum veya testten gelebilir; veri okuma kanıtı değildir.
+3. Aynı SHA256, yalnız birebir aynı bayt demektir. Ayrı fixture veya bilinçli kopya olabilir; silme önerisi değildir.
+4. Git'te izlenmek, push/uzak yedek/geri yükleme doğrulaması değildir. Git dışındaki runtime kayıtları aşağıda ayrı ele alınır.
+5. Kod yorumları başlangıç ipucudur; çağıran kod ve yazma kapısıyla karşılaştırılmadan kalıcılık hükmü verilmez.
+
+## İlk kaynak incelemesi: kritik veri akışları
+
+Aşağıdaki tabloda kanıt, belirtilen dosyadaki fonksiyon/çağrıya dayanır. Koşullu kayıp, olayın yaşandığını değil, geçici disk üzerinde korumasız kalırsa doğacak sonucu ifade eder.
+
+| Varlık / rol | Üreten → tüketen / kanıt | Koruma ve durum | Sonraki doğrulama |
+|---|---|---|---|
+| `karne_defteri.json`: birikimli sinyal sonuç hafızası | `karne.py::KarneDefteri`; `bot/statestore.py::_karne_al`, `_karne_uzak_kaydet`; `state/persistence.py::karne_defteri_yukle/kaydet` | Yerel defter; uzak yazım `store.writable` koşullu. `bot/app.py` ana store'u `read_only=True` açar. Uzak eski kayıt okunabilmesi yeni kayıtların yedeklendiği anlamına gelmez. **Yüksek öncelikli kalıcılık incelemesi.** | Kalıcı mount, restart/redeploy sonrası kayıt ve restore testi. `karne.py` saklama süresiyle temizlik de yapar; karne sonsuz tarihsel arşiv sayılmamalı. |
+| `ai_alarm_kuyrugu.sqlite`: bekleyen iş ve sonuçlar | `bot/ai_alarm_bridge.py::baslat` içindeki `AlarmJobStore`; `ai_prompt/alarm_queue.py` SQLite iş yönetimi | Yol `AI_ALARM_KUYRUK_DIZINI` → verilen data_dir → DATA_DIR. Özel dizin adı kalıcı mount kanıtı değil. **Yüksek öncelikli kalıcılık incelemesi.** | Bekleyen/işlenen işte kapanma, yeniden açılma ve geçici disk kaybı senaryoları. |
+| `notification_delivery` ve yardımcı outbox'lar | `notification_delivery.py`, `private_aux_outbox.py`, `public_aux_outbox.py`; `bot/app.py` içindeki `DeliveryOnlyStore` kurulumu | `SUPABASE_DELIVERY_WRITES` varsayılan 0. Dar yazıcı yalnız `state:notification_delivery` içindir; yardımcı kuyrukları/AI kuyruğunu kapsadığı varsayılmamalı. | Her hedef ve outbox için ayrı dosya/restore matrisi; gönderildi/sonucu belirsiz kayıtların korunması. |
+| `formation_history/`, kimlikler ve tekrar durumları | `state/formation_history.py`, `state/formation_identity.py`, `state/paths.py`; `bot/app.py` `set_mirror_writes_enabled(False)` | Genel formation mirror yazımı açılışta kapatılıyor; eski uzak geçmişin hydrate edilmesi yeni geçmişin korunması değil. | History, kimlik ve mühür dosyalarının her birini ayrı incele; tekrarlı alarm ve geçmiş kaybını ayrı test et. |
+| `beklenti_notlari.json`: kullanıcı bilgisi | `state/notes.py`, `state/notes_mirror.py`, `bot/notes_service.py`; `bot/app.py` not aynası kurulumu | Genel salt-okunur depodan ayrı dar yazıcı var. `NOT_UZAK_YAZMA`, anahtar ve yazma başarısına bağlı. **Tümü yalnız yerel denemez; uzakta korunduğu da doğrulanmadı.** | Not ekle/değiştir/sil işlemlerinin ayna ve restore sözleşmesi; başarısız yazım davranışı. |
+| `son_tarama.json`, digest ve gönderim damgaları | `state/paths.py`, `state/persistence.py::son_tarama_kaydet`, `digest_tamponu_kaydet`, `gonderim_durumu_kaydet` | Son tarama yeniden hesaplanabilir snapshot; bekleyen digest ve gönderim damgası farklı değer taşır. Aynı DATA_DIR'de olmaları aynı saklama politikasını gerektirmez. Genel uzak yazım writable kapısına bağlı. | Snapshot / bekleyen iş / dedup damgası olarak ayrı saklama sınıfı belirle. |
+| `ileri_test.json`: ileriye dönük ölçüm | `ileri_test.py::defter_kaydet`, `_kirp`, `tabloya_yaz` | Yerel JSON, writable koşullu uzak yazım ve kayıt kırpma var. Fonksiyon docstring'indeki “iki yere” ifadesi çalışma garantisi değil. | Çağıranların verdiği store ve kırpma ufku; raporlanmadan çıkan kayıtların arşiv ihtiyacı. |
+| KAP arşivi | `state/paths.py::kap_arsiv_yolu`, `kap/baglam.py`, `kap/runtime.py` | Yerel SQLite yolu DATA_DIR altında. Geçmiş provider'dan aynı kapsamla tekrar çekilebilirliği bu turda ispatlanmadı. | Saklama/temizlik politikası ve bağlam kaydı–ham bildirim ayrımı. |
+| Seed ve tarihsel piyasa verileri | `config.py::SEED_DATA_DIR`, `data/seed_cache.py`, `data/fetch.py`; `bot_data/`, `backfill_data/`, `capraz_piyasa_data/` | Git'teki seed, canlı cache'in güncel yedeği değildir. Tarihsel provider verisi gelecekte aynı şekilde indirilebilir varsayılmamalı. | Küme bazında provider, native/resample, zaman aralığı, manifest/hash ve tüketici eşlemesi. |
+| Ampirik ölçüm → canlı metin | `ampirik_referans.py::OLCUM_SURUMU`, `OLCUM_KAYNAGI`, `KAYNAK_TABLOLARI`; `docs/arastirma/ARASTIRMA_BULGULARI.md`, `FORMASYON_SONUCLARI.md` | Araştırma sayıları koda **elle aktarılmış**. Belgeler runtime'da açılmasa da kararın kaynağıdır; kullanılmayan belge sayılmamalı. Ölçüm sürümü `arsiv-2026-10`. | Tablo/kod değer paritesi, geçerli rejim ve yeni ölçümle güncelleme prosedürü. |
+| Araştırma çıktısı / fixture karışımı | `docs/arastirma/README.md`, `docs/YAPI.md` veri klasörü açıklamaları; envanterde test atıfları | Bazı JSON ve görseller regresyon kanıtı veya fixture. Büyük olduğu için topluca dış depoya taşımak testleri bozabilir. | Küme bazında test tüketicisi ve yeniden üretim komutu doğrula; boyut tek başına karar değil. |
+| Kompakt AI görünümü | `ai_prompt/compact.py::_prompt_zones`, `render_compact_prompt` | Zone seçimi limitli; fazla bölge sayısını döndürür. Sert bütçe aşımında `ValueError` var. Bu bir sunum seçimi; tek başına kaynak verinin silinmesi kanıtı değil. | Ham paket → seçilen alan → kullanıcı metni alan bazlı kayıp incelemesi. Alarm/manuel yolları ayrı değerlendir. |
+| Hazırlanmış ama runtime'a bağlanmamış teşhis | `alarm_event_contract.py`, `alarm_lifecycle.py`, `ai_prompt/alarm_validation.py`; `docs/mimari/README.md` ve temiz alarm planındaki uygulama durumu | Saf adaptör/validatör/raporlayıcılar mevcut; tasarım belgesi bunların canlı teslim/AI kapısı olmadığını açıkça ayırır. **Atıl çöp değil: entegrasyon bekleyen altyapı.** | Her aracın gerçek çağıranını incele, uygulanmış/planlanmış sınırını koru; yalnız var diye canlı güvence sayma. |
+
+## Önceliklendirilmiş bulgular
+
+### N-01 — Genel yedek kapasitesi ile aktif yazma politikası farklı
+
+**Kanıt:** `bot/app.py` ana store'u salt okunur açıyor ve formation mirror yazımını kapatıyor. `state/persistence.py` yazıcıları `writable` koşulunda. **Sonuç:** yalnız kaydetme fonksiyonu veya uzak anahtar bulunmasına bakarak güncel karne/history/digest'in uzakta korunduğu söylenemez. **Öneri:** veri bazında etkin writer ve son başarılı yazım metadata'sı doğrulansın; bu turda yazma açılmasın.
+
+### N-02 — Kalıcı yazım ile kalıcı disk birbirine karışabilir
+
+**Kanıt:** `config.py::_varsayilan_data_dir` Render'da `/tmp/formation-bot-data`; Blueprint Free plan ve mount tanımı yok. SQLite/atomik JSON süreç çökmesine karşı yararlı olsa da disk kaybını çözmez. **Koşullu sonuç:** aynı kurulum gerçek ortamda da kullanılıyorsa disk yenilenmesi birikimli hafızayı ve bekleyen işleri kaybettirebilir. **Öneri:** gerçek mount ve restore testi; normal sleep, process restart ve redeploy aynı olaymış gibi değerlendirilmesin.
+
+### N-03 — Kod dışındaki bilgi de canlı sistemin bağımlılığı
+
+**Kanıt:** `ampirik_referans.py` kaynak tablolarından elle alınan sayıları ve ölçüm sürümünü tanımlıyor. **Sonuç:** yalnız import grafiğiyle temizlik, ölçümün kaynağını görünmez yapabilir. **Öneri:** araştırma → kod sabiti → kullanıcı çıktısı zinciri ayrı kaydedilsin.
+
+### N-04 — Bütün JSON/CSV/görseller geçici çıktı değil
+
+**Kanıt:** mevcut depo ağacı fixture ve araştırma yeniden doğrulama bağımlılıklarını açıkça işaretliyor. **Sonuç:** dosya uzantısıyla toplu arşiv/silme güvenli değil. **Öneri:** manifest, fixture, ham veri ve türetilmiş çıktı olarak küme bazında ikinci inceleme.
+
+### N-05 — Mevcut ağaç açıklamalarında sayısal eskime var
+
+**Kanıt:** `docs/YAPI.md` üstte 632 Python/2.345 bağ; 10 Aralık denetimi başka sayılar veriyor. Sayıların güncelliğini dosya adı/tarih değil üretilmiş harita belirler. **Öneri:** elle yazılmış sayıları ana kaynak saymamak, bu belgelerdeki sayım tekrarlarını sonraki belge düzenleme turunda azaltmak. Bu turda tarihsel denetim sayıları geriye dönük değiştirilmedi.
+
+## Sıradaki inceleme kuyruğu ve çıkış kapıları
+
+| Öncelik | İş | Tamamlandı sayılması için |
+|---|---|---|
+| 1 | Runtime veri sicilini ayrıntılandır | Her kayıt: dosya/tablo, writer, reader, etkinlik bayrağı, saklama, backup ve restore testi |
+| 2 | Araştırma kümelerini tek tek nitelendir | Her küme: soru, sonuç, veri kaynağı/manifest, native/resample, yeniden üretim, canlıya aktarım veya neden aktarılmadığı |
+| 3 | Alan bazlı bilgi akışı incelemesi | Örnek paketlerde ham→hesap→karar→AI/grafik/metin alanlarının seçim ve düşme sebepleri |
+| 4 | Belge ve araç yaşam durumu | Güncel ana belge, yerine geçen belge, CLI/test/dinamik tüketici kontrolü; kesin kanıtsız “ölü kod” yok |
+| 5 | Onaylı düzenleme partileri | Taşıma için referans/test kontrolü; dış arşiv için hash/manifest ve geri getirme; silme için açık onay |
+
+**Henüz yapılmayanlar:** bütün dosyaların semantik okunması, gerçek üretim aktivitesi ölçümü, uzak Supabase/GitHub/Render envanteri, veri içeriğinin tümünde doğruluk incelemesi, tam regresyon ve restore deneyi. Envanter ve bu rapor bunların tamamlandığı anlamına gelmez.
+
+## Bu turdaki doğrulama
+
+- İlk dilim envanteri: **2.088 izlenen dosya** (bu turda eklenen 5 dosya dahil), tekil yol satırları; **635 Python / 2.350 import bağı** o dilimdeki gezginle eşleşiyordu. Güncel sayılar `envanter/OZET.json` ve gezgindedir.
+- `python scripts/nitelendirme_envanteri.py --check` ve `python scripts/dosya_haritasi.py --check`: başarılı.
+- Yeni aracın izole testleri: `.venv/bin/python -m pytest --noconftest -q tests/test_nitelendirme_envanteri.py` → **2 geçti**. Testler eksiksiz listeleme, deterministik çıktı, göreli belge atfı, import satırı ve aynı içerik tespitini kontrol ediyor; uygulama kodu import edilmiyor.
+- Yeni iki Python dosyasında Ruff: başarılı.
+- Normal pytest çağrısı ortamda önce pytest, izole ortamda ise ortak conftest için `pytz` bulunmadığından çalışmadı. Bu nedenle yalnız bağımsız envanter testleri `--noconftest` ile çalıştırıldı; tam proje regresyonu yapılmadı.

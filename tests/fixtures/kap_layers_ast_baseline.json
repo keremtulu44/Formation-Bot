@@ -1,0 +1,76 @@
+{
+  "client": {
+    "names": [
+      "BASE_URL",
+      "LIGHT_PATH",
+      "DETAIL_PATH",
+      "MEMBER_HISTORY_PATH",
+      "USER_AGENT",
+      "DEFAULT_HEADERS",
+      "KapError",
+      "KapParseError",
+      "KapUnavailable",
+      "_require_list",
+      "_tickers_from",
+      "_text",
+      "parse_light",
+      "parse_detail",
+      "KapClient",
+      "MAX_RETRY_AFTER",
+      "_retry_after_seconds"
+    ],
+    "ast_sha256": "a9d96c40165a303e4fe1b4ead3f4e7dc9569857ab26391f6ff53a0daa7b12159"
+  },
+  "companies": {
+    "names": [
+      "BIST_COMPANIES_PATH",
+      "BIST_COMPANIES_URL",
+      "_COMPANY_PATTERN",
+      "_NEXT_FLIGHT_CHUNK",
+      "_UNESCAPED_COMPANY_PATTERN",
+      "_PREFERRED_SHARE_CLASS",
+      "CompanyEntry",
+      "CompanyMapError",
+      "_unescape_json_str",
+      "_collect_matches",
+      "parse_companies",
+      "parse_company_map",
+      "select_primary_ticker",
+      "build_company_resolver",
+      "missing_tickers",
+      "fetch_companies",
+      "fetch_company_map"
+    ],
+    "ast_sha256": "ba37bde1707aedcdfbd2ecb07a5fb66d5f01aa83985c0baa48b40c2e054648c0"
+  },
+  "fundamentals": {
+    "names": [
+      "PublishedRow",
+      "period_at",
+      "statement_at",
+      "Snapshot",
+      "scoring_snapshot"
+    ],
+    "ast_sha256": "79adc092c43e45adce9e2defc7938560f858d67044f6db868318e82ba8076195"
+  },
+  "packet": {
+    "names": [
+      "Topic",
+      "Origin",
+      "MAX_CHARS",
+      "IMPLAUSIBLE_RATIO_PCT",
+      "UNRELIABLE_TTM",
+      "_revenue_ratio_pct",
+      "DisclosureItem",
+      "ArchiveCandidate",
+      "make_candidate",
+      "PacketHeld",
+      "compact_json",
+      "_sale_context",
+      "_starts_with_lowercase_word",
+      "_whole_excerpt",
+      "build_packet"
+    ],
+    "ast_sha256": "421a229862eee6c03422a07f5679852e051c07acf990d37e0f4a0f760949f76b"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "kume_sayisi": 80,
+  "eslesmeyen_dosyalar": [],
+  "kok_inceleme_kuyrugu": [],
+  "semantik_onay_bekleyen": 2126,
+  "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
+  "dosya_sayisi": 2126,
+  "roller": {
+    "arac_betigi": 83,
+    "arastirma_kanit_veya_fixture": 499,
+    "arastirma_kodu": 89,
+    "ayar_kaynak_veya_diger": 33,
+    "belge": 183,
+    "seed_veri": 28,
+    "tarihsel_veri": 723,
+    "test": 279,
+    "uygulama_kodu_adayi": 209
+  },
+  "ayni_icerik_gruplari": [
+    [
+      "backfill_data/dogrulanmis_semboller.txt",
+      "docs/arastirma/sonuclar/golge_zincir/evren176_semboller.txt"
+    ],
+    [
+      "docs/arastirma/hafta_sonu_47_soru_2026_12_04/hacim_0930.json",
+      "docs/arastirma/hafta_sonu_domain_ilk_kosu/hacim_0930.json"
+    ],
+    [
+      "docs/arastirma/sonuclar/golge_zincir/kapi_karari.json",
+      "docs/arastirma/sonuclar/golge_zincir/kapi_karari_faz8.json"
+    ],
+    [
+      "docs/arastirma/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",
+      "docs/arastirma/stabil_direnc_50_model_testi_2026_11_06/YOL_PLANI.md"
+    ],
+    [
+      "docs/gorseller/gercek_veri_denetimi_2026_10_16/ISCTR_1h.png",
+      "docs/gorseller/gercek_veri_denetimi_2026_10_16/ISCTR_1h_once.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aefes_uzak_uyari.png",
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aghol_ust_uste.png",
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aghol_ust_uste.png",
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aghol_ust_uste.png",
+      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_agrot_uc_atr.png",
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png",
+      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_agrot_uc_atr.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_alark_yogun.png",
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_alark_yogun.png",
+      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_cemas_yogun.png",
+      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_cemas_yogun.png",
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_cemas_yogun.png",
+      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png"
+    ],
+    [
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_once_aefes_uzak_uyari.png",
+      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png",
+      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png"
+    ],
+    [
+      "domain_engines/fvg/models.py",
+      "domain_engines/market_structure/models.py",
+      "domain_engines/order_block/models.py",
+      "domain_engines/volume_participation/models.py"
+    ],
+    [
+      "domain_engines/market_structure/base.py",
+      "domain_engines/order_block/base.py",
+      "domain_engines/volume_participation/base.py"
+    ]
+  ],
+  "uyari": "Ayni hash gereksizlik; atif/import yoklugu kullanilmama kaniti degildir."
+}
