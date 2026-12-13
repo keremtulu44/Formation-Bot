@@ -51,26 +51,19 @@ Bu düzenleme bütün araştırma sonuçlarının bilimsel doğruluğunu yeniden
 - `sonuclar/` — Geçmiş replay CSV.gz / JSON / RAPOR.md çıktıları
 - `stabil_*_2026_11_05/`, `stabil_*_2026_11_06/`, `stabil_100_sonuclar/`, `stabil_soru_seti_v2/` — Stabil replay manifest, hash ve çıktı paketleri
 
-## Gölge ve prompt sadeleştirmesi — 12 Aralık 2026
+## Gölge deneyleri: yalnız çıkarılan domain bilgisi kaldı
 
-- Gölge paketleri **78 → 60 dosya**: eski işlem kapısı/kalibrasyon fazları,
-  iki alternatif stop/limit işlem tablosu, duyarlılık ızgarası ve B4 işlem/kör-baz
-  satırları kaldırıldı. Bu, kalan domain sonuçlarının tamamının bağımsız saf
-  replay olduğu anlamına gelmez; bir kısmı işlem örneklemine koşullu ölçümdür.
-- **Korunanlar:** gölge v2 ana raporu/özet ve `mod0_baz.csv.gz`; dönüş anatomisi,
-  iptal, MTF, kâr sonrası domain gözlemleri, süreç, tepki, sonuç anatomisi,
-  karantina ve endeks ölçümleri. Zincirde giriş/domain incelemeleri, harita/ok
-  zamanlama ve tehlike eşlemeleri, araçların kullandığı baz girdiler ve son
-  negatif kapı/özetler kaldı. Gölge dışındaki doğrudan OB/FVG/MS/Stabil replay
-  klasörlerine bu işlemde dokunulmadı.
-- Alternatif stop/limit dosyalarının her birinde **46.773 satır** var: `mod`
-  alanından önceki 48 ortak sütunun 47'si (`frende` hariç) bazda aynı değerlerle
-  bulundu. Bu domain/gözlem alanları tek bazda korunuyor; `frende` ve sonraki
-  işlem uygulaması/sonuç farkları silinen varyantların parçasıdır. Bu kontrol
-  deneylerin bütün semantiğinin eşdeğer olduğu iddiası değildir.
-- AI prompt örnekleri **35 → 2 dosya**: ALARK/BIMAS `denge_v3` metinleri
-  `test_compact_test_drafts_preserve_visible_graph_and_replay` tarafından okunur;
-  eski v1…v8/kompakt varyantlar kaldırıldı. Güncel AI cevapları veya canlı alarm
-  örnekleri değildir. Yeni deneme çıktıları docs yerine Git dışı `var/`'a yazılmalı.
-- Kaldırılan tam sürümler Git `dc08d55`; ek kaynak/hash yedeği Git dışı
-  `var/refactor-backups/shadow-prompts-01/` içinde. Bu uzak backup değildir.
+Eski 60 dosyalık işlem/strateji paketi kaldırıldı. Yerine:
+
+1. [Domain dersleri](GOLGE_DOMAIN_DERSLERI.md): raporlardan çıkarılan gözlemler,
+   seçilmiş sayılar, kontrol grubu/seçilim sınırları ve ölçüm hataları.
+2. [Olay özellikleri](sonuclar/GOLGE_DOMAIN_GOZLEMLERI.csv.gz): 46.773 satır,
+   45 kaynak özellik sütunu; işlem giriş/stop/hedef/PNL alanları olmadan.
+
+Bu ikisi bağımsız saf domain replay diye sunulmaz; eski işlem örnekleminden
+öğrenilen bilginin ayıklanmış halidir. Diğer doğrudan domain replay klasörleri
+korundu. Tam eski paket Git `5ee05e9`; eski offline araçlar artık varsayılan
+CSV'lerini bulamayabilir, o sürüm veya açık girdi gerekir.
+
+AI örnekleri iki tarihsel ALARK/BIMAS `denge_v3` test girdisidir; eski 33 varyant
+Git `dc08d55` sürümünde. Yeni deneme çıktıları docs yerine `var/` altında üretilir.

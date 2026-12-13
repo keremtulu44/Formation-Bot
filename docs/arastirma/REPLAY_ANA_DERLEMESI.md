@@ -1068,7 +1068,7 @@ yeni veriyle anlam kazanmaz), R29 (düzeltildi, konu kapandı), R32/R31 (sicil).
 | Yöntem ve anti-lookahead | [`ARASTIRMA_HATTI.md`](ARASTIRMA_HATTI.md) |
 | S01–S32 sözleşmesi / cevapları | `REPLAY_SORU_SETI_2026-10-29.md` · `REPLAY_SORU_YANITLARI_2026-10-29.md` |
 | Formasyon kartları | [`FORMASYON_SONUCLARI.md`](FORMASYON_SONUCLARI.md) |
-| Senaryo/gölge sonuçları | [`sonuclar/golge_zincir/`](sonuclar/golge_zincir/) · [`sonuclar/golge_v2/`](sonuclar/golge_v2/) · `golge_zincir_*` belgeleri |
+| Senaryo/gölge sonuçları | [`sonuclar/golge_zincir/`](GOLGE_DOMAIN_DERSLERI.md) · [`sonuclar/golge_v2/`](GOLGE_DOMAIN_DERSLERI.md) · `golge_zincir_*` belgeleri |
 | Kırılım/teyit | `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md` · [`sonuclar/kirilim_replay/`](sonuclar/kirilim_replay/) |
 | Stabil | [`STABIL_REHBERI.md`](STABIL_REHBERI.md) · `STABIL_REPLAY_HATLARI.md` · `stabil_*/` dizinleri |
 | Kolon/terminoloji | [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · `YASAM_TABLOSU.md` |
