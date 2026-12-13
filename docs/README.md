@@ -4,23 +4,23 @@
 
 ## Son düzen ve sayım — 12 Aralık 2026
 
-**332 dosya: 114 Markdown, 10 PNG ve 208 diğer dosya.** Sayım Git'te izlenen,
+**333 dosya: 114 Markdown, 10 PNG ve 209 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
 
 | Konu/dizin | Toplam dosya | Markdown | Rol |
 |---|---:|---:|---|
-| `arastirma/` | 246 | 60 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
+| `arastirma/` | 246 | 60 | Dokuz konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
 | `gorseller/` | 30 | 8 | 10 PNG, 12 JSON ve 8 açıklama; tek ana galeri |
 | `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
-| `mimari/` | 18 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
+| `mimari/` | 19 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
 | `denetim/` | 5 | 5 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay ve açık temiz-alarm çalışması |
 | `kurulum/` | 7 | 7 | Kurulum ve ortam sözleşmeleri |
 | `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök | 2 | 2 | Bu giriş ve YAPI.md |
-| **Toplam** | **332** | **114** | |
+| **Toplam** | **333** | **114** | |
 
 **Son yerel doğrulama:** tam pytest 6.609 geçti / 43 atlandı / 0 başarısız (20 dk 27 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
@@ -30,7 +30,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 
 
 1. Sisteme giriş: [yapı](YAPI.md) → [mimari akış](mimari/README.md).
-2. Bir araştırmayı anlamak: [yedi konu merkezi](arastirma/README.md#konu-merkezleri)
+2. Bir araştırmayı anlamak: [dokuz konu merkezi](arastirma/README.md#konu-merkezleri)
    → ilgili kısa bulgu/karar → yalnız gerekirse yöntem ve ham kanıt.
 3. Kod değiştirmek: [bakım kuralları](mimari/BAKIM.md) ve ilgili sözleşme/test.
 4. Çalıştırmak/yayımlamak: kurulum → [deploy kararları](denetim/DEPLOY_KARARLARI_VE_KANIT.md).
@@ -45,7 +45,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 - Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
 - Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
 - 234 PNG kaldırıldı; yalnız [10 örneklik sistem galerisi](gorseller/README.md) kaldı. Tarihsel ölçüm ve kaynak kayıtları korundu.
-- Başlangıç 687 dosyadan **332'ye**: net **355 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+- Başlangıç 687 dosyadan **333'e**: net **354 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
 
 **Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
 olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici

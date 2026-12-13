@@ -4,6 +4,77 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Güncel genel durum ve kök dosya kararı — 12 Aralık 2026
+
+**Kaynak kesiti: `72d4fdc`.** Bu bölüm güncel özettir; aşağıdaki kapanışlar
+kendi sürümlerinin tarihsel kaydıdır. Önceki 596-dosya sayımı güncel değildir.
+Bu tur uygulama kodu taşınmadı, silinmedi veya yeniden tasarlanmadı.
+
+### Ne yaptık?
+
+| Alan | Tamamlanan sınır | Kanıt / sınır |
+|---|---|---|
+| KAP, Doctor, AI | İlk sorumluluk ayrımları ve uyumluluk korumaları | Aşağıdaki kapanışlar ve BAKIM; her büyük modül bitmiş sayılmaz |
+| Komut → grafik → tarama | Yardımcı gövdeler sahip modüllere ayrıldı | Registry, pacer ve render state tek sahibi korundu |
+| Yaşam döngüsü ve teslim | Main-loop gate, başlangıç/kapanış korumaları, notifier sıralama | Exactly-once veya üretim restart kanıtı değil |
+| Veri güvenliği | Sonuçlu kayıtları silmeme, 21 grup kaynak izi, altı sentetik restore | Kalan gruplar ve gerçek uzak restore açık |
+| Belgeler / görseller | Tekrarlayan tarihsel plan/raporlar sadeleşti; 10 PNG kaldı | Özgün geçmiş Git'te; yerel yedek uzak backup değil |
+| Gölge deneyleri | Domain dersleri ve 46.773 × 45 gözlem tablosu ayrıldı | Bağımsız domain replay veya al-sat başarısı iddiası yok |
+| Araştırma yerleşimi | Mevcut 245 dosya korundu, 244'ü 9 konuya taşındı | YERLESIM.csv ile dosya eşlemesi; veri/manifest byte'ları korundu |
+
+**Son yerleşim doğrulaması:** 630 testlik geniş set geçti (476,22 sn);
+207 hedefli test ve 568 Markdown bağlantısında 0 kırık kaydı var. Bu setler
+örtüşebilir; sayıları toplanmaz. 6.609 geçti / 43 atlandı sonucu daha önceki
+tam koşudur; son yerleşimin tam-suite sonucu gibi okunmamalıdır.
+
+### Şimdi neyi nitelendirdik?
+
+[41 kök Python dosyasının tek tek karar kaydı](KOK_DOSYA_NITELENDIRME.csv):
+sorumluluk ailesi, karar, öncelik, satır, kaynak SHA256, statik uygulama/test
+okuyucuları ve taşıma ön koşulu. Kaynak başlıkları/üst-seviye semboller ve
+statik import grafiği karşılaştırıldı; her fonksiyonun semantik denetimi yapılmadı.
+
+| Karar | Dosya | Anlamı |
+|---|---:|---|
+| Yerinde kalsın | 7 | Giriş/uyumluluk, Doctor, takvim, health, store ve güvenlik; sırf kök kalabalık diye taşınmaz |
+| Yerleşim adayı | 11 | Sunum, grafik şalteri, menü, salt-okunur alarm sözleşmeleri ve offline ölçüm; önce mevcut paket sınırı doğrulanır |
+| CLI kalsın, gövde aday | 5 | Kök komutu korunarak araç/replay gövdesi ayrılabilir |
+| Önce sözleşme, sonra böl | 4 | Config, iki bağlam modülü ve Telegram protokolü; doğrudan toplu taşıma yok |
+| Önce sahiplik | 12 | Teslim/outbox, canlı durum, pacer ve ölçüm kayıtları; lock/queue/disk sahipliği belirleyici |
+| Önce runtime bağı | 2 | Ampirik referans ve devamlılık canlı kartta kullanılır; yalnız araştırma klasörüne itilmez |
+| **Toplam** | **41** | Karar adayları uygulandı demek değildir |
+
+P0: mevcut sınırı koru; P1: ilk düşük-riskli inceleme/uygulama adayı;
+P2: sözleşme/sahiplik çalışması gerektirir. Bunlar hata şiddeti değildir.
+Statik okuyucu listesi dinamik import, dış CLI, string patch veya gerçek kullanım
+kanıtının tamamı değildir. Boş liste silme gerekçesi olamaz. Önerilen aile adı
+henüz oluşturulacak paket veya kesin hedef yol taahhüdü değildir.
+
+### Ne kaldı? Sıralı ve ayrı iş paketleri
+
+1. **P1 yerleşim:** mevcut `reporting`, `grafik`, `operations`, `research`
+   sınırlarıyla karşılaştır; eski import/CLI ve patch sözleşmesini önce teste bağla.
+   Ardından küçük tek-aile partisi; veri/algoritma değişikliğiyle karıştırma.
+2. **P2 sorumluluk:** `bot/app.py`, `notifier/api.py`, `bot/summary.py` dahil
+   state/lock/queue/worker sahiplik haritası; kökteki dört bölme adayının sözleşmesi.
+   İlk ayrımların bitmesi ikinci turun tamamlandığı anlamına gelmez.
+3. **Research ve test aileleri:** yalnız docs düzenlendi; `research/` ve `tests/`
+   henüz bütünüyle yeniden düzenlenmedi. Hafta sonu runtime tüketicisi, fixture,
+   toplama sayısı, CI/Termux/PowerShell çağrıları korunarak ayrı inceleme gerekir.
+4. **Yapıyı koruma:** mevcut harita/envanter/lineage/layout kontrollerini koru;
+   yeni her sorumluluk ayrımına uygun import-yönü ve state tekilliği regresyonu ekle.
+   Bütün mimari sınırlar bugün otomatik zorlanıyor iddiası yok.
+5. **Ayrı operasyon kapıları:** gerçek disk/uzak restore, mount/üretim eşleşmesi,
+   hedef Python CI/deploy/teslim; veri anomalisi ve arşiv büyümesi. Bunlar bu yerel
+   nitelendirmede doğrulanmadı; [bakım listesi](BAKIM.md#açık-işler-ve-bu-turun-sınırı)
+   ve [deploy kapıları](../denetim/DEPLOY_KARARLARI_VE_KANIT.md) esas.
+
+**Depo kapsamı sınırı:** önceki envanter 1.813 izlenen dosya / 87 kümedir;
+“semantik onay bekleyen” alanı otomatik ön sınıflandırmayı belirtir, 1.813 kusur
+veya kullanılmayan dosya demek değildir. Bu tur yalnız 41 kök Python için
+karar düzeyini ilerletir; diğer tüm dosyalar tek tek onaylandı sayılmaz.
+Genel yeniden yazım veya yeni silme turu değil, gerekçeli küçük partiler hedeflenir.
+
 ## Son kapanış — belge düzeni ve regresyon
 
 12 Aralık 2026: düzeltilmiş saklama sözleşmesiyle tam proje regresyonu **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Log: `var/dogrulama/retention-full.log` (Git dışı). Önceki durdurulan/başarısız koşular tarihsel kayıttır; bu yeni sonuç onların başarıya çevrilmiş yorumu değil, ayrı tamamlanmış koşudur. Kod/test gövdeleri bu koşu sürerken değiştirilmedi; belge bağlantıları/kural hedefi değişiminden sonra 45 veri-güvenlik ve 4 envanter testi ayrıca geçti.
