@@ -2115,3 +2115,5 @@ piksel farkı yoktur. Önceki dosya Git `5e53c96` sürümünde bulunur.
 Diğer tekrarlar henüz topluca silinmedi: pano ve yeniden üretim araçlarının
 isimlendirilmiş girdi/çıktı yolları var. Farklı görsellerin görsel içerik denetimi
 ve tüm araştırma belgelerinin semantik ayıklaması henüz tamamlanmadı.
+
+**Temsilî görsel setine geçiş:** Gerçek veri denetiminin kalan 101 PNG dosyasından 76 tarihli kare kaldırıldı; AKBNK/ASTOR/ASELS/GARAN dört TF ve önce/sonra örnekleri (24 kare), ayrıca ISCTR ortak karesi kaldı. 68/68 tarihsel ölçüm ve kaynak hashleri korunuyor; görsel sayısı başarı ölçütü değildir. Tam set Git `5fe9bbb` sürümünde bulunur. Derslerin dayandığı örnekler ve sağ şerit karşılaştırma bağlantıları korundu.

@@ -1,17 +1,18 @@
 {
-  "dosya_sayisi": 2167,
+  "dosya_sayisi": 2086,
   "sonuclar": {
-    "gecti": 1934,
-    "uyari": 228,
+    "gecti": 1852,
+    "uyari": 229,
     "uretilmis_envanter": 5
   },
   "python_surum": "3.11.2",
   "ohlc_satir_toplam": 1477908,
   "csv_satir_toplam": 3016777,
-  "yerel_inline_link_toplam": 706,
+  "yerel_inline_link_toplam": 649,
   "kontrol_uyarilari": {
     "bar_sifir_hacim": 227,
     "bar_ohlc_geometri": 1,
+    "yerel_belge_hedefi_yok": 1,
     "powershell_gramer_ve_yurutme_kontrolu_yok": 1
   },
   "hatalar": [],

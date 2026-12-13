@@ -11,12 +11,12 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 2162,
+  "semantik_onay_bekleyen": 2086,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 2162,
+  "dosya_sayisi": 2086,
   "roller": {
     "arac_betigi": 84,
-    "arastirma_kanit_veya_fixture": 499,
+    "arastirma_kanit_veya_fixture": 423,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
     "belge": 183,

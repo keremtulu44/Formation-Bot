@@ -5,14 +5,14 @@
 ## Dosya özeti ve okuma düzeni — 12 Aralık 2026
 
 Sayım: Git'te izlenen ve diskte mevcut `docs/` dosyaları; depo geneli veya
-canlı/uzak depolar değil. **682 dosya: 133 Markdown, 549 diğer dosya.**
+canlı/uzak depolar değil. **606 dosya: 133 Markdown, 473 diğer dosya.**
 Diğer dosyaların tamamı gereksiz veya yalnız kanıt değildir: veri, görsel,
 manifest, üretilmiş envanter ve küçük araştırma kodları da bu sayıya dahildir.
 
 | Konu/dizin | Toplam dosya | Markdown | İçerik |
 |---|---:|---:|---|
 | `arastirma/` | 355 | 71 | Replay, Stabil, kırılım/teyit, çapraz piyasa, ampirik bulgular, AI prompt, hafta sonu; ham çıktılar dahil |
-| `gorseller/` | 262 | 7 | 243 PNG, 12 JSON ve 7 açıklama belgesi |
+| `gorseller/` | 186 | 7 | 167 PNG, 12 JSON ve 7 açıklama belgesi |
 | `mimari/` | 19 | 9 | Yapı, parçalama kayıtları, veri güvenliği, nitelendirme ve üretilmiş envanter |
 | `tasarim/` | 20 | 20 | Formasyon/domain, veri, grafik, alarm/teslim, not, AI ve ürün sözleşmeleri |
 | `denetim/` | 13 | 13 | Tarihli deploy, native veri ve alarm/replay denetimleri |
@@ -20,7 +20,7 @@ manifest, üretilmiş envanter ve küçük araştırma kodları da bu sayıya da
 | `operasyon/` | 2 | 2 | Kanal açılışı ve public grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök (`README.md`, `YAPI.md`) | 2 | 2 | Giriş ve depo yapısı |
-| **Toplam** | **682** | **133** | |
+| **Toplam** | **606** | **133** | |
 
 **Son düzenlemede ne değişti?** Hafta sonu konusunun 16-olay ve 47-soru
 raporları [HAFTA_SONU_ARASTIRMA.md](arastirma/HAFTA_SONU_ARASTIRMA.md)
@@ -140,3 +140,5 @@ var; diğer 49 Markdown alt klasörlerdeki rapor ve açıklamalardır.
 **Görsel incelemesi:** Yedi görsel açıklaması okundu; dersler [grafik tasarımı](tasarim/GRAFIK_TASARIM.md) içinde toplandı. Birebir aynı ISCTR karşılaştırma PNG kopyası kaldırıldı (686 → 685); diğer görseller topluca ayıklanmış değildir.
 
 **Tamamlanmış parçalama belgeleri:** Üç eski kaynak-plan/AI/Doctor belgesi okundu; kalıcı sahiplik, uyum sınırı, öğrenilen hata, test ve geri dönüş bilgisi [bakım kılavuzuna](mimari/BAKIM.md#parçalama-kararları) aktarıldı. Üç bağımsız belge kaldırıldı (685 → 682). Geniş öneri planı açık öneriler içerdiği için kaldırılmadı; tarihsel durumu işaretlendi.
+
+**Görsel setinin hızlı ayıklaması:** Gerçek veri denetimindeki 101 kare 25 temsilî kareye indirildi; dört sembolün tüm TF/önce-sonra örnekleri ve ISCTR ortak karesi korundu. Diğer 76 PNG kaldırıldı (682 → 606). Tam koşu sonuç/hash JSON dosyaları ve dersler korundu; tarihsel dosya adları mevcut dosya sayısı sanılmamalı.

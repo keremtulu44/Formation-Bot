@@ -1,6 +1,6 @@
 # Gerçek veriyle grafik denetimi — 16 Ekim 2026 kesiti
 
-17 sembol için dört zaman diliminde **68 grafik**, ayrıca 1s ve 2s için eski
+**Tarihsel koşu:** 17 sembol için dört zaman diliminde **68 grafik**, ayrıca 1s ve 2s için eski
 çizim politikasıyla **34 karşılaştırma karesi** üretildi. `_once.png` önceki
 Stabil görünümünü açar; diğer dosya aynı veri ve domain çıktısının yeni
 varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat değildir.
@@ -10,20 +10,23 @@ varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat deği
 | AKBNK | [son](AKBNK_1h.png) | [önce](AKBNK_1h_once.png) | [son](AKBNK_2h.png) | [önce](AKBNK_2h_once.png) | [son](AKBNK_4h.png) | [son](AKBNK_1d.png) |
 | ASELS | [son](ASELS_1h.png) | [önce](ASELS_1h_once.png) | [son](ASELS_2h.png) | [önce](ASELS_2h_once.png) | [son](ASELS_4h.png) | [son](ASELS_1d.png) |
 | ASTOR | [son](ASTOR_1h.png) | [önce](ASTOR_1h_once.png) | [son](ASTOR_2h.png) | [önce](ASTOR_2h_once.png) | [son](ASTOR_4h.png) | [son](ASTOR_1d.png) |
-| BIMAS | [son](BIMAS_1h.png) | [önce](BIMAS_1h_once.png) | [son](BIMAS_2h.png) | [önce](BIMAS_2h_once.png) | [son](BIMAS_4h.png) | [son](BIMAS_1d.png) |
-| EREGL | [son](EREGL_1h.png) | [önce](EREGL_1h_once.png) | [son](EREGL_2h.png) | [önce](EREGL_2h_once.png) | [son](EREGL_4h.png) | [son](EREGL_1d.png) |
-| FROTO | [son](FROTO_1h.png) | [önce](FROTO_1h_once.png) | [son](FROTO_2h.png) | [önce](FROTO_2h_once.png) | [son](FROTO_4h.png) | [son](FROTO_1d.png) |
 | GARAN | [son](GARAN_1h.png) | [önce](GARAN_1h_once.png) | [son](GARAN_2h.png) | [önce](GARAN_2h_once.png) | [son](GARAN_4h.png) | [son](GARAN_1d.png) |
-| ISCTR | [son](ISCTR_1h.png) | [önce — aynı görüntü](ISCTR_1h.png) | [son](ISCTR_2h.png) | [önce](ISCTR_2h_once.png) | [son](ISCTR_4h.png) | [son](ISCTR_1d.png) |
-| KCHOL | [son](KCHOL_1h.png) | [önce](KCHOL_1h_once.png) | [son](KCHOL_2h.png) | [önce](KCHOL_2h_once.png) | [son](KCHOL_4h.png) | [son](KCHOL_1d.png) |
-| DOCO | [son](DOCO_1h.png) | [önce](DOCO_1h_once.png) | [son](DOCO_2h.png) | [önce](DOCO_2h_once.png) | [son](DOCO_4h.png) | [son](DOCO_1d.png) |
-| PETKM | [son](PETKM_1h.png) | [önce](PETKM_1h_once.png) | [son](PETKM_2h.png) | [önce](PETKM_2h_once.png) | [son](PETKM_4h.png) | [son](PETKM_1d.png) |
-| SAHOL | [son](SAHOL_1h.png) | [önce](SAHOL_1h_once.png) | [son](SAHOL_2h.png) | [önce](SAHOL_2h_once.png) | [son](SAHOL_4h.png) | [son](SAHOL_1d.png) |
-| SISE | [son](SISE_1h.png) | [önce](SISE_1h_once.png) | [son](SISE_2h.png) | [önce](SISE_2h_once.png) | [son](SISE_4h.png) | [son](SISE_1d.png) |
-| SNGYO | [son](SNGYO_1h.png) | [önce](SNGYO_1h_once.png) | [son](SNGYO_2h.png) | [önce](SNGYO_2h_once.png) | [son](SNGYO_4h.png) | [son](SNGYO_1d.png) |
-| THYAO | [son](THYAO_1h.png) | [önce](THYAO_1h_once.png) | [son](THYAO_2h.png) | [önce](THYAO_2h_once.png) | [son](THYAO_4h.png) | [son](THYAO_1d.png) |
-| TUPRS | [son](TUPRS_1h.png) | [önce](TUPRS_1h_once.png) | [son](TUPRS_2h.png) | [önce](TUPRS_2h_once.png) | [son](TUPRS_4h.png) | [son](TUPRS_1d.png) |
-| YKBNK | [son](YKBNK_1h.png) | [önce](YKBNK_1h_once.png) | [son](YKBNK_2h.png) | [önce](YKBNK_2h_once.png) | [son](YKBNK_4h.png) | [son](YKBNK_1d.png) |
+
+## Arşiv sadeleştirmesi — 12 Aralık 2026
+
+Bu dizin artık tam koşunun bütün PNG arşivi değil, **25 temsilî kare** içerir.
+AKBNK, ASTOR, ASELS ve GARAN için bütün TF ve önce/sonra kareleri korundu;
+bulgu ve sağ-şerit karşılaştırmalarının bağlantıları bunları kullanır. ISCTR 1s
+kopya-olmama/farksızlık kaydı için ortak kare de korundu. Diğer 76 PNG kaldırıldı.
+Yukarıdaki tablo saklanan dört sembolü gösterir; [ISCTR ortak kare](ISCTR_1h.png) ayrıca durur.
+
+68/68 üretim, 68/68 READY ve 34 karşılaştırma sayıları **özgün koşuya** aittir,
+bugünkü dosya sayısı değildir. `sonuclar.json` ve `kaynak_hashleri.json` tam koşunun
+sayısal/kaynak kaydı olarak değiştirilmedi; içlerindeki her tarihsel dosya adı
+artık diskte bulunmayabilir. Tam PNG setinin son sürümü Git `5fe9bbb`; yerel
+ek kopya/hash listesi `var/refactor-backups/visual-bulk-01/` (uzak yedek değil).
+Kalıcı dersler [grafik tasarımında](../../tasarim/GRAFIK_TASARIM.md#görsel-arşivinden-çıkarılan-dersler).
+Yeni bir görsel inceleme veya performans replay sonucu üretilmedi.
 
 ## Yöntem ve sınırlar
 
