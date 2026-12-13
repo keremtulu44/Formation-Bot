@@ -134,6 +134,61 @@ kopyasında bulunur. Yeni kod taşıması veya üretim davranışı değişikli�
 - `DOCTOR_PARCALAMA.md`: `9eda62733f5d327caaac2c84eb8ce2b841a7fc302d0d6dc5e4f45f20da6105b0`
 - `KAYNAK_OKUMA_PLANI.md`: `a60a029b71619c8cfc9c09dc075b29f1481255077367859497c8648b1a00d82d`
 
+## Son mimari kapanış: sahiplik ve ilk ayrım — 12 Aralık 2026
+
+Kaynak kesiti `c5403d1`. Bu kayıt tam bir yeniden yazım planı değil, incelenmiş
+sahiplik sınırıdır. ECC'nin sorumluluk/alternatif/doğrulama yaklaşımı kullanıldı;
+kurulum/hook yapılmadı, genel satır hedefleri uygulanmadı.
+
+| Alan | Kaynaktaki sahip / koruma | Ayrım kararı |
+|---|---|---|
+| App kurulumu | `bot.app.main_loop`; `bot.runtime_lifecycle.MAIN_RUNTIME.owns` süreç-içi gate | Manager/notifier/store/listener/KAP referansları `_pkg` üstünde kalır. Yeni ikinci context veya worker sahibi oluşturulmaz. Gate dağıtık lease değildir. |
+| App kapanışı | `bot.app` stop/save/flush akışı; `cleanup_failed_start` yarım başlangıç | Save veya worker stop sırası kozmetik refactor'a karıştırılmaz; tek adım hatası diğer cleanup adımlarını atlamamalı. |
+| Ana notifier dispatch | `TelegramNotifier._dispatch_lock` RLock; DM ve kart mühürlerinde ayrı kilitler | Gate/prepare/submit aynı instance'da kalır; ikinci notifier veya kopya sayaç çıkarılmaz. |
+| Ana teslim | `self._delivery` → `notification_delivery.DeliveryOutbox` | Kalıcı FIFO ve at-least-once/uncertain sınırı korunur; yardımcı outbox'la tekleştirilmez. |
+| Public bülten | `_public_kuyruk`, `_public_lck`, `_public_flush_lck`, `_public_send_lck`, `_public_persist_lck` | Queue/send/persist sahipliği aynı instance; lock sırasını değiştirecek büyük bölme bu kapanışta yok. Tüm olası lock sıraları biçimsel ispatlanmadı. |
+| Grafik işçisi | `_grafik_gonderim_baslat`, `_grafik_gonderim_isi`, `_grafik_gonderim_lck`; kuyruk `_grafik_lck` | Legacy picture-only yol; canlı formasyon FIFO'su yerine konmaz. Thread nesnesi ve yaşamı notifier'da kalır. |
+| Summary kalıcılığı | `_ozet_isaretlerini_yukle`, `_ozet_isaret_kaydet`; state persistence + opsiyonel uzak store | Gönderildi mühürü, gün sınırı ve karne/ileri-test kayıtları bu tur ayrılmadı. |
+| Summary saf politika | Üç saat çözümleyici ve gün-sonu fark metni | **İlk düşük-riskli ayrım olarak uygulandı:** `bot/summary_policy.py`; I/O, state, lock, queue, worker sahibi yok. |
+
+### İlk ayrımın gerekçesi ve alternatifleri
+
+- Seçilen dört iş: `_parse_summary_hours`, `_parse_deferred_alert_digest_time`,
+  `_parse_post_close_analysis_time`, `_format_post_close_diff_report`.
+- Sorumluluk: ayar saatini çözmek ve verilmiş olay anahtarlarından metin üretmek.
+  Parse uyarısı çağıranın logger'ıyla sürer; dosya/ağ erişimi eklenmedi.
+- Alternatif: önce app/notifier gövdesini bölmek. State/worker/teslim riski daha
+  yüksek olduğu için seçilmedi. Hiç ayırmamak uyum riskini azaltır ama saf
+  politika sınırını büyük summary gövdesinde saklar.
+- Eski `bot.summary` fonksiyonları aynı imza/docstring ile wrapper olarak kaldı.
+  Bağımlılıklar çağrı anında mevcut summary modülünden okunur; yeni `_pkg`, saat,
+  logger veya etiket snapshot'ı alınmaz. `main`/`bot` dışa aktarımları değişmedi.
+- Maliyet: dört küçük wrapper ve module-context parametresi. Genel RuntimeContext,
+  yeni servis fabrikası veya dinamik proxy katmanı eklenmedi.
+- Test: özgün dört gövde AST/imza/docstring eşliği ve özgün gövdelerle parse/fark
+  karşılaştırması; hatalı/boş ayar, kapanış alt sınırı, tekrar olay ve geç yama.
+  Başlangıç kaynağı Git dışı `var/refactor-backups/summary-final/` içinde.
+
+### Research/tests: konu gruplaması ve yol koruma
+
+[Üretilmiş konu dizini](KOD_KONU_DIZINI.csv), `research/` ve `tests/` altındaki
+Python dosyalarını tek tek listeler: rol, **dosya adından önerilen** konu ve
+statik runtime importçuları. Karışık sorumlulukları bilimsel/semantik olarak
+onaylamaz; aynı dosya birden fazla konuya dokunabilir. Dinamik/harici CLI yokluğu
+kanıtı değildir. JSON/CSV fixture'lar bu Python dizininin dışında; mevcut genel
+envanterde izlenir.
+
+Bu tur **fiziksel toplu taşıma yapılmadı**: araştırma işlevleri AI ve hafta sonu
+ürünlerinde kullanılıyor; test isimleri ve fixture göreli yolları da CI/komut
+sözleşmesi. İkinci bir uyum ağacı kurmak yerine gezinme diziniyle sınıflandırma
+uygulandı. Önceki 11 bütün-modül taşıması korunur. Bu, kod dizinlerinin fiziksel
+olarak bütünüyle yeniden düzenlendiği anlamına gelmez.
+
+Üret: `python scripts/kod_konu_dizini.py`; kontrol: aynı komut `--check`.
+Var olan harita/envanter/lineage kontrolleriyle beraber çalıştırılır. Bir dosyanın
+tek başına uzunluğu, sıfır statik okuyucusu veya benzerliği silme/bölme gerekçesi
+değildir. Eski CLI/facade silmek ve kalıcı veri göçü bu kapanışın dışında.
+
 ## Açık işler ve bu turun sınırı
 
 12 Aralık 2026: geniş hedef-ağaç planı kaldırıldı; önerilen ağaç mevcut ağaç

@@ -4,7 +4,7 @@
 
 ## Son düzen ve sayım — 12 Aralık 2026
 
-**333 dosya: 114 Markdown, 10 PNG ve 209 diğer dosya.** Sayım Git'te izlenen,
+**334 dosya: 114 Markdown, 10 PNG ve 210 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
@@ -14,15 +14,15 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | `arastirma/` | 246 | 60 | Dokuz konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
 | `gorseller/` | 30 | 8 | 10 PNG, 12 JSON ve 8 açıklama; tek ana galeri |
 | `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
-| `mimari/` | 19 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
+| `mimari/` | 20 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
 | `denetim/` | 5 | 5 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay ve açık temiz-alarm çalışması |
 | `kurulum/` | 7 | 7 | Kurulum ve ortam sözleşmeleri |
 | `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök | 2 | 2 | Bu giriş ve YAPI.md |
-| **Toplam** | **333** | **114** | |
+| **Toplam** | **334** | **114** | |
 
-**Son yerel doğrulama:** tam pytest 6.609 geçti / 43 atlandı / 0 başarısız (20 dk 27 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
+**Son yerel doğrulama (son yerleşim + summary ayrımı):** tam pytest 6.911 geçti / 43 atlandı / 0 başarısız (21 dk 30 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
 ### Okuma sırası
 
@@ -45,7 +45,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 - Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
 - Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
 - 234 PNG kaldırıldı; yalnız [10 örneklik sistem galerisi](gorseller/README.md) kaldı. Tarihsel ölçüm ve kaynak kayıtları korundu.
-- Başlangıç 687 dosyadan **333'e**: net **354 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+- Başlangıç 687 dosyadan **334'e**: net **353 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
 
 **Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
 olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici

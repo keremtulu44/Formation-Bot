@@ -4,6 +4,35 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Son dört-adım kapanışının kapsamı — 12 Aralık 2026
+
+1. Son uygulama kodu üzerinde izole **tam pytest: 6.911 geçti / 43 atlandı /
+   0 başarısız; 1.290,98 sn (21 dk 30 sn), exit 0**. Eski setlerin sayıları toplanmaz.
+2. App/notifier/summary sahiplik tablosu [bakım merkezine](BAKIM.md#son-mimari-kapanış-sahiplik-ve-ilk-ayrım--12-aralık-2026) işlendi.
+3. İlk düşük-riskli ayrım uygulandı: summary'nin üç saat çözümleyicisi ve fark
+   metni `bot/summary_policy.py` içine alındı; eski wrapper ve geç yama yolu korundu.
+4. Research/tests için fiziksel toplu taşıma yerine üretilmiş
+   [dosya bazında konu dizini](KOD_KONU_DIZINI.csv) eklendi. Yollar/fixture/CI
+   korunur; gezinme sınıflandırması semantik onay veya tamamlanmış fiziksel göç değil.
+
+**Doğrulama sınırı:** yerel Python 3.11.2; DATA_DIR ve loglar izole Git dışı
+`var/dogrulama/final-suite-*` dizinlerinde. Credential env alanları temizlenmiş,
+dotenv yükleme devre dışı bırakılmıştır. Log: `var/dogrulama/final-suite.log`.
+Koşu sırasında uygulama/test gövdeleri değiştirilmedi; sonradan yalnız gezinme
+aracı, belgeler ve üretilmiş kayıtlar düzenlendi. Yeni konu dizini aracı ayrıca
+372 benzersiz yol, sınıflandırma örnekleri ve tekrar üretim eşliğiyle kontrol edildi.
+Ön hedefli summary/patch seti 1.679 geçti; tam koşuyla örtüşür.
+
+Ruff, harita (706 Python / 2.519 statik import), 21 runtime kaynak grubu ve konu
+dizini freshness başarılı. Format taraması 1.834 dosyada 0 hata / 228 mevcut uyarı;
+README+docs inline bağlantı kontrolü 576 hedefte 0 kırık. Veri geometri/boş hacim
+uyarıları giderilmiş sayılmaz. PowerShell yürütmesi bu Linux kontrolünde yok.
+
+**Yerel düzenleme/refactor kapanışı tamamlandı.** Yeni genel taşıma/silme turu
+zorunlu değil. Büyük app/notifier bölmeleri ve fiziksel research/test göçü
+uygulanmış gibi raporlanmaz; ihtiyaç/ölçüm olursa ayrı değişikliktir.
+Canlı servis/uzak restore/gerçek teslim bu dört yerel adımdan ayrı kalır.
+
 ## Bütün-modül yerleşimi — 12 Aralık 2026
 
 `6559f3b` nitelendirmesindeki **11 yerleşim adayı uygulandı**. Fonksiyon/sınıf
