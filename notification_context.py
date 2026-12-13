@@ -12,7 +12,7 @@ from math import isfinite
 from typing import Any
 
 from reporting.format import sayi
-from telegram_measure import SATIR_BUTCE, genislik
+from reporting.telegram_measure import SATIR_BUTCE, genislik
 
 TIMEFRAME_ORDER = ("1h", "2h", "4h", "1d")
 TIMEFRAME_LABELS = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}

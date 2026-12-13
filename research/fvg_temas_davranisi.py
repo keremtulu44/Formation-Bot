@@ -5,7 +5,7 @@ import argparse
 import pandas as pd
 
 from research import arsiv
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 
 KOK = Path(__file__).resolve().parents[1]
 ENVANTER = KOK/'docs/arastirma/domain/sonuclar/buyuk_fvg_izleri/BUYUK_FVG_TARIHLERI.csv.gz'

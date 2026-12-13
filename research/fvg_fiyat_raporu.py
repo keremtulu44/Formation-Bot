@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 from research import arsiv
 from research.fvg_temas_izleri import UFUK
 

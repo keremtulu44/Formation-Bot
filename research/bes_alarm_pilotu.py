@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from data import mum_kapanis_anlari
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 from domain_engines.stabil import build_single_pass_history
 from domain_engines.stabil.candidate_regime import classify_candidate_support_regimes
 from domain_engines.market_structure import MarketStructureEngine

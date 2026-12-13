@@ -46,7 +46,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from secrets_redaction import redact_sensitive_text
-from grafik_ayar import GRAFIK_ACIK_DEGERLER, GRAFIK_KAPALI_DEGERLER, otomatik_grafik_acik
+from reporting.grafik_ayar import GRAFIK_ACIK_DEGERLER, GRAFIK_KAPALI_DEGERLER, otomatik_grafik_acik
 
 from operations.doctor import local as _doctor_local, graphics as _doctor_graphics
 from operations.doctor.report import DoctorReport, OK, WARN, FAIL

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from alarm_event_contract import adapt_alarm_event, cross_path_overlap_matrix  # noqa: E402
+from alarms.alarm_event_contract import adapt_alarm_event, cross_path_overlap_matrix  # noqa: E402
 
 
 def build_report(records: Any) -> dict[str, Any]:

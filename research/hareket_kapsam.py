@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from data import mum_kapanis_anlari
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 from research.arsiv import tf_frame
 from research.bes_alarm_pilotu import PILOT
 from patterns.lifecycle import ArgentEngine

@@ -16,6 +16,34 @@
       "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
     },
     {
+      "id": "telegram_ui",
+      "patterns": [
+        "telegram_ui/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Açılış metinleri ve Telegram menü sunumu; listener protokolü ayrı kalır.",
+      "kanit": [
+        "docs/mimari/NITELENDIRME.md",
+        "tests/test_module_placement.py"
+      ],
+      "koruma": "eski_import_modul_kimligi_ve_yama_yuzeyini_koru",
+      "inceleme": "butun_modul_yerlesimi; algoritma_degismedi"
+    },
+    {
+      "id": "alarms",
+      "patterns": [
+        "alarms/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Salt-okunur alarm event ve lifecycle sözleşmeleri; teslim kararları içermez.",
+      "kanit": [
+        "docs/mimari/NITELENDIRME.md",
+        "tests/test_module_placement.py"
+      ],
+      "koruma": "eski_import_modul_kimligi_ve_yama_yuzeyini_koru",
+      "inceleme": "butun_modul_yerlesimi; algoritma_degismedi"
+    },
+    {
       "id": "motor_spesifikasyon",
       "patterns": [
         "domain_engines/*.txt"

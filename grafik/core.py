@@ -19,9 +19,9 @@ from datetime import datetime
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from reporting.format import sayi
-import chart_experience as deneyim
-from telegram_measure import SATIR_BUTCE, genislik as _genislik_16
-from grafik_ayar import otomatik_grafik_acik
+from reporting import chart_experience as deneyim
+from reporting.telegram_measure import SATIR_BUTCE, genislik as _genislik_16
+from reporting.grafik_ayar import otomatik_grafik_acik
 
 try:  # yalnız kapanmış mum kuralı (§0.6); zincir koparsa kural devre dışı kalır
     from data import bar_kapandi_mi as _bar_kapandi_mi

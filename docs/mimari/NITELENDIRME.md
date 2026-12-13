@@ -4,6 +4,67 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Bütün-modül yerleşimi — 12 Aralık 2026
+
+`6559f3b` nitelendirmesindeki **11 yerleşim adayı uygulandı**. Fonksiyon/sınıf
+bölünmedi; algoritma, state/lock/queue sahipliği veya kalıcı veri şeması değişmedi.
+
+| Eski kök modülü | Uygulamanın yeni yeri |
+|---|---|
+| `chart_experience`, `chart_report`, `telegram_measure`, `grafik_ayar` | `reporting/` |
+| `acilis_metinleri`, `telegram_menu`, `telegram_komut_menusu` | `telegram_ui/` |
+| `alarm_event_contract`, `alarm_lifecycle` | `alarms/` |
+| `directional_zone_replay`, `zone_scoring` | `research/` |
+
+`grafik_ayar` sunum şalteri olduğundan hafif `reporting` paketinde tutuldu;
+`grafik` paketinin render/notifier import zincirini sırf bool çözmek için yüklemez.
+`telegram_ui` ve `alarms` paket girişleri yalnız docstring içerir; yeni worker,
+registry veya store yaratmaz. `alarms` teslim/routing paketi değildir.
+
+**Kök dosyalar silinmedi:** eski adları `sys.modules` üzerinden aynı uygulama
+modülüne bağlayan küçük uyumluluk katmanlarıdır. Böylece iki ayrı global state
+veya patch hedefi oluşmaz. Kökteki 41 Python sayısı düşmedi; 11 uygulama gövdesi
+sahip paketine geçti. Dahili üst-seviye importlar yeni sahiplerine yönlendirildi;
+önceki AST/patch sözleşmelerini korumak için mevcut fonksiyon-içi geç importlar
+eski uyum yolunu kullanabilir. Eski yol bu nedenle silinemez.
+
+Açılış metinlerinin kök CLI çıktısı yeni `-m telegram_ui.acilis_metinleri` ile
+aynı kalır. Menü logger kategorisi korunur. Ancak fonksiyon/sınıf `__module__`,
+`__file__` ve inspect yolu yeni sahip dosyayı gösterir; keyfi dış pickle/inspect
+kullanıcıları için evrensel uyum iddiası yok. Eski pickle adları uyum modülüyle
+çözülebilir; bu bütün dış veri örneklerinin test edildiği anlamına gelmez.
+
+**Koruma:** `tests/placement_baseline.json` özgün SHA256 ve tanım AST hashlerini;
+`tests/test_module_placement.py` gövde/imza eşliğini (yalnız import yolu normalize),
+modül kimliğini, iki import sırasını, patch paylaşımını, CLI çıktısını ve sahip
+modüllerin eski adlara geri import etmemesini sınar. Kaynak yedeği Git dışı
+`var/refactor-backups/placement-01/` içinde; uzak backup değildir.
+
+ECC incelemesinden küçük parti, sorumluluk sınırı ve yerel/hedef ortam kabulünü
+ayırma yaklaşımı alındı; hook/agent paketi kurulmadı, satır sayısına göre bölme
+veya statik okuyucu yok diye silme uygulanmadı. Dış inceleme Git dışındadır.
+
+**Ayrıntı incelemesinde bulunan önemli bağ:** `ai_prompt/builder.py`,
+`research.directional_zone_replay` yardımcılarını tüketir. Kaynaktaki offline
+başlığı runtime bağı yok anlamına gelmez; bu dosya safça silinecek/opsiyonel
+pakete çıkarılacak araştırma artığı değildir. Mevcut bağı korundu ve AI builder
+regresyonu koşuldu. `research` dizin adı kullanım sıklığı/üretim-dışı kanıtı değil.
+
+**Kapanış doğrulaması:** geniş set 2.762 geçti / 1 atlandı (300,47 sn).
+Fonksiyon-içi eski geç importları koruyan son düzen ve ek tam-modül AST kontrolü
+sonrası 184 test geçti (89,34 sn): yerleşim, önceki extraction sözleşmeleri,
+envanter, AI builder/compact. Önceki 214 ve 1.673 setleriyle örtüşür; toplanmaz.
+Tam proje suite bu tur yeniden koşulmadı. Format taraması 1.829 dosyada 0 hata,
+228 mevcut veri uyarısı; Ruff temiz. 703 Python / 2.516 statik import ve 21 runtime
+kaynak grubu yeniden üretildi. Yerel sonuç canlı ortam/restore kanıtı değildir.
+Loglar Git dışı `var/dogrulama/placement-{targeted,contract,wide,final}.log`.
+
+**Kalan:** 5 CLI gövdesi adayı, 4 sözleşme/bölme adayı, 12 sahiplik ve 2 runtime
+bağı incelemesi bu tur uygulanmadı. CLI gövdesi ayırmak da bölünme olduğundan
+kullanıcının bu turdaki sınırı dışında. 7 yerinde-kalsın kararı korundu.
+Aşağıdaki 11-aday tablosu tarihsel karar kesitidir; güncel uygulama durumu CSV'de
+`yerlesim_durumu` ve `uygulama_yolu` sütunlarındadır.
+
 ## Güncel genel durum ve kök dosya kararı — 12 Aralık 2026
 
 **Kaynak kesiti: `72d4fdc`.** Bu bölüm güncel özettir; aşağıdaki kapanışlar

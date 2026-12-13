@@ -18,8 +18,8 @@ from datetime import datetime
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from reporting.format import sayi
-import chart_experience as deneyim
-from telegram_measure import SATIR_BUTCE, genislik as _genislik_16
+from reporting import chart_experience as deneyim
+from reporting.telegram_measure import SATIR_BUTCE, genislik as _genislik_16
 
 import grafik as _pkg  # yamalı adlar için geç bağlama (plan §3)
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from directional_zone_replay import replay_ob_zones
+from research.directional_zone_replay import replay_ob_zones
 from patterns.lifecycle import ArgentEngine
 from research.capraz_piyasa import quality, read_frame
 

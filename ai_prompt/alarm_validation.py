@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Iterable, Mapping
 
-from alarm_event_contract import normalize_direction
+from alarms.alarm_event_contract import normalize_direction
 
 
 _NUMBER_RE = re.compile(

@@ -30,7 +30,7 @@ from config import (ACTIVE_STOCKS, DATA_DIR, ISTANBUL_TZ, TELEGRAM_MAX_MESAJ_SAA
 # Telefon satır bütçesi ölçeri (bağımlılıksız, PIL yok). Eski "satır ≤ 70 karakter"
 # kuralı Türkçe/rakam genişliklerini hesaba katmadığı için 25 Eyl akışında 120
 # satır telefonda sarmalanmıştı; artık piksel bütçesi kullanılıyor.
-from telegram_measure import (SATIR_BUTCE, bol as _satir_bol,
+from reporting.telegram_measure import (SATIR_BUTCE, bol as _satir_bol,
                               genislik, genislik as _satir_px, metni_sigdir)
 # Watch adaylarının state'ini Türkçe basmak için TEK KAYNAK sözlük (reporting
 # katmanı da aynısını kullanır; böylece alarm mesajı ile /panel aynı dili konuşur).

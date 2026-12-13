@@ -49,7 +49,7 @@ from dataclasses import dataclass
 
 #: Satır bütçesi tek kaynaktan (`telegram_measure`): uzun detay satırı bölünmek
 #: yerine sığan en bilgili hâline kısalır (2026-10-23).
-from telegram_measure import SATIR_BUTCE, genislik  # noqa: E402
+from reporting.telegram_measure import SATIR_BUTCE, genislik  # noqa: E402
 
 _KART_ESIK_PX = float(SATIR_BUTCE) * 0.95 - 6.0
 

@@ -56,7 +56,7 @@ from scan_pacer import YahooRequestPacer
 from patterns import PatternLifecycleManager
 from telegram_alert_flow import DeferredAlertBuffer, WATCH_STATES
 from notifier import TelegramNotifier, devamlilik_puani
-from grafik_ayar import otomatik_grafik_acik
+from reporting.grafik_ayar import otomatik_grafik_acik
 import config
 import ampirik_referans as ampirik
 from notification_context import (

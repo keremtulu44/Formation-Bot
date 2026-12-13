@@ -29,7 +29,7 @@ from domain_engines.stabil import (
     format_stabil_card_lines,
     summarize_symbol_for_command,
 )
-from telegram_measure import metni_sigdir
+from reporting.telegram_measure import metni_sigdir
 
 logger = logging.getLogger(__name__)
 

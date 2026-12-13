@@ -23,7 +23,7 @@ import argparse
 import os
 import sys
 
-import acilis_metinleri as metinler
+from telegram_ui import acilis_metinleri as metinler
 
 ACIKLAMA_SINIRI = 255
 #: BotFather alanları: "About" 120, "Description" 512 (UTF-16 birimi).
