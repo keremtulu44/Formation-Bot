@@ -1,6 +1,8 @@
 """bot/scan.py — main.py'den taşındı (modülerleştirme, davranış aynı).
 Yama yüzeyi main.py namespace'inde kalır; okumalar _pkg.X üzerinden."""
 
+import bot.scan_data as _scan_data
+import bot.scan_context as _scan_context
 import os
 import re
 import sys
@@ -194,58 +196,11 @@ def create_yahoo_pacer() -> YahooRequestPacer:
     biçimde tarama isteğinin arasına giremiyordu. Tek örnek tüm sağlayıcı
     çağrılarını aynı sıra/aralık/grup bütçesine bağlar.
     """
-    # Geç import döngüsel modül bağımlılığını önler. Uzun grup beklemeleri
-    # SIGTERM sonrası yeniden deploy'da güvenli kapanışı geciktirmesin.
-    from bot.app import _shutdown_bekle
-
-    global _yahoo_pacer_ref
-    if _yahoo_pacer_ref is not None:
-        return _yahoo_pacer_ref
-    with _yahoo_pacer_init_lock:
-        if _yahoo_pacer_ref is None:
-            _yahoo_pacer_ref = YahooRequestPacer(
-                batch_size=SCAN_REQUEST_BATCH_SIZE,
-                request_delay_min=SCAN_REQUEST_DELAY_MIN_SEC,
-                request_delay_max=SCAN_REQUEST_DELAY_MAX_SEC,
-                batch_pause_min=SCAN_BATCH_PAUSE_MIN_SEC,
-                batch_pause_max=SCAN_BATCH_PAUSE_MAX_SEC,
-                sleep_fn=_shutdown_bekle,
-                logger=_pkg.logger,
-            )
-    return _yahoo_pacer_ref
+    return _scan_data.create_yahoo_pacer(sys.modules[__name__])
 
 
 def _repair_intraday_1h(stock, frame, manager, pacer, now, period):
-    from data.quality import missing_intraday_hourly_labels
-
-    if (period != ROUTINE_1H_FETCH_PERIOD or config.sembol_turu(stock) == "makro"
-            or _pkg._shutdown_requested):
-        return frame
-    missing = missing_intraday_hourly_labels(frame, now)
-    if missing.empty or not manager.bosluk_tamir_uygun_mu(stock, now):
-        return frame
-    manager.bosluk_tamir_kaydet(stock, now)
-    _pkg.logger.info("%s: 1H ara onarım, %d eksik etiket; ilk %s", stock, len(missing), missing[0])
-    try:
-        with pacer.request(f"{stock} 1H ara onarım"):
-            if _pkg._shutdown_requested:
-                return frame
-            repair, _, _ = _pkg.fetch_yfinance_1h(stock, period=FULL_1H_FETCH_PERIOD, with_status=True)
-        if repair is not None and isinstance(repair.index, pd.DatetimeIndex):
-            labels = repair.index
-            if labels.tz is None:
-                labels = labels.tz_localize(ISTANBUL_TZ)
-            rows = repair.loc[labels.isin(missing)]
-            if not rows.empty and manager.append_dataframe(stock, rows):
-                updated = manager.to_dataframe(stock)
-                remaining = missing_intraday_hourly_labels(updated, now)
-                updated.attrs.update(frame.attrs)
-                _pkg.logger.info("%s: 1H ara onarım, kalan eksik etiket: %d", stock, len(remaining))
-                return updated
-    except Exception as exc:  # Repair must not interrupt the symbol scan.
-        _pkg.logger.warning("%s: 1H ara onarım hatası (%s)", stock, type(exc).__name__)
-    _pkg.logger.info("%s: 1H ara onarım eksik etiketleri karşılamadı", stock)
-    return frame
+    return _scan_data._repair_intraday_1h(sys.modules[__name__], stock, frame, manager, pacer, now, period)
 
 
 def fetch_1h_stocks_paced(stocks, pacer: YahooRequestPacer, phase: str, periods=None,
@@ -256,137 +211,7 @@ def fetch_1h_stocks_paced(stocks, pacer: YahooRequestPacer, phase: str, periods=
     retry ile kurtarılan sembol sayısı. Her sağlayıcı yanıtının tamamlanma zamanı
     ve çağrı süresi yalnızca bu tarama içinde profiling/tazelik denetimi için tutulur.
     """
-    fetched = {}
-    failures = {}
-    retryable = {}
-    observations = {}
-    provider_call_seconds = 0.0
-    periods = periods or {}
-
-    for index, stock in enumerate(stocks, start=1):
-        if _pkg._shutdown_requested:
-            _pkg.logger.info(f"{phase}: kapanış istendi; veri çekimi durduruluyor")
-            break
-        period = periods.get(stock, FULL_1H_FETCH_PERIOD)
-        request_seconds = 0.0
-        try:
-            with pacer.request(f"{stock} 1H"):
-                # Sinyal pacing beklemesindeyken gelmiş olabilir.
-                if _pkg._shutdown_requested:
-                    break
-                request_started = time.monotonic()
-                try:
-                    frame, can_retry, reason = _pkg.fetch_yfinance_1h(
-                        stock, period=period, with_status=True,
-                        **({"as_of": _pkg.datetime.now(ISTANBUL_TZ)} if validate_freshness else {}),
-                    )
-                finally:
-                    request_seconds = max(0.0, time.monotonic() - request_started)
-        except Exception as exc:
-            frame, can_retry, reason = None, False, f"{type(exc).__name__}: {exc}"
-        provider_call_seconds += request_seconds
-        observations[stock] = {
-            "completed_at": _pkg.datetime.now(ISTANBUL_TZ).isoformat(),
-            "provider_seconds": request_seconds,
-            "attempts": 1,
-            "status": "ok" if frame is not None else "failed",
-            "source": getattr(frame, "attrs", {}).get("veri_kaynagi"),
-            "reason": str(reason or "")[:240],
-        }
-
-        if frame is not None:
-            fetched[stock] = frame
-            _pkg.logger.info(
-                f"{phase} [{index}/{len(stocks)}] {stock}: {period} 1H yanıtı alındı "
-                f"({len(frame)} bar, sağlayıcı çağrısı {request_seconds:.2f} sn)"
-            )
-        else:
-            failures[stock] = reason or "veri alınamadı"
-            if can_retry:
-                retryable[stock] = failures.pop(stock)
-                _pkg.logger.warning(
-                    f"{phase} {stock}: geçici fetch hatası (sağlayıcı {request_seconds:.2f} sn); "
-                    f"son turda bir kez denenecek ({retryable[stock]})"
-                )
-            else:
-                _pkg.logger.warning(
-                    f"{phase} {stock}: yeniden denenmeyecek fetch hatası "
-                    f"(sağlayıcı {request_seconds:.2f} sn; {failures[stock]})"
-                )
-
-    retry_count = 0
-    recovered_count = 0
-    if retryable and _pkg._shutdown_requested:
-        failures.update(retryable)
-    if retryable and not _pkg._shutdown_requested:
-        backoff = random.uniform(SCAN_RETRY_BACKOFF_MIN_SEC, SCAN_RETRY_BACKOFF_MAX_SEC)
-        _pkg.logger.warning(
-            f"{phase}: {len(retryable)} geçici veri hatası için tek tekrar denemesi; "
-            f"{backoff:.1f} sn bekleniyor"
-        )
-        # Normal retry beklemesi korunur; SIGTERM gelirse en geç bir saniyede
-        # bırakılır ve ilk denemede başarısız olan semboller kaybolmaz.
-        from bot.app import _shutdown_bekle
-        _shutdown_bekle(backoff)
-        if not _pkg._shutdown_requested:
-            pacer.reset_batch()
-
-        for stock, first_reason in retryable.items():
-            if _pkg._shutdown_requested:
-                failures[stock] = first_reason
-                continue
-            request_seconds = 0.0
-            try:
-                with pacer.request(f"{stock} 1H retry"):
-                    if _pkg._shutdown_requested:
-                        failures[stock] = first_reason
-                        continue
-                    retry_count += 1
-                    request_started = time.monotonic()
-                    try:
-                        frame, _can_retry_again, reason = _pkg.fetch_yfinance_1h(
-                            stock,
-                            period=periods.get(stock, FULL_1H_FETCH_PERIOD),
-                            with_status=True,
-                            **({"as_of": _pkg.datetime.now(ISTANBUL_TZ)} if validate_freshness else {}),
-                        )
-                    finally:
-                        request_seconds = max(0.0, time.monotonic() - request_started)
-            except Exception as exc:
-                frame, reason = None, f"{type(exc).__name__}: {exc}"
-
-            provider_call_seconds += request_seconds
-            prior = observations.get(stock, {})
-            observations[stock] = {
-                "completed_at": _pkg.datetime.now(ISTANBUL_TZ).isoformat(),
-                "provider_seconds": float(prior.get("provider_seconds") or 0.0) + request_seconds,
-                "attempts": int(prior.get("attempts") or 1) + 1,
-                "status": "ok" if frame is not None else "failed",
-                "source": getattr(frame, "attrs", {}).get("veri_kaynagi"),
-                "reason": str(reason or "")[:240],
-                "recovered": frame is not None,
-            }
-            if frame is not None:
-                fetched[stock] = frame
-                recovered_count += 1
-                _pkg.logger.info(
-                    f"{phase} {stock}: tekrar denemesi başarılı ({len(frame)} bar, "
-                    f"sağlayıcı çağrısı {request_seconds:.2f} sn)"
-                )
-            else:
-                failures[stock] = reason or first_reason or "tekrar denemesi başarısız"
-                _pkg.logger.warning(
-                    f"{phase} {stock}: tekrar denemesi de başarısız "
-                    f"(sağlayıcı {request_seconds:.2f} sn; {failures[stock]})"
-                )
-
-    observation_payload = {
-        "by_symbol": observations,
-        "provider_call_seconds": provider_call_seconds,
-    }
-    _fetch_observations_local.value = observation_payload
-    setattr(_pkg, "_last_scan_fetch_observations", observation_payload)
-    return fetched, failures, retry_count, recovered_count
+    return _scan_data.fetch_1h_stocks_paced(sys.modules[__name__], stocks, pacer, phase, periods, validate_freshness=validate_freshness)
 
 
 def _tekil_ornek_kontrolu(store=None, force: bool = False) -> dict:
@@ -454,54 +279,12 @@ def _load_domain_runner():
     Import hatası cache'lenmez; sonraki tarama/olayda yeniden denenebilir.
     Domain kaynaklarına dokunulmaz ve sonuç cache'lerinden eski çıktı okunmaz.
     """
-    global _domain_runner_cache
-    if _pkg._domain_runner_cache is not None:
-        return _pkg._domain_runner_cache
-    try:
-        from domain_engines.runner import run_domain_engines
-    except Exception as exc:  # noqa: BLE001 - opsiyonel bağlam taramayı durdurmaz
-        _pkg.logger.warning("Domain runner yüklenemedi; formation alert domain bağlamı boş kalacak: %s", exc)
-        return None
-    setattr(_pkg, "_domain_runner_cache", run_domain_engines)
-    return _pkg._domain_runner_cache
+    return _scan_context._load_domain_runner(sys.modules[__name__])
 
 
 def _completed_domain_frames(all_timeframes, now):
     """Runner'a yalnızca timestamp'li, kapanmış ve yeterli uzunluktaki frame'leri ver."""
-    prepared = {}
-    if not isinstance(all_timeframes, dict):
-        return prepared
-    for timeframe in _pkg._DOMAIN_TIMEFRAMES:
-        frame = all_timeframes.get(timeframe)
-        if frame is None:
-            continue
-        if not isinstance(frame, pd.DataFrame):
-            _pkg.logger.error("Domain frame preparation failed for %s: expected DataFrame", timeframe)
-            continue
-        if len(frame) == 0:
-            continue
-        if not isinstance(frame.index, pd.DatetimeIndex):
-            _pkg.logger.error(
-                "Domain frame preparation failed for %s: %s index must be DatetimeIndex",
-                timeframe,
-                type(frame.index).__name__,
-            )
-            continue
-        required = {"open", "high", "low", "close", "volume"}
-        if not required.issubset(set(frame.columns)):
-            eksik = sorted(required - set(frame.columns))
-            _pkg.logger.error("Domain frame preparation failed for %s: missing columns %s", timeframe, eksik)
-            continue
-        try:
-            closed = _pkg.tamamlanmis_mumlar(frame, timeframe, now=now)
-            if closed is None or len(closed) < 30:
-                continue
-            if not _pkg.bar_kapandi_mi(closed.index[-1], timeframe, now=now):
-                continue
-            prepared[timeframe] = closed.copy(deep=True)
-        except Exception as exc:  # noqa: BLE001 - bozuk domain frame diğer TF'leri engellemesin
-            _pkg.logger.error("Domain frame preparation failed for %s: %s", timeframe, exc)
-    return prepared
+    return _scan_context._completed_domain_frames(sys.modules[__name__], all_timeframes, now)
 
 
 def _expected_latest_1h_close(now):
@@ -598,100 +381,18 @@ def _domain_results_for_notification(stock, all_timeframes, now, cache, frames=N
     `frames` verilirse doğrudan tarama döngüsünün kapanmış DataFrame'leri
     kullanılır; verilmezse eski davranışla `_completed_domain_frames` çağrılır.
     """
-    if stock in cache:
-        return cache[stock]
-    runner = _pkg._load_domain_runner()
-    if runner is None:
-        cache[stock] = {}
-        return cache[stock]
-    frames = frames if isinstance(frames, dict) else _pkg._completed_domain_frames(all_timeframes, now)
-    results = {}
-    for timeframe, frame in frames.items():
-        try:
-            output = runner(stock, timeframe, frame, profile=PROFILE)
-            if isinstance(output, dict):
-                results[timeframe] = output
-            else:
-                _pkg.logger.warning("Domain runner %s/%s beklenmeyen sonuç döndürdü", stock, timeframe)
-        except Exception as exc:  # noqa: BLE001 - domain hatası formation uyarısını bastırmasın
-            _pkg.logger.warning("Domain runner hatası %s/%s: %s", stock, timeframe, exc)
-    if results and frames.get("1d") is not None:
-        try:
-            from domain_engines.runner import run_stabil_symbol_bundle
-
-            stabil_bundle = run_stabil_symbol_bundle(
-                stock,
-                {tf: frames[tf] for tf in results if tf in frames},
-                daily_frame=frames.get("1d"),
-                h4_frame=frames.get("4h"),
-                as_of_close=now,
-            )
-            for tf, stabil_res in stabil_bundle.items():
-                if tf in results and isinstance(results[tf], dict):
-                    results[tf]["stabil"] = stabil_res
-        except Exception as exc:  # noqa: BLE001 - Stabil hatası diğer domain'leri ve alarmı engellemez
-            _pkg.logger.warning("Stabil domain hatası %s: %s", stock, exc)
-    cache[stock] = results
-    return results
+    return _scan_context._domain_results_for_notification(sys.modules[__name__], stock, all_timeframes, now, cache, frames)
 
 
 def _endekse_gore_guc(df_hisse, df_endeks, adet: int = _GORELI_MUM):
     """(fark_puan, adet) — hisse getirisi eksi endeks getirisi; yoksa None."""
-    try:
-        if df_hisse is None or df_endeks is None:
-            return None
-        if len(df_hisse) < adet + 1 or len(df_endeks) < adet + 1:
-            return None
-        hisse = pd.to_numeric(df_hisse["close"], errors="coerce").dropna()
-        endeks = pd.to_numeric(df_endeks["close"], errors="coerce").dropna()
-        if len(hisse) < adet + 1 or len(endeks) < adet + 1:
-            return None
-        # Endeks serisi hissenin SON mumuna kadar hizalanır: "aynı pencere"
-        # iddiası ancak böyle doğru olur (farklı bitiş tarihleri kıyaslanmaz).
-        bitis = hisse.index[-1]
-        endeks = endeks[endeks.index <= bitis]
-        if len(endeks) < adet + 1:
-            return None
-        h0, h1 = float(hisse.iloc[-adet - 1]), float(hisse.iloc[-1])
-        e0, e1 = float(endeks.iloc[-adet - 1]), float(endeks.iloc[-1])
-        if not all(math.isfinite(x) and x > 0 for x in (h0, h1, e0, e1)):
-            return None
-        return ((h1 / h0 - 1.0) - (e1 / e0 - 1.0)) * 100.0, adet
-    except (KeyError, TypeError, ValueError, ZeroDivisionError):
-        return None
+    return _scan_context._endekse_gore_guc(sys.modules[__name__], df_hisse, df_endeks, adet)
 
 
 def _goreli_guc_satiri(stock: str, tf_name: str, df_tf, deque_manager,
                        endeks: str = "XU100") -> str:
     """Kartın YAPI bloğuna giren tek satır; veri yoksa boş metin."""
-    if str(stock or "").upper() == endeks:
-        return ""
-    try:
-        df_endeks_1h = deque_manager.to_dataframe(endeks)
-        if df_endeks_1h is None or len(df_endeks_1h) == 0:
-            return ""
-        if str(tf_name).lower() != "1h":
-            df_endeks_1h = resample_ohlcv(df_endeks_1h, str(tf_name))
-    except Exception as exc:  # noqa: BLE001 - bağlam satırı alarmı düşürmesin
-        _pkg.logger.debug("Endeks serisi okunamadı (%s): %s", endeks, exc)
-        return ""
-    sonuc = _pkg._endekse_gore_guc(df_tf, df_endeks_1h)
-    if sonuc is None:
-        return ""
-    fark, adet = sonuc
-    if abs(fark) < 0.05:
-        return f"· {adet} mumda endeksle başabaş"
-    # İŞARETLİ değer: "önde/geride" kelimesi satırı 283 px'in üstüne çıkarıyordu
-    # (ölçüm: 304,5 px → sarma). "+2,1 puan" aynı bilgiyi 270,5 px'te taşır;
-    # birim "puan" kalır çünkü iki yüzdenin farkı yüzde değildir.
-    isaret = "+" if fark > 0 else "-"
-    # Ölçüm (widen: en kötü hâl iki haneli fark):
-    #   `· 20 mumda endeksten +2,1 puan` 270,5 px  → _satir bölüyordu
-    #   `· 20 mumda endekse +17,9 puan`  263,5 px  → eşiğin (262,85) üstünde
-    #   `· 20 mum endekse +17,9 puan`    243,5 px  → sığar
-    # Pencere ("20 mum"), işaret ve birim ("puan") korunur; girintili devam
-    # satırı yasak olduğu için kısaltma zorunlu.
-    return f"· {adet} mum endekse {isaret}{_sayi(abs(fark), 1)} puan"
+    return _scan_context._goreli_guc_satiri(sys.modules[__name__], stock, tf_name, df_tf, deque_manager, endeks)
 
 
 def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: PatternLifecycleManager, notifier: TelegramNotifier, manuel: bool = False, stocks=None, send_alerts: bool = True):

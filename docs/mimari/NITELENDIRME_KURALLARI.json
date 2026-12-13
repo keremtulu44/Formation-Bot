@@ -1,0 +1,624 @@
+{
+  "surum": 1,
+  "not": "İlk eşleşen kural; küme incelemesi dosya bazında semantik onay değildir.",
+  "kurallar": [
+    {
+      "id": "envanter",
+      "patterns": [
+        "docs/mimari/envanter/*"
+      ],
+      "rol": "uretilmis_envanter",
+      "amac": "Kurallardan ve Git indeksinden tekrar üretilen dosya/küme metadata raporu.",
+      "kanit": [
+        "scripts/nitelendirme_envanteri.py"
+      ],
+      "koruma": "uretim_komutu_ve_kurallari_koru",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "motor_spesifikasyon",
+      "patterns": [
+        "domain_engines/*.txt"
+      ],
+      "rol": "kaynak_spesifikasyonu",
+      "amac": "Domain motorlarının özgün kaynak/spesifikasyonları; sıradan metin çıktısı değil.",
+      "kanit": [
+        "docs/YAPI.md",
+        "deploy_check.py"
+      ],
+      "koruma": "kaynak_hash_ve_dogrulama_baglarini_koru",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "bot",
+      "patterns": [
+        "bot/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Orkestrasyon, tarama, servis ve komut yolları.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "patterns",
+      "patterns": [
+        "patterns/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Formasyon tespiti, geometri ve lifecycle.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "domain_engines",
+      "patterns": [
+        "domain_engines/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Domain motorları ve adaptörler.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "data",
+      "patterns": [
+        "data/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Veri çekme, kalite, cache ve zaman dilimi dönüşümleri.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "state",
+      "patterns": [
+        "state/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Kimlik, geçmiş, notlar ve persistence.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "notifier",
+      "patterns": [
+        "notifier/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Kart, cooldown ve bildirim yönlendirmesi.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "transport",
+      "patterns": [
+        "transport/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Telegram HTTP/polling/webhook taşıması.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "grafik",
+      "patterns": [
+        "grafik/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Görsel sunum ve kadraj.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "reporting",
+      "patterns": [
+        "reporting/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Kullanıcıya rapor sunumu.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "ai_prompt",
+      "patterns": [
+        "ai_prompt/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Bağlam seçimi, model istemcisi ve AI kuyruğu.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kap",
+      "patterns": [
+        "kap/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "KAP arşivi ve olay bağlamı.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "market_commentary",
+      "patterns": [
+        "market_commentary/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Günlük/haftalık piyasa yorumu ve arşivi.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "weekend_analysis",
+      "patterns": [
+        "weekend_analysis/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Opt-in hafta sonu analizi ve karar takibi.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "analytics",
+      "patterns": [
+        "analytics/*"
+      ],
+      "rol": "uygulama_bileseni",
+      "amac": "Tarihsel backtest analitiği.",
+      "kanit": [
+        "docs/mimari/README.md",
+        "docs/mimari/RUNTIME_VERI_SICILI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "testler",
+      "patterns": [
+        "tests/*"
+      ],
+      "rol": "test",
+      "amac": "Regresyon ve fixture tüketimi; test dosyası varlığı testin geçtiği anlamına gelmez.",
+      "kanit": [
+        "pytest.ini",
+        ".github/workflows/ci.yml"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "araclar",
+      "patterns": [
+        "scripts/*"
+      ],
+      "rol": "arac",
+      "amac": "Elle veya CI/operasyon üzerinden çalıştırılan araçlar; import yokluğu atıl olma kanıtı değil.",
+      "kanit": [
+        "docs/YAPI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "arastirma_kodu",
+      "patterns": [
+        "research/*"
+      ],
+      "rol": "arastirma_kodu",
+      "amac": "Replay, deney ve ölçüm; bazı modüllerin uygulama tüketicileri de olabilir.",
+      "kanit": [
+        "docs/arastirma/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "native_arsiv",
+      "patterns": [
+        "backfill_data/*"
+      ],
+      "rol": "tarihsel_veri",
+      "amac": "Native tarihsel OHLCV arşivi; provider tekrar üretilebilirliği garanti değil.",
+      "kanit": [
+        "docs/denetim/NATIVE_VERI_GELISI_2026-11-19.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "capraz_arsiv",
+      "patterns": [
+        "capraz_piyasa_data/*"
+      ],
+      "rol": "tarihsel_veri",
+      "amac": "Makro/çapraz piyasa tarihsel seri; seans ve provider sınırları korunmalı.",
+      "kanit": [
+        "docs/arastirma/CAPRAZ_PIYASA_UYGULAMA.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "seed",
+      "patterns": [
+        "bot_data/*"
+      ],
+      "rol": "seed_veri",
+      "amac": "Çevrimdışı okuma yedeği; güncel runtime backup değil.",
+      "kanit": [
+        "config.py",
+        "data/seed_cache.py"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "arastirma_kumeleri",
+      "patterns": [
+        "docs/arastirma/*"
+      ],
+      "rol": "arastirma_birikimi",
+      "amac": "Alt klasörler bağımsız küme kimliği alır; bulgu/manifest/tüketici bağı küme bazında doğrulanmalı.",
+      "kanit": [
+        "docs/arastirma/README.md",
+        "docs/arastirma/SON_REPLAY_SONUCLARI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_arsiv",
+      "patterns": [
+        "docs/arsiv/*"
+      ],
+      "rol": "belge",
+      "amac": "Tarihsel belge; yürürlükte olduğu varsayılmaz.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_gorseller",
+      "patterns": [
+        "docs/gorseller/*"
+      ],
+      "rol": "belge",
+      "amac": "Görsel kanıt ve örnekler; bazıları aynı bayt olsa da bağlam ayrı olabilir.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_denetim",
+      "patterns": [
+        "docs/denetim/*"
+      ],
+      "rol": "belge",
+      "amac": "Tarihli kanıt; bugünün canlı durumu sayılmaz.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_tasarim",
+      "patterns": [
+        "docs/tasarim/*"
+      ],
+      "rol": "belge",
+      "amac": "Tasarım sözleşmesi; uygulama durumu kaynak kodla eşleştirilmeli.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_mimari",
+      "patterns": [
+        "docs/mimari/*"
+      ],
+      "rol": "belge",
+      "amac": "Mevcut ağaç, import gezgini, bakım ve nitelendirme.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_kurulum",
+      "patterns": [
+        "docs/kurulum/*"
+      ],
+      "rol": "belge",
+      "amac": "Kurulum ve deployment bilgisi.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_operasyon",
+      "patterns": [
+        "docs/operasyon/*"
+      ],
+      "rol": "belge",
+      "amac": "Canlı işletim prosedürleri.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_rehber",
+      "patterns": [
+        "docs/rehber/*"
+      ],
+      "rol": "belge",
+      "amac": "Proje devri ve referans metinleri.",
+      "kanit": [
+        "docs/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "ci",
+      "patterns": [
+        ".github/*"
+      ],
+      "rol": "ci_deploy",
+      "amac": "Build, test, deploy ve keepalive otomasyonu; Blueprint gerçek ortam kanıtı değil.",
+      "kanit": [
+        ".github/workflows/ci.yml"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_alarm",
+      "patterns": [
+        "alarm_context_packet.py",
+        "alarm_event_contract.py",
+        "alarm_lifecycle.py",
+        "notification_context.py",
+        "notification_delivery.py",
+        "private_aux_outbox.py",
+        "public_aux_outbox.py",
+        "public_target_review.py",
+        "telegram_alert_flow.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Alarm bağlamı, sözleşme, teşhis ve hedef bazlı teslim; var olmak canlıya bağlı olmak değildir.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_olcum",
+      "patterns": [
+        "ampirik_referans.py",
+        "devamlilik.py",
+        "ileri_test.py",
+        "karne.py",
+        "olcum_tazele.py",
+        "oneri.py",
+        "tutarlilik.py",
+        "zone_scoring.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Ampirik ölçüm ve canlı ölçüm/puan katmanları; kaynak ve saklama sözleşmeleri korunmalı.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_replay",
+      "patterns": [
+        "directional_zone_replay.py",
+        "run_directional_zone_replay.py",
+        "gun_simulasyonu.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Çevrimdışı replay/simülasyon girişleri; canlı teslim kanıtı değildir.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_grafik",
+      "patterns": [
+        "chart_experience.py",
+        "chart_report.py",
+        "grafik_ayar.py",
+        "grafik_uret.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Grafik deneyimi, rapor ve üretim girişleri.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_telegram",
+      "patterns": [
+        "acilis_metinleri.py",
+        "kanal_acilis.py",
+        "telegram_commands.py",
+        "telegram_komut_menusu.py",
+        "telegram_measure.py",
+        "telegram_menu.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Komut ayrıştırma, menü, metin ölçümü ve kanal işletimi.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_runtime",
+      "patterns": [
+        "main.py",
+        "canli_tarama.py",
+        "health_server.py",
+        "live_state.py",
+        "config.py",
+        "bist_calendar.py",
+        "scan_pacer.py",
+        "secrets_redaction.py",
+        "supabase_store.py",
+        "kap_baglam.py"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Giriş noktaları, konfigürasyon, veri/servis adaptörleri ve geriye uyumluluk shim; dosya bazında görevler mevcut ağaçtadır.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_kurulum",
+      "patterns": [
+        ".env.example",
+        ".gitignore",
+        ".python-version",
+        "bist-bot.service",
+        "deploy_check.py",
+        "pytest.ini",
+        "render.yaml",
+        "requirements*.txt",
+        "ruff.toml",
+        "setup*.sh",
+        "supabase*.sql"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Kurulum, test, bağımlılık, deployment ve şema sözleşmeleri; tarihsel requirements ile canlı pinler farklıdır.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok_belge",
+      "patterns": [
+        "README.md"
+      ],
+      "rol": "kok_bileseni",
+      "amac": "Ana proje giriş belgesi; tekrar eden tarih/sayılar güncellik kontrolü gerektirir.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "belge_giris",
+      "patterns": [
+        "docs/README.md",
+        "docs/YAPI.md"
+      ],
+      "rol": "belge",
+      "amac": "Belge ve depo ağacı ana girişleri.",
+      "kanit": [
+        "docs/YAPI.md",
+        "docs/mimari/README.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    },
+    {
+      "id": "kok",
+      "patterns": [
+        "*"
+      ],
+      "rol": "kok_veya_belirsiz",
+      "amac": "Kök giriş noktaları, ayarlar ve henüz özel kümesi olmayan dosyalar. Dosya bazında inceleme bekliyor.",
+      "kanit": [
+        "docs/YAPI.md"
+      ],
+      "koruma": "inceleme_bitmeden_silme_tasima_yok",
+      "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
+    }
+  ]
+}

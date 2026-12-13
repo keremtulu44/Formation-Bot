@@ -1,0 +1,6 @@
+# Yalnız dosya içerik denetimi; canlı deploy zincirine eklenmez.
+# Python 3.11+ (tomllib). Kullanım: pip install -r requirements-audit.txt
+Pillow==13.0.0
+PyYAML==6.0.4
+pypdf==7.3.1
+pglast==8.9

@@ -1,0 +1,78 @@
+{
+  "providers.types": {
+    "names": [
+      "AIAttemptRecord",
+      "AIAskResult",
+      "AIClientResult",
+      "AIProviderClient",
+      "ModelCatalogError"
+    ],
+    "ast_sha256": "22e96c9b594732b41aecf123ebe9f2f31032338f22daffbeaef430db012e5748"
+  },
+  "providers.support": {
+    "names": [
+      "_clean_env_value",
+      "_build_timeout",
+      "_validated_read_timeout",
+      "logger",
+      "DEFAULT_CONNECT_TIMEOUT_S",
+      "DEFAULT_READ_TIMEOUT_S",
+      "DEFAULT_WRITE_TIMEOUT_S",
+      "DEFAULT_POOL_TIMEOUT_S",
+      "DEFAULT_WRAPPER_COOLDOWN_S",
+      "DEFAULT_API_WRAPPER_BASE_URL",
+      "DEFAULT_API_WRAPPER_MODEL",
+      "API_WRAPPER_VIRTUAL_MODELS",
+      "MAX_AI_INPUT_CHARS",
+      "API_WRAPPER_MAX_INPUT_CHARS",
+      "MAX_CHAT_PROMPT_CHARS",
+      "API_WRAPPER_MAX_OUTPUT_TOKENS",
+      "DEFAULT_GEMINI_BASE_URL",
+      "DEFAULT_GEMINI_MODEL",
+      "MAX_CHAT_PROMPT_TOKENS",
+      "MAX_CHAT_COMPLETION_TOKENS",
+      "DEFAULT_CHAT_COMPLETION_TOKENS"
+    ],
+    "ast_sha256": "86f9262d12448dc811517252f0f45b6f847dcb69d5cf6ad5748964799bf7e433"
+  },
+  "messages": {
+    "names": [
+      "_chat_content_text",
+      "_shorten_chat_text",
+      "_fit_api_wrapper_input",
+      "_shorten_chat_text_to_utf16",
+      "fit_chat_messages",
+      "_chat_messages_as_prompt"
+    ],
+    "ast_sha256": "82bb69a73310c7fdb38861bd352110477aee64e0d095753148fe70090131230f"
+  },
+  "providers.wrapper": {
+    "names": [
+      "_normalize_wrapper_ask_url",
+      "_validate_api_wrapper_model",
+      "ApiWrapperClient"
+    ],
+    "ast_sha256": "ccaa5d285bc4ed281b3f47e436015fcfd91f9f2f6d7fb80b88aef22217aa6457"
+  },
+  "providers.chat": {
+    "names": [
+      "_normalize_chat_api_base_url",
+      "_openai_delta_text",
+      "ChatCompletionsClient"
+    ],
+    "ast_sha256": "d3036665659b9a6563a603cf00ba1f57c2fefc3a12df277038a40e504f2b4f35"
+  },
+  "providers.gemini": {
+    "names": [
+      "_extract_gemini_text",
+      "GeminiFreeClient"
+    ],
+    "ast_sha256": "71b79852ab7939bde05e261fb9a1a8d1e7ac6f726af1269ff109f87b3e58ec9f"
+  },
+  "router": {
+    "names": [
+      "AIClientRouter"
+    ],
+    "ast_sha256": "dfe1012da4fc3a287e9971013092e429376d63657a167263349215417b558181"
+  }
+}

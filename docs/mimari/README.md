@@ -2,6 +2,8 @@
 
 **Ana adres: `docs/mimari/README.md`** · Durum: Yürürlükte · Alarm/AI/teslim kaynak incelemesi: 7 Aralık 2026; piyasa yorumu web yolu 6 Aralık 2026'da güncellendi. Bu sayfa **kodun nasıl bağlandığını** anlatır. 7 Aralık'ta Supabase'e salt-okunur bakıldı; erişilen mirror kayıtları Ekim/Kasım tarihli olduğundan çalışan deploy ile ilişkilendirilemedi. Üretim ortamı değişkenleri ve güncel Telegram teslimatı doğrulanmadı. Belge yerleşimi için [depo düzenine](../YAPI.md), deploy için [dağıtım haritasına](../kurulum/DEPLOYMENT_PATH.md), hangi kuralın yürürlükte olduğu için [belge dizinine](../README.md) bakın.
 
+**Dosya ve veri nitelendirmesi:** [Envanter ve ilk kritik akış incelemesi](NITELENDIRME.md) — kullanım kanıtı, koruma koşulları ve açık inceleme kuyruğu.
+
 ## İhtiyaca göre giriş
 
 | Sorunuz | Başlangıç noktası | Nasıl okuyacaksınız? |
@@ -135,3 +137,9 @@ Burada **tetik**, birleşik domain kartına gerekçe olan koşul; **bağlam**, b
 - **GitNexus 1.6.12 referansı:** Önceden kaydedilen indeks bu 7 Aralık denetiminde yeniden üretilmedi; aşağıdaki düğüm/bağ/akış sayıları güncel checkout istatistiği değildir. GitNexus grafiği için ayrıca indeks ve CSV yenilemesi gerekir. “Grafikte yok” ≠ “çalışmıyor”.
 - **Fonksiyon CSV’si:** `ALARM_CAGRILARI.csv` önceki GitNexus sorgusunun dört çağıran dosyaya (`bot/scan.py`, `bot/stabil_service.py`, `bot/domain_alarm_service.py`, `domain_engines/runner.py`) ait statik kesitidir. Bu denetimde CSV yeniden indekslenmedi; dinamik dispatch veya tüm repo çağrıları kapsam iddiası yoktur.
 - **HTML dosya gezgini:** Python standart kütüphanesinin AST çözümlemesi; bu checkout'ta 7 Aralık 2026'da yenilendi: **619 Python dosyası / 2.324 yönlü yerel import bağı** (`python scripts/dosya_haritasi.py`), ardından `--check` başarılı. İki dosya arasındaki birden çok import tek yönlü bağ sayılır ve satırlar kaynakta izlenir. Test, araştırma ve koşullu importlar dahil; dış kütüphane, dinamik import, string konfigürasyon, HTTP çağrısı ve veri dosyası bağı dahil değil. Bu yüzden HTML import bağları ile GitNexus düğüm/bağ sayıları aynı evren değildir.
+
+- [Doctor parçalama: kontrol noktası, sorumluluklar ve uyum testleri](DOCTOR_PARCALAMA.md)
+
+- [AI istemci parçalama: sağlayıcılar, bütçe ve router](AI_ISTEMCI_PARCALAMA.md)
+
+- [Komutlar → Grafik → Tarama: uygulama ve davranış doğrulaması](KOMUT_GRAFIK_TARAMA_PARCALAMA.md)

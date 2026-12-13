@@ -1,6 +1,10 @@
 """bot/commands.py — main.py'den taşındı (modülerleştirme, davranış aynı).
 Yama yüzeyi main.py namespace'inde kalır; okumalar _pkg.X üzerinden."""
 
+import bot.command_handlers.notes as _notes
+import bot.command_handlers.ai as _ai
+import bot.command_handlers.charts as _charts
+import bot.command_handlers.manual_scan as _manual_scan
 import os
 import re
 import sys
@@ -458,33 +462,22 @@ def _komut_stabil(arguman: str) -> str:
 
 def _komut_not(arguman: str) -> str:
     """DM'e özel beklenti notu: `/not SEMBOL [süre] beklenti`."""
-    if not getattr(config, "NOT_AKTIF", True):
-        return "ℹ️ Beklenti notu kapalı (NOT_AKTIF=0)."
-    from bot.notes_service import not_olustur
-
-    return not_olustur(arguman, now=datetime.now(ISTANBUL_TZ),
-                       deque_manager=_pkg._deque_manager_ref)
+    return _notes._komut_not(sys.modules[__name__], arguman)
 
 
 def _komut_notlar(_arguman: str) -> str:
     """DM'e özel: beklenti notları ve sonuçları."""
-    from bot.notes_service import notlari_listele
-
-    return notlari_listele()
+    return _notes._komut_notlar(sys.modules[__name__], _arguman)
 
 
 def _komut_not_sonuc(arguman: str) -> str:
     """DM'e özel: `/not_sonuc N oldu|olmadı`."""
-    from bot.notes_service import not_sonuc_ayarla
-
-    return not_sonuc_ayarla(arguman, now=datetime.now(ISTANBUL_TZ))
+    return _notes._komut_not_sonuc(sys.modules[__name__], arguman)
 
 
 def _komut_not_sil(arguman: str) -> str:
     """DM'e özel: `/not_sil N`."""
-    from bot.notes_service import not_sil
-
-    return not_sil(arguman)
+    return _notes._komut_not_sil(sys.modules[__name__], arguman)
 
 
 def _komut_genislik(_arguman: str) -> str:
@@ -730,329 +723,18 @@ def _piyasa_isi_calistir(task: str, notifier, yonetici) -> None:
 
 def _komut_ai(arguman: str):
     """Yalnız özel sahip DM'inde çalışan canlı AI teknik yorum komutu (`/ai HISSE [TF]`)."""
-    from ai_prompt.service import is_ai_configured
-    from telegram_commands import sohbet_anahtari
-
-    komut_sohbeti_fn = getattr(_pkg, "komut_sohbeti", None)
-    hedef_sohbet = str(komut_sohbeti_fn() if callable(komut_sohbeti_fn) else "").strip()
-    if hedef_sohbet:
-        dm_ham = getattr(_pkg._notifier_ref, "chat_id", "") or os.getenv("TELEGRAM_CHAT_ID", "")
-        dm_anahtar = sohbet_anahtari(dm_ham)
-        hedef_anahtar = sohbet_anahtari(hedef_sohbet)
-        grup_mu = False
-        try:
-            grup_mu = int(hedef_sohbet) < 0
-        except (TypeError, ValueError):
-            grup_mu = hedef_sohbet.startswith("@")
-        if grup_mu or (dm_anahtar and hedef_anahtar != dm_anahtar):
-            return "🔒 /ai komutu yalnızca özel sahip DM'inde çalışır."
-
-    parcalar = [p.strip() for p in str(arguman or "").split() if p.strip()]
-    if not parcalar or len(parcalar) > 2:
-        return ("Kullanım: /ai HISSE [1s|2s|4s|1g]\n"
-                "Örnek: /ai THYAO 1g\n"
-                "Zaman dilimi yazılmazsa ana odak 4 saattir; diğer zaman dilimleri de bağlam olarak incelenir.")
-
-    hisse = parcalar[0].upper()
-    if hisse.endswith(".IS"):
-        hisse = hisse[:-3]
-    if not re.fullmatch(r"[A-Z0-9]{1,12}", hisse):
-        return f"Geçersiz sembol: {parcalar[0]}\nÖrnek: /ai BIMAS 4s"
-    if config.sembol_turu(hisse) != "hisse":
-        return f"ℹ️ {hisse} BIST hissesi değil; /ai yalnızca BIST hisselerinde çalışır."
-
-    tf = "4h"
-    if len(parcalar) >= 2:
-        secim = parcalar[1].lower()
-        if secim in _pkg._GRAFIK_TF:
-            tf = _pkg._GRAFIK_TF[secim]
-        else:
-            return f"Zaman dilimi tanınmadı: {parcalar[1]}\nGeçerli: 1s · 2s · 4s · 1g"
-
-    notifier = _pkg._notifier_ref
-    if notifier is None or not getattr(notifier, "enabled", False):
-        return "Telegram DM gönderimi kapalı: /ai çalıştırılamıyor."
-    if not is_ai_configured():
-        return (
-            "⚠️ Hiçbir AI sağlayıcısı yapılandırılmamış.\n"
-            "Render Environment (veya .env) içine AI_WRAPPER_API_KEY "
-            "ve/veya GEMINI_API_KEY_1 / GEMINI_API_KEY_2 ekleyin. ApiWrapper URL'si sabittir."
-        )
-
-    with _pkg._ai_is_kilidi:
-        if _pkg._ai_aktif_is:
-            return (
-                f"⏳ {_pkg._ai_aktif_is.get('hisse', '?')} için AI analizi zaten hazırlanıyor; "
-                "bitince yeniden deneyin."
-            )
-        istek = {"hisse": hisse, "tf": tf}
-        _pkg._ai_aktif_is.update(istek)
-
-    def baslat():
-        try:
-            threading.Thread(
-                target=_pkg._ai_isi_calistir,
-                args=(istek, notifier, _pkg._deque_manager_ref),
-                name="ai-komut-istegi",
-                daemon=True,
-            ).start()
-        except Exception:
-            with _pkg._ai_is_kilidi:
-                _pkg._ai_aktif_is.clear()
-            raise
-
-    varsayilan_notu = " (varsayılan)" if len(parcalar) == 1 else ""
-    return ArkaPlanYaniti(
-        f"⏳ {hisse} için AI analizi hazırlanıyor. Ana odak: {_tf_kisa(tf)}{varsayilan_notu}.\n"
-        "Diğer zaman dilimleri de mevcut veriye göre bağlam olarak incelenir. "
-        "Sonuç hazır olunca DM'e gelecek.",
-        baslat,
-    )
+    return _ai._komut_ai(sys.modules[__name__], arguman)
 
 
 def _ai_isi_calistir(istek, notifier, yonetici):
-    from ai_prompt.service import run_manual_ai_analysis
-
-    try:
-        simdi = _pkg.datetime.now(ISTANBUL_TZ)
-        if yonetici is not None and hasattr(yonetici, "append_dataframe"):
-            try:
-                hisse = istek["hisse"]
-                df_1h = yonetici.to_dataframe(hisse)
-                durum_1h = _grafik_cache_tazelik_durumu(df_1h, "1h", simdi)
-                if not durum_1h.get("taze"):
-                    _pkg._grafik_tazele(hisse, "1h", yonetici, now=simdi)
-                to_1d = getattr(yonetici, "to_gunluk_dataframe", None)
-                df_1d = to_1d(hisse) if callable(to_1d) else None
-                durum_1d = _grafik_cache_tazelik_durumu(df_1d, "1d", simdi)
-                if not durum_1d.get("taze"):
-                    _pkg._grafik_tazele(hisse, "1d", yonetici, now=simdi)
-                simdi = _pkg.datetime.now(ISTANBUL_TZ)
-            except Exception as taze_hata:  # noqa: BLE001 - yenileme hatası önbellek analizini engellemez
-                _pkg.logger.debug("/ai sınırlı veri tazeleme atlandı (%s): %s",
-                                  istek.get("hisse"), type(taze_hata).__name__)
-        metin = run_manual_ai_analysis(
-            istek["hisse"],
-            istek["tf"],
-            deque_manager=yonetici,
-            now=simdi,
-        )
-        notifier.send_text(metin)
-    except Exception as hata:  # noqa: BLE001 - arka plan işi botu düşürmez
-        _pkg.logger.warning("/ai iş hatası (%s): %s", istek.get("hisse"), type(hata).__name__)
-        try:
-            notifier.send_text(
-                f"❌ {istek.get('hisse', '?')} AI analizi tamamlanamadı: {type(hata).__name__}"
-            )
-        except Exception as bildirim_hatasi:  # noqa: BLE001 - en iyi çaba; asıl hata yukarıda loglandı
-            _pkg.logger.debug("/ai hata bildirimi gönderilemedi: %s", type(bildirim_hatasi).__name__)
-    finally:
-        with _pkg._ai_is_kilidi:
-            _pkg._ai_aktif_is.clear()
+    return _ai._ai_isi_calistir(sys.modules[__name__], istek, notifier, yonetici)
 
 
 def _ai_sohbet_chat_id() -> str:
-    notifier = _pkg._notifier_ref
-    return str(
-        getattr(notifier, "chat_id", "")
-        or getattr(config, "TELEGRAM_CHAT_ID", "")
-        or os.getenv("TELEGRAM_CHAT_ID", "")
-    ).strip()
+    return _ai._ai_sohbet_chat_id(sys.modules[__name__])
 
 
-class _SohbetKomutu:
-    """Sahip DM'ine özel model seçimi + açıkken düz metinle devam eden sohbet."""
-
-    @staticmethod
-    def _service():
-        from ai_prompt import (
-            ai_chat_is_active,
-            ai_chat_model_revision,
-            clear_ai_chat_history,
-            get_ai_chat_models,
-            run_ai_chat_turn,
-            select_ai_chat_model,
-            select_ai_chat_model_index,
-            selected_ai_chat_model,
-            start_ai_chat,
-            stop_ai_chat,
-        )
-        return {
-            "active": ai_chat_is_active,
-            "revision": ai_chat_model_revision,
-            "clear": clear_ai_chat_history,
-            "models": get_ai_chat_models,
-            "run": run_ai_chat_turn,
-            "select": select_ai_chat_model,
-            "select_index": select_ai_chat_model_index,
-            "selected": selected_ai_chat_model,
-            "start": start_ai_chat,
-            "stop": stop_ai_chat,
-        }
-
-    def _keyboard(self, models) -> dict:
-        service = self._service()
-        selected = service["selected"]() or ""
-        revision = service["revision"]()
-        rows = []
-        for start in range(0, len(models), 2):
-            row = []
-            for index in range(start, min(start + 2, len(models))):
-                option = models[index]
-                label = option.label if option.label == option.id else f"{option.label} · {option.id}"
-                row.append({
-                    "text": ("✅ " if option.id == selected else "") + label[:60],
-                    "callback_data": f"ai:model:{revision}:{index}",
-                })
-            rows.append(row)
-        rows.extend([
-            [
-                {"text": "🔄 Yenile", "callback_data": "ai:refresh"},
-                {"text": "🧹 Geçmişi sil", "callback_data": "ai:clear"},
-            ],
-            [{"text": "⏹ Sohbeti kapat", "callback_data": "ai:close"}],
-        ])
-        return {"inline_keyboard": rows}
-
-    def _ui_reply(self, models, note: str = "") -> TelegramReply:
-        service = self._service()
-        selected = service["selected"]() or "seçilmedi"
-        state = "açık" if service["active"](_ai_sohbet_chat_id()) else "kapalı"
-        available = ", ".join(option.id for option in models)
-        lines = [f"💬 Telegram AI sohbeti {state}.", f"Seçili model: {selected}"]
-        if available:
-            lines.append(f"/models: {available}")
-        if note:
-            lines.append(note)
-        lines.extend([
-            "Mesajlarını doğrudan yaz; yanıt hazır olduğunda aynı mesajda gösterilir.",
-            "Web modelinde canlı aramanın kullanıldığı her zaman doğrulanamaz; önemli bilgileri kaynaklarından kontrol et.",
-            "Vision seçimi tek başına görsel göndermez; bu sohbet şu anda metinle çalışır.",
-            "/sohbet model <id> ile listeden seç; /sohbet kapat ile durdur.",
-        ])
-        return TelegramReply("\n".join(lines), self._keyboard(models))
-
-    def _load_models(self, *, force: bool = False):
-        return self._service()["models"](force_refresh=force)
-
-    def _stream_reply(self, prompt: str) -> TelegramStreamReply | TelegramReply:
-        service = self._service()
-        chat_id = _ai_sohbet_chat_id()
-        model = service["selected"]()
-        if not model:
-            try:
-                self._load_models(force=False)
-            except Exception:
-                return TelegramReply("Model listesi alınamadı. /sohbet ile yeniden deneyin.")
-            model = service["selected"]()
-        if not model:
-            return TelegramReply("Seçili model yok. /sohbet model <id> ile model seçin.")
-
-        def stream(on_delta):
-            result = service["run"](chat_id, prompt, on_delta=on_delta)
-            if result.ok and result.text:
-                notes = []
-                provider = getattr(result, "provider", None)
-                actual_model = getattr(result, "model", None)
-                if provider and provider != "api_wrapper":
-                    notes.append("Seçili servis yanıt vermedi; yanıt yedek sağlayıcıdan geldi.")
-                elif actual_model and actual_model != model:
-                    notes.append(f"{model} kullanılamadı; yanıt {actual_model} yedeğinden geldi.")
-                if model == "web":
-                    notes.append("Canlı web araması doğrulanamıyor; güncel bilgileri kaynaklarından kontrol et.")
-                return result.text + ("\n\n⚠️ " + " ".join(notes) if notes else "")
-            if result.text:
-                return result.text + "\n\n⚠️ Yanıt akışı kesildi; yeniden deneyin."
-            attempts = getattr(result, "attempts", ())
-            statuses = {getattr(a, "http_status", None) for a in attempts if getattr(a, "provider", "") == "api_wrapper"}
-            if 429 in statuses:
-                return "❌ ApiWrapper kota veya hız sınırına ulaştı; yedeklerden de yanıt alınamadı."
-            if statuses & {401, 403}:
-                return "❌ ApiWrapper anahtarını veya yetkisini kontrol edin; yedeklerden de yanıt alınamadı."
-            return "❌ Şu anda AI yanıtı alınamadı. Biraz sonra yeniden deneyin."
-
-        return TelegramStreamReply(prefix=f"🤖 Sohbet · {model}", stream=stream)
-
-    def __call__(self, arguman: str):
-        service = self._service()
-        chat_id = _ai_sohbet_chat_id()
-        parts = [part for part in str(arguman or "").split() if part]
-        action = parts[0].lower() if parts else ""
-
-        if action in {"kapat", "kapa", "off"}:
-            service["stop"](chat_id)
-            return TelegramReply("💬 Sohbet kapatıldı. Yeniden başlatmak için /sohbet yazın.")
-        if action in {"temizle", "sıfırla", "reset"}:
-            service["clear"](chat_id)
-            try:
-                models = self._load_models(force=False)
-                return self._ui_reply(models, "🧹 Konuşma geçmişi silindi.")
-            except Exception:
-                return TelegramReply("🧹 Geçmiş silindi. Model listesi şu an yenilenemedi.")
-        if action == "model":
-            if len(parts) < 2:
-                try:
-                    models = service["start"](chat_id)
-                    return self._ui_reply(models, "Bir modele dokunarak seçin.")
-                except Exception:
-                    return TelegramReply("Model listesi alınamadı; biraz sonra /sohbet model ile yeniden deneyin.")
-            try:
-                selected = service["select"](parts[1], require_catalog=False)
-                models = service["start"](chat_id)
-                return self._ui_reply(models, f"✅ Model seçildi: {selected}")
-            except Exception as exc:
-                return TelegramReply(f"Model seçilemedi ({type(exc).__name__}). Geçerli kimliği /models listesinden seçin.")
-
-        try:
-            models = service["start"](chat_id)
-        except Exception:
-            return TelegramReply("AI model servisine ulaşılamadı. Biraz sonra /sohbet ile yeniden deneyin.")
-        if not parts:
-            return self._ui_reply(models, "Sohbet hazır.")
-        return self._stream_reply(str(arguman).strip())
-
-    def text_handler(self, text: str):
-        service = self._service()
-        if not service["active"](_ai_sohbet_chat_id()):
-            return None
-        return self._stream_reply(str(text or "").strip()) if str(text or "").strip() else None
-
-    def callback(self, data: str) -> TelegramReply | None:
-        service = self._service()
-        chat_id = _ai_sohbet_chat_id()
-        if data == "ai:refresh":
-            try:
-                models = service["start"](chat_id)
-                return self._ui_reply(models, "Model listesi yenilendi.")
-            except Exception:
-                return TelegramReply("Model listesi yenilenemedi; daha sonra tekrar deneyin.")
-        if data == "ai:clear":
-            service["clear"](chat_id)
-            try:
-                return self._ui_reply(self._load_models(force=False), "🧹 Konuşma geçmişi silindi.")
-            except Exception:
-                return TelegramReply("🧹 Geçmiş silindi; model listesi alınamadı.")
-        if data == "ai:close":
-            service["stop"](chat_id)
-            return TelegramReply(
-                "💬 Sohbet kapatıldı. Yeniden başlatmak için /sohbet yazın.",
-                {"inline_keyboard": []},
-            )
-        if data.startswith("ai:model:"):
-            pieces = data.split(":")
-            if len(pieces) != 4 or not pieces[2].isdigit() or not pieces[3].isdigit():
-                return None
-            try:
-                selected = service["select_index"](int(pieces[3]), int(pieces[2]))
-                return self._ui_reply(self._load_models(force=False), f"✅ Model seçildi: {selected}")
-            except Exception as exc:
-                try:
-                    models = self._load_models(force=False)
-                except Exception:
-                    models = ()
-                message = f"{exc}"
-                return TelegramReply(message, self._keyboard(models) if models else {"inline_keyboard": []})
-        return None
+_SohbetKomutu = _ai._make__SohbetKomutu(sys.modules[__name__])
 
 
 _komut_sohbet = _SohbetKomutu()
@@ -2251,63 +1933,7 @@ _MANUEL_TARAMA_BEKLEME_SN = 30 * 60
 
 def _manuel_tarama_istegi(tip: str, arguman: str = "") -> str:
     """İsteği sınırlı FIFO'ya al; taramaları yalnız ana döngü çalıştırır."""
-    arguman = (arguman or "").strip()
-    hisseler = list(_pkg.ACTIVE_STOCKS)
-    if tip == "tara" and arguman:
-        tokenlar = [t.strip().upper() for t in arguman.replace(",", " ").split()]
-        hisse_tokenlari = [t for t in tokenlar if t.lower() not in PANEL_TIMEFRAMES]
-        if hisse_tokenlari:
-            secilen = [s for s in _pkg.ACTIVE_STOCKS
-                       if any(t == s or (len(t) >= 3 and t in s) for t in hisse_tokenlari)]
-            if not secilen:
-                return f"🔍 '{arguman}' için hisse bulunamadı. Örnek: /tara THYAO"
-            hisseler = list(dict.fromkeys(secilen))
-
-    # Public komutun finali de isteğin geldiği GRUBA gider, DM'e kaçmaz.
-    hedef = str(_pkg.komut_sohbeti() or "").strip()
-    anahtar = (tip, " ".join(arguman.casefold().split()), hedef)
-    with _pkg._scan_request_lock:
-        mevcut = _pkg._scan_job_request
-        istekler = ([mevcut] if mevcut else []) + list(_pkg._scan_job_queue)
-        for eski in istekler:
-            eski_anahtar = (eski.get("tip"), " ".join(str(eski.get("arguman") or "").casefold().split()),
-                            str(eski.get("hedef_sohbet") or ""))
-            if eski_anahtar == anahtar:
-                return ("⏳ Aynı analiz isteği zaten çalışıyor, sırada veya sonucu iletiliyor; "
-                        "yeni bir iş eklenmedi.")
-
-        bekleyen = len(_pkg._scan_job_queue) + int(bool(mevcut and not mevcut.get("basladi")))
-        if bekleyen >= _MANUEL_TARAMA_KUYRUK_SINIRI:
-            return (f"⏳ Analiz sırası dolu ({_MANUEL_TARAMA_KUYRUK_SINIRI} bekleyen); "
-                    "bu istek eklenmedi. /durum ile takip edip daha sonra yeniden deneyin.")
-        istek = {
-            "tip": tip, "arguman": arguman, "hisseler": hisseler,
-            "istek_zamani": _pkg.datetime.now(ISTANBUL_TZ).isoformat(),
-            "istek_monotonic": time.monotonic(), "basladi": False,
-            "hedef_sohbet": hedef,
-        }
-        if mevcut:
-            _pkg._scan_job_queue.append(istek)
-            sirada = True
-        else:
-            # Otomatik tarama sürse de ilk bekleyen istek bu alanda tutulur.
-            sirada = bool(_pkg._scan_job_active.is_set() or
-                          _pkg._live_state.status().get("tarama_suruyor"))
-            setattr(_pkg, "_scan_job_request", istek)
-            if not sirada:
-                _pkg._scan_job_active.set()
-        _pkg._scan_istegi.set()
-        sira = bekleyen + 1
-
-    _pkg.logger.info("Telegram /%s analizi %s (hisse=%s)",
-                     tip, "sıraya alındı" if sirada else "başlatılıyor", ",".join(hisseler))
-    kapsam = f"{config.evren_ozeti(hisseler)} × 4 zaman dilimi"
-    if sirada:
-        return (f"⏳ Analiz isteği sıraya alındı (sıra {sira}): {kapsam}. "
-                "Sırası geldiğinde çalışır; sonuç bu sohbete gönderilir.\n"
-                "Sırası geldiğinde 30 dk'yı geçmişse çalıştırılmaz; "
-                "bot yeniden başlarsa sıra silinir.")
-    return f"🔍 Analiz başlatılıyor: {kapsam}. Bittiğinde sonucu bu sohbete göndereceğim."
+    return _manual_scan._manuel_tarama_istegi(sys.modules[__name__], tip, arguman)
 
 
 def _komut_panel(arguman: str) -> str:
@@ -2330,86 +1956,17 @@ def _grafik_tazelik_esigi_dk(tf: str, seans_acik: bool) -> float:
     normal kapanış aralığı daha uzun olduğundan, aynı 120 dk eşiğiyle geçerli
     1D (yaklaşık 23 saatlik) veriyi yanlışlıkla bayat saymayız.
     """
-    if not seans_acik:
-        return float(OFFSESSION_CACHE_MAX_AGE_DAYS * 24 * 60)
-    dakika = {"1h": 60, "2h": 120, "4h": 240, "1d": 24 * 60}.get(tf, 60)
-    return float(STALE_BAR_UYARI_DK if tf == "1h" else dakika + STALE_BAR_UYARI_DK)
+    return _charts._grafik_tazelik_esigi_dk(sys.modules[__name__], tf, seans_acik)
 
 
 def _grafik_cache_tazelik_durumu(frame, tf: str, now=None) -> dict:
     """Kapanmış mum yaşı + TF tavanı; fetch öncesi ve sonrası aynı kapı."""
-    if now is None:
-        now = _pkg.datetime.now(ISTANBUL_TZ)
-    elif now.tzinfo is None:
-        now = ISTANBUL_TZ.localize(now)
-    else:
-        now = now.astimezone(ISTANBUL_TZ)
-    tf = str(tf or "").strip().lower()
-    seans_acik = bool(_pkg.tarama_penceresi_acik_mi(now))
-    esik = _grafik_tazelik_esigi_dk(tf, seans_acik)
-
-    if frame is None or len(frame) == 0:
-        return {"taze": False, "yas_dk": None, "esik_dk": esik,
-                "gecikme_dk": None, "aciklama": "kapanmış mum yok"}
-    try:
-        kapanan = _pkg.tamamlanmis_mumlar(frame, tf, now=now)
-        if kapanan is None or len(kapanan) < 2:
-            return {"taze": False, "yas_dk": None, "esik_dk": esik,
-                    "gecikme_dk": None, "aciklama": "en az iki kapanmış mum yok"}
-        kapanis = _pkg.mum_kapanis_ani(kapanan.index[-1], tf)
-        if kapanis is None:
-            return {"taze": False, "yas_dk": None, "esik_dk": esik,
-                    "gecikme_dk": None, "aciklama": "son mumun kapanış anı belirlenemedi"}
-        yas = (now - kapanis).total_seconds() / 60.0
-    except (TypeError, ValueError, OverflowError, KeyError) as exc:
-        return {"taze": False, "yas_dk": None, "esik_dk": esik,
-                "gecikme_dk": None,
-                "aciklama": f"mum tazeliği doğrulanamadı ({type(exc).__name__})"}
-
-    # Tarama tarafından sağlanan ortak cache politikası (özellikle test/uygulama
-    # özelleştirmeleri) korunur. Seans açıkken 2H/4H/1D için yalnız TF'ye ait
-    # kapanış aralığı kadar ek pay verilir; 14 günlük mutlak tavan aşılmaz.
-    ortak_kabul = False
-    try:
-        ortak_kabul = bool(_pkg._cache_verisi_kullanilabilir(yas, False, seans_acik))
-    except Exception:  # tazelik kapısı hata verirse fail-closed kal
-        ortak_kabul = False
-
-    # SEANS AÇIKKEN ÖLÇÜT "YAŞ" DEĞİL "GECİKME" (2026-11-16): seans açıkken
-    # geçen süre takvimin doğal sonucudur. Seansın ilk saatlerinde (ilk saatlik
-    # mum kapanmadan) son kapanmış mum DÜNKÜdür; yaş ~16 saat olur ve eski kapı
-    # bunu "bayat" sayıp /grafik'i "veri yok" ile kapatıyordu. Aynı şekilde 1G
-    # grafik, günün günlük mumu kapanana kadar (18:30) bütün gün bayat
-    # görünüyordu. Artık veri, seans takvimine göre KAPANMIŞ OLMASI GEREKEN son
-    # mumla karşılaştırılır: gecikme = beklenen kapanış - son kapanış.
-    gecikme_dk = None
-    try:
-        beklenen = _pkg.beklenen_son_kapanis_ani(tf, now)
-    except Exception:  # takvim hatası tazelik kapısını kilitlemesin
-        beklenen = None
-    if beklenen is not None:
-        gecikme_dk = (beklenen - kapanis).total_seconds() / 60.0
-    olculen = gecikme_dk if (seans_acik and gecikme_dk is not None) else yas
-    # Mutlak tavan `_cache_verisi_kullanilabilir` içindedir (seans dışı 14 gün);
-    # seans içinde gecikme modeli zaten "beklenen son kapanış"a bağlar.
-    taze = bool(ortak_kabul or (olculen <= esik))
-
-    if taze:
-        aciklama = f"son kapanış yaşı {yas:.0f} dk"
-    elif gecikme_dk is not None:
-        aciklama = (f"son kapanış yaşı {yas:.0f} dk; seans takvimine göre "
-                    f"{gecikme_dk:.0f} dk geride (sınır {esik:.0f} dk)")
-    else:
-        aciklama = f"son kapanış yaşı {yas:.0f} dk (sınır {esik:.0f} dk)"
-    return {"taze": taze, "yas_dk": yas, "esik_dk": esik,
-            "gecikme_dk": gecikme_dk, "beklenen_kapanis": beklenen,
-            "kapanis": kapanis, "aciklama": aciklama}
+    return _charts._grafik_cache_tazelik_durumu(sys.modules[__name__], frame, tf, now)
 
 
 def _grafik_derin_gunluk_kaynak_mi(kaynak: str) -> bool:
     """1D günlük deque/dosyası mı, yoksa yüzeysel 1H resample mı?"""
-    yazi = str(kaynak or "")
-    return yazi.startswith("bellek/1d") or "_gunluk.json" in yazi
+    return _charts._grafik_derin_gunluk_kaynak_mi(sys.modules[__name__], kaynak)
 
 
 def _grafik_tazele(hisse: str, tf: str, yonetici, now=None) -> dict:
@@ -2419,142 +1976,7 @@ def _grafik_tazele(hisse: str, tf: str, yonetici, now=None) -> dict:
     yanıtı önce kapanmış mum/tazelik kapısından geçer, sonra manager'ın normal
     append + yerel JSON save kapılarından yazılır. Uzak/Supabase yazımı kapalıdır.
     """
-    tf = str(tf or "").strip().lower()
-    baz = "1d" if tf == "1d" else "1h"
-    sembol = str(hisse or "").strip().upper().replace(".IS", "")
-    anahtar = (sembol, baz)
-    simdi_mono = time.monotonic()
-    with _grafik_yenileme_kilidi:
-        onceki = _grafik_yenileme_durum.get(anahtar)
-        if onceki:
-            gecen = max(0.0, simdi_mono - float(onceki.get("at", simdi_mono)))
-            if onceki.get("in_progress"):
-                return {"ok": False, "detail": "aynı veri kaynağı için yenileme sürüyor"}
-            if not onceki.get("result", {}).get("ok") and gecen < _GRAFIK_TAZELEME_COOLDOWN_SN:
-                onceki_neden = onceki.get("result", {}).get("detail") or "önceki deneme başarısız"
-                kalan = int(max(0, _GRAFIK_TAZELEME_COOLDOWN_SN - gecen))
-                return {"ok": False,
-                        "detail": f"son denemeden sonra {kalan} sn bekleme sınırı ({onceki_neden})"}
-        _grafik_yenileme_durum[anahtar] = {"at": simdi_mono, "in_progress": True}
-
-    def tamamla(sonuc):
-        with _grafik_yenileme_kilidi:
-            if sonuc.get("ok"):
-                _grafik_yenileme_durum.pop(anahtar, None)
-            else:
-                _grafik_yenileme_durum[anahtar] = {
-                    "at": time.monotonic(), "result": dict(sonuc),
-                }
-        return sonuc
-
-    try:
-        if _pkg._shutdown_requested:
-            return tamamla({"ok": False, "detail": "bot kapanıyor; sağlayıcı isteği başlatılmadı"})
-        if now is None:
-            now = _pkg.datetime.now(ISTANBUL_TZ)
-        elif now.tzinfo is None:
-            now = ISTANBUL_TZ.localize(now)
-        else:
-            now = now.astimezone(ISTANBUL_TZ)
-        if yonetici is None:
-            yonetici = _pkg.StockDequeManager(data_dir=config.DATA_DIR)
-
-        if baz == "1d":
-            interval = "1d"
-            period = config.GUNLUK_FETCH_PERIOD
-        else:
-            interval = "1h"
-            cached = yonetici.to_dataframe(sembol)
-            period = _pkg.select_yfinance_1h_period(cached, now)
-
-        def adayi_kabul_et(frame):
-            if interval == "1d":
-                secilen = frame
-            elif tf == "1h":
-                secilen = frame
-            else:
-                secilen = _pkg.resample_ohlcv(frame, tf)
-            durum = _grafik_cache_tazelik_durumu(secilen, tf, now)
-            return durum["taze"], durum["aciklama"]
-
-        pacer = _pkg.create_yahoo_pacer()
-
-        @contextmanager
-        def saglayici_istegi(ticker):
-            if _pkg._shutdown_requested:
-                raise RuntimeError("Bot kapanıyor; Yahoo isteği başlatılmadı")
-            with pacer.request(f"/grafik {sembol} {interval} ({ticker})"):
-                if _pkg._shutdown_requested:
-                    raise RuntimeError("Bot kapanıyor; Yahoo isteği başlatılmadı")
-                yield
-
-        frame, gecici_hata, hata = _pkg.fetch_yfinance_chart_data(
-            sembol,
-            interval,
-            period,
-            frame_validator=adayi_kabul_et,
-            request_context=saglayici_istegi,
-        )
-        # Geçici sağlayıcı hatası (429/timeout/503…) tek istekte kareyi
-        # düşürmesin: sınırlı bir yeniden deneme. Yedeğe geçiş YOK (spot/vadeli
-        # ayrımı korunur); aynı sembol, aynı pencere, kısa bekleme.
-        deneme = 1
-        while (frame is None or len(frame) == 0) and gecici_hata and deneme < _GRAFIK_HATA_DENEME:
-            if _pkg._shutdown_requested:
-                break
-            bekleme = min(2.0 * deneme, 4.0)
-            _pkg.logger.info(
-                "/grafik %s %s geçici sağlayıcı hatası (%s); %.1f sn sonra yeniden denenecek (%d/%d)",
-                sembol, interval, (hata or "")[:120], bekleme, deneme + 1, _GRAFIK_HATA_DENEME,
-            )
-            time.sleep(bekleme)
-            deneme += 1
-            frame, gecici_hata, hata = _pkg.fetch_yfinance_chart_data(
-                sembol,
-                interval,
-                period,
-                frame_validator=adayi_kabul_et,
-                request_context=saglayici_istegi,
-            )
-        if frame is None or len(frame) == 0:
-            neden = str(hata or ("geçici sağlayıcı hatası" if gecici_hata else "boş veri"))
-            return tamamla({"ok": False, "detail": neden, "retryable": bool(gecici_hata)})
-        if _pkg._shutdown_requested:
-            return tamamla({"ok": False, "detail": "bot kapanıyor; gelen veri cache'e yazılmadı"})
-
-        # Test/adapter sağlayıcısının da validator'ı atlaması halinde cache'e
-        # yazmadan önce aynı güvenlik kapısı son kez uygulanır.
-        kontrol = adayi_kabul_et(frame)
-        if not kontrol[0]:
-            return tamamla({"ok": False,
-                            "detail": f"sağlayıcı yanıtı reddedildi: {kontrol[1]}"})
-        ekle = (yonetici.append_gunluk_dataframe(sembol, frame) if baz == "1d"
-                else yonetici.append_dataframe(sembol, frame))
-        if not ekle:
-            return tamamla({"ok": False, "detail": "OHLCV/cache doğrulaması veriyi reddetti"})
-        if baz == "1d":
-            kaydedildi = yonetici.save_gunluk_to_disk(sembol, persist_remote=False)
-        else:
-            kaydedildi = yonetici.save_to_disk(sembol, persist_remote=False)
-
-        provider = str((getattr(frame, "attrs", {}) or {}).get("provider_symbol") or "")
-        birincil = config.yahoo_ticker_for_symbol(sembol)
-        notlar = []
-        if provider and provider != birincil:
-            notlar.append(f"yedek kaynak {provider}; birincil {birincil} ile aynı seri olmayabilir")
-        if not kaydedildi:
-            notlar.append("taze veri bellekte; yerel diske kalıcılaştırılamadı")
-        _pkg.logger.info(
-            "/grafik %s %s cache yenilendi: %d bar, kaynak=%s, kalici=%s",
-            sembol, baz, len(frame), provider or birincil, bool(kaydedildi),
-        )
-        return tamamla({"ok": True, "provider": provider, "period": period,
-                        "bars": len(frame), "persisted": bool(kaydedildi),
-                        "note": "; ".join(notlar)})
-    except Exception as exc:  # sağlayıcı/cache sorunu eski cache'i başarıya yükseltmez
-        _pkg.logger.warning("/grafik %s %s yenilemesi başarısız: %s",
-                            sembol, baz, type(exc).__name__)
-        return tamamla({"ok": False, "detail": f"{type(exc).__name__}"})
+    return _charts._grafik_tazele(sys.modules[__name__], hisse, tf, yonetici, now)
 
 
 def _komut_grafik(arguman: str) -> str:
@@ -2567,129 +1989,12 @@ def _komut_grafik(arguman: str) -> str:
     çalışır. Taze cache okunur; eksik/bayat veri yalnız bu istekte, ortak Yahoo
     pacing kuyruğundan geçerek ve kapanmış mum doğrulamasıyla sınırlı yenilenir.
     """
-    parcalar = (arguman or "").split()
-    if not parcalar:
-        return ("Kullanım: /grafik HISSE [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil]\n"
-                "Örnek: /grafik THYAO 4s sade. TF yazılmazsa 4 TF karesi denenir.")
-    if len(parcalar) > 5:
-        return "Kullanım: /grafik THYAO [1s|2s|4s|1g] [sade|detay] [odak|baglam] [mobil]"
-    hisse = parcalar[0].strip().upper()
-    eslesme = _pkg._GRAFIK_SEMBOL.match(hisse)
-    if not eslesme:
-        return "Geçersiz sembol yazımı. Örnek: /grafik THYAO 4s sade"
-    hisse = eslesme.group(1)
-
-    tf = None
-    sade = None
-    bolge_gorunumu = None
-    mobil = False
-    for secim in parcalar[1:]:
-        secim = secim.strip().lower()
-        if secim in {"odak", "baglam", "bağlam"}:
-            if bolge_gorunumu is not None:
-                return "Bölge görünümü yalnız bir kez seçilebilir: odak veya baglam."
-            bolge_gorunumu = "odak" if secim == "odak" else "baglam"
-            continue
-        if secim == "mobil":
-            if mobil:
-                return "Mobil görünüm yalnız bir kez seçilebilir."
-            mobil = True
-            continue
-        if secim in _pkg._GRAFIK_GORUNUM:
-            if sade is not None:
-                return "Görünüm yalnız bir kez seçilebilir: sade veya detay."
-            sade = _pkg._GRAFIK_GORUNUM[secim]
-            continue
-        if secim in _pkg._GRAFIK_TF:
-            if tf is not None:
-                return "Yalnızca bir zaman dilimi seçin: 1s · 2s · 4s · 1g."
-            tf = _pkg._GRAFIK_TF[secim]
-            continue
-        return (f"Seçenek tanınmadı: {secim}\n"
-                "Zaman: 1s · 2s · 4s · 1g\n"
-                "Görünüm: sade|detay · odak|bağlam · mobil\n"
-                "Örnek: /grafik THYAO 4s sade")
-    tfler = (tf,) if tf else ("1h", "2h", "4h", "1d")
-
-    notifier = _pkg._notifier_ref
-    if notifier is None:
-        return "Telegram gönderimi kapalı: kare üretilemiyor."
-    # KOMUTUN GELDİĞİ SOHBET (2026-10-28): `/grafik` gruptan çağrıldığında
-    # kareler ve sonuç metni o gruba gider; DM'den çağrıldığında eski davranış
-    # (DM) aynen korunur. Yalnız NEGATİF kimlik kabul edilir: grup/supergroup
-    # işaretidir, DM'e (pozitif) ve geçersiz değere asla dosya gönderilmez.
-    komut_sohbeti_fn = getattr(_pkg, "komut_sohbeti", None)
-    hedef_sohbet = str(komut_sohbeti_fn() if callable(komut_sohbeti_fn) else "").strip()
-    try:
-        grup_hedefi = bool(hedef_sohbet) and int(hedef_sohbet) < 0
-    except (TypeError, ValueError):
-        grup_hedefi = False
-    if not grup_hedefi:
-        hedef_sohbet = ""
-    # `enabled` yalnız DM hedefini gösterir. Public-only kurulumda yetkili
-    # grubun /grafik isteği için token yeterlidir; DM hedefi gerekmemeli.
-    if (hedef_sohbet and not getattr(notifier, "token", "")) or (
-        not hedef_sohbet and not getattr(notifier, "enabled", False)
-    ):
-        return "Telegram gönderimi kapalı: kare üretilemiyor."
-    # Tek aktif manuel grafik işi: çakışan TF'ler ve sınırsız thread/kuyruk yok.
-    with _pkg._grafik_is_kilidi:
-        if _pkg._grafik_aktif_is:
-            cakisma = _pkg._grafik_aktif_is["hisse"] == hisse and bool(
-                set(tfler) & set(_pkg._grafik_aktif_is["tfler"]))
-            return ("⏳ Aynı sembol/TF grafik isteği zaten hazırlanıyor." if cakisma else
-                    "⏳ Başka grafik isteği hazırlanıyor; bitince yeniden deneyin.")
-        istek = {"hisse": hisse, "tfler": tfler, "sade": sade,
-                 "gorunum": bolge_gorunumu, "mobil": mobil,
-                 "hedef_sohbet": hedef_sohbet,
-                 "asama": "kabul yanıtı bekleniyor"}
-        _pkg._grafik_aktif_is.update(istek)
-
-    def baslat():
-        try:
-            threading.Thread(target=_pkg._grafik_isi_calistir,
-                             args=(istek, notifier, _pkg._deque_manager_ref),
-                             name="grafik-istegi", daemon=True).start()
-        except Exception:
-            with _pkg._grafik_is_kilidi:
-                _pkg._grafik_aktif_is.clear()
-            raise
-
-    gorunum = (f" · {'sade' if sade else 'detay'} görünüm" if sade is not None else "")
-    gorunum += (" · " + bolge_gorunumu if bolge_gorunumu else "") + (" · mobil" if mobil else "")
-    yer = "bu gruba" if hedef_sohbet else "DM'e"
-    return ArkaPlanYaniti(
-        f"⏳ Grafik isteği alındı, hazırlanıyor: {hisse} · "
-        + "/".join(_tf_kisa(tf) for tf in tfler) + gorunum
-        + f". Hedef yaklaşık 1 dakika; sonuç ve görseller {yer} gelecek.", baslat)
+    return _charts._komut_grafik(sys.modules[__name__], arguman)
 
 
 def _grafik_isi_calistir(istek, notifier, yonetici):
     # Import/bağımlılık/timer kurulumu bile başarısız olsa rezervasyon bırakılmaz.
-    try:
-        _pkg._grafik_isi_yurut(istek, notifier, yonetici)
-    except (Exception, SystemExit) as hata:
-        _pkg.logger.warning("/grafik iş kurulumu başarısız: %s", type(hata).__name__)
-        metin = (f"❌ Grafik isteği tamamlanamadı: {istek['hisse']} · "
-                 f"iş kurulumu/bağımlılık: {type(hata).__name__}")
-        hedef = str(istek.get("hedef_sohbet") or "").strip()
-        gonderdi = False
-        if hedef and hasattr(notifier, "send_to_chat"):
-            try:
-                gonderdi = bool(notifier.send_to_chat(metin, hedef))
-            except Exception as bildirim_hatasi:  # noqa: BLE001 - DM'de de bildirmeyi dene
-                _pkg.logger.warning("/grafik grup hata bildirimi gönderilemedi: %s",
-                                    type(bildirim_hatasi).__name__)
-        if not gonderdi:
-            if hedef:
-                metin = "⚠️ Hata gruba gönderilemedi; bilgi DM'e aktarıldı.\n" + metin
-            try:
-                notifier.send_text(metin)
-            except Exception:  # noqa: BLE001, S110 - en iyi çaba; asıl hata yukarıda loglandı
-                pass
-    finally:
-        with _pkg._grafik_is_kilidi:
-            _pkg._grafik_aktif_is.clear()
+    return _charts._grafik_isi_calistir(sys.modules[__name__], istek, notifier, yonetici)
 
 
 def _grafik_isi_yurut(istek, notifier, yonetici):
@@ -2704,210 +2009,7 @@ def _grafik_isi_yurut(istek, notifier, yonetici):
     pacer'ı üzerinden denenir. Yalnız doğrulanmış kapanmış mumlar manager'a
     eklenir; başarısız/boş/bayat yanıt eski cache'i taze gibi göstermemelidir.
     """
-    import grafik
-    import grafik_uret
-    from secrets_redaction import redact_sensitive_text
-
-    veri_dizini = (yonetici.data_dir if yonetici is not None
-                   else grafik_uret._veri_dizini(None))
-    if yonetici is None:
-        yonetici = _pkg.StockDequeManager(data_dir=veri_dizini)
-    yenileme_durumlari = {}  # istek içinde 1H (1s/2s/4s) ve 1D ayrı ayrı en çok bir kez
-
-    baslangic = time.monotonic()
-    tamam = threading.Event()
-    bildirim_kilidi = threading.Lock()
-    asama = {"ad": "cache yükleme"}
-    ozetler = []
-    basarili = 0
-    # Grup isteği: kareler/sonuç o sohbete. Negatif kimlik şartı `_komut_grafik`te
-    # bir kez uygulanır; burada yalnız taşınır.
-    hedef_sohbet = str(istek.get("hedef_sohbet") or "").strip()
-
-    def durum(ad):
-        asama["ad"] = ad
-        _pkg.logger.info("/grafik %s aşama: %s", istek["hisse"], ad)
-
-    def bildir(metin):
-        try:
-            ok, neden = notifier.send_text(metin)
-            if not ok:
-                _pkg.logger.warning("/grafik durum teslimi başarısız: %s",
-                               redact_sensitive_text(str(neden), getattr(notifier, "token", ""))[:160])
-        except Exception as hata:
-            _pkg.logger.warning("/grafik durum teslimi başarısız: %s", type(hata).__name__)
-
-    def sonuc_bildir(metin):
-        """SONUÇ metni: grup isteğinde gruba, aksi hâlde DM'e (grup hatasında DM'e düşer)."""
-        if hedef_sohbet:
-            try:
-                if bool(notifier.send_to_chat(metin, hedef_sohbet)):
-                    return
-                _pkg.logger.warning("/grafik grup sonuç metni gönderilemedi; DM'e düşülüyor")
-            except Exception as hata:  # noqa: BLE001 - sonuç kaybı olmasın
-                _pkg.logger.warning("/grafik grup sonuç metni hatası: %s", type(hata).__name__)
-            metin = "⚠️ Sonuç gruba gönderilemedi; aşağıdaki bilgi DM'e aktarıldı.\n" + metin
-        bildir(metin)
-
-    def gecikme():
-        with bildirim_kilidi:
-            if not tamam.is_set():
-                metin = (f"⏳ {istek['hisse']}: 1 dakika hedefi aşıldı; "
-                         f"henüz bitmedi. Aşama: {asama['ad']}. Sonuç ayrıca bildirilecek.")
-                if hedef_sohbet and not getattr(notifier, "enabled", False):
-                    sonuc_bildir(metin)  # public-only: DM bulunmadığından gruba bildir
-                else:
-                    bildir(metin)
-
-    zamanlayici = threading.Timer(_pkg._GRAFIK_HEDEF_SN, gecikme)
-    zamanlayici.daemon = True
-    zamanlayici.start()
-    paketler = []        # (tf, yol, caption): kareler TEK albümde gider (metin araya girmez)
-    ozetler = []         # üretilemeyen kareler: albüm başlığına eklenir / yalnız hiç kare yoksa metin
-    try:
-        for tf in istek["tfler"]:
-            durum(f"{_tf_kisa(tf)}: cache tazeliği")
-            hedef = grafik.kare_yolu(istek["hisse"], tf)
-            yol = None
-            baz = "1d" if tf == "1d" else "1h"
-            kaynak = ""
-            try:
-                simdi = _pkg.datetime.now(ISTANBUL_TZ)
-                try:
-                    cache_frame, kaynak = grafik_uret.cerceve_getir(
-                        istek["hisse"], tf, veri_dizini, yonetici=yonetici)
-                except grafik_uret.VeriYok:
-                    cache_frame, kaynak = None, ""
-                cache_tazelik = _grafik_cache_tazelik_durumu(cache_frame, tf, simdi)
-                derin_gunluk_eksik = (
-                    tf == "1d" and not _grafik_derin_gunluk_kaynak_mi(kaynak))
-                if not cache_tazelik["taze"] or derin_gunluk_eksik:
-                    durum(f"{_tf_kisa(tf)}: sınırlı {baz} yenilemesi")
-                    if baz not in yenileme_durumlari:
-                        yenileme_durumlari[baz] = _grafik_tazele(
-                            istek["hisse"], tf, yonetici, now=simdi)
-
-                # Fetch/pacing sürerken kapanış sınırı değişmiş olabilir; son çizim
-                # kapısı her zaman yeniden alınan İstanbul saatini kullanır.
-                simdi = _pkg.datetime.now(ISTANBUL_TZ)
-
-                def tazelik(frame, kaynak):
-                    kontrol = _grafik_cache_tazelik_durumu(frame, tf, simdi)
-                    if not kontrol["taze"]:
-                        yenileme = yenileme_durumlari.get(baz) or {}
-                        ek = ""
-                        if yenileme and not yenileme.get("ok"):
-                            detay = yenileme.get("detail") or "sağlayıcı güncel veri vermedi"
-                            ek = f" Yenileme denemesi: {detay}."
-                        raise grafik_uret.VeriYok(
-                            f"cache eski: son kapanmış mum {frame.index[-1].isoformat()} "
-                            f"({kontrol['aciklama']}). Kaynak: {kaynak}.{ek}")
-
-                sonuc = grafik_uret.kare_uret(
-                    istek["hisse"], tf, zone=True, formasyon_tara=True, yonetici=yonetici,
-                    veri_dizin=veri_dizini,
-                    sade=istek.get("sade"), gorunum=istek.get("gorunum"),
-                    mobil=istek.get("mobil", False),
-                    cikti=hedef, asama=lambda ad: durum(f"{_tf_kisa(tf)}: {ad}"),
-                    tazelik_kontrol=tazelik, simdi=simdi)
-                yol, meta = sonuc.get("yol"), sonuc.get("meta") or {}
-                kaynak = str(sonuc.get("kaynak") or kaynak or "")
-                yenileme = yenileme_durumlari.get(baz) or {}
-                if not yol:
-                    neden = sonuc.get("hata") or " · ".join(meta.get("uyarilar") or []) or "çizim reddi"
-                    if yenileme and not yenileme.get("ok"):
-                        detay = yenileme.get("detail") or "güncel sağlayıcı verisi alınamadı"
-                        if "Yenileme denemesi" not in str(neden):
-                            neden = f"{neden} Yenileme denemesi: {detay}."
-                    neden = redact_sensitive_text(neden, getattr(notifier, "token", ""))
-                    ozetler.append(f"{_tf_kisa(tf)} ✗ {neden}")
-                    continue
-
-                caption = _pkg._kare_altyazisi(istek["hisse"], tf, meta)
-                notlar = str(yenileme.get("note") or "").strip()
-                if yenileme.get("ok") and notlar:
-                    caption += "\n⚠ " + notlar
-                elif (tf == "1d" and yenileme and not yenileme.get("ok")
-                      and kaynak.startswith("resample(1d)")):
-                    caption += "\n⚠ Derin 1g kaynak yenilenemedi; kare mevcut 1s cache'inden türetildi"
-                paketler.append((tf, yol, caption))
-            except grafik_uret.VeriYok as hata:
-                neden = str(hata)
-                yenileme = yenileme_durumlari.get(baz) or {}
-                if yenileme and not yenileme.get("ok"):
-                    detay = yenileme.get("detail") or "güncel sağlayıcı verisi alınamadı"
-                    if "Yenileme denemesi" not in neden:
-                        neden += f" Yenileme denemesi: {detay}."
-                neden = redact_sensitive_text(neden, getattr(notifier, "token", ""))
-                ozetler.append(f"{_tf_kisa(tf)} ✗ {neden or 'veri yok'}")
-                _pkg.logger.warning("/grafik veri yok (%s %s)", istek["hisse"], tf)
-            except (Exception, SystemExit) as hata:
-                ozetler.append(f"{_tf_kisa(tf)} ✗ aşama {asama['ad']}: {type(hata).__name__}")
-                _pkg.logger.warning("/grafik iş hatası (%s %s): %s", istek["hisse"], tf,
-                               type(hata).__name__)
-            finally:
-                if yol is None:
-                    # Yalnız üretilemeyen kare: yazılmış kısmi PNG varsa temizlenir.
-                    try:
-                        os.remove(hedef)
-                    except OSError:
-                        pass
-        basarili = 0
-        if paketler:
-            if ozetler:
-                # Üretilemeyen TF'ler albümün ilk karesinin altına tek satır olarak yazılır.
-                paketler[0] = (paketler[0][0], paketler[0][1],
-                               paketler[0][2] + "\n⚠ " + " · ".join(ozetler))
-            durum(f"albüm: {len(paketler)} kare")
-            # Teslim yolu: grup isteği → `grafik_sohbete_gonder(chat_id=…)`,
-            # DM isteği → eski `grafik_toplu_gonder`. İkisi de dosyaları siler.
-            try:
-                paket_ciftleri = [(y, c) for _t, y, c in paketler]
-                if hedef_sohbet:
-                    sonuc_ok = notifier.grafik_sohbete_gonder(paket_ciftleri,
-                                                              chat_id=hedef_sohbet)
-                else:
-                    sonuc_ok = notifier.grafik_toplu_gonder(paket_ciftleri)
-            except Exception as hata:  # noqa: BLE001 - görsel süreci düşürmesin
-                _pkg.logger.warning("/grafik albüm gönderimi istisna: %s", type(hata).__name__)
-                sonuc_ok = [False] * len(paketler)
-                for _t, y, _c in paketler:
-                    try:
-                        os.remove(y)
-                    except OSError:
-                        pass
-            sonuc_ok = list(sonuc_ok or [])[:len(paketler)]
-            sonuc_ok.extend([False] * (len(paketler) - len(sonuc_ok)))
-            basarili = sum(1 for ok in sonuc_ok if ok)
-            if basarili < len(paketler):
-                ozetler.extend(f"{_tf_kisa(t)} ✗ görsel gönderilemedi" for (t, _y, _c), ok
-                               in zip(paketler, sonuc_ok) if not ok)
-        with bildirim_kilidi:
-            tamam.set()
-            if not paketler or basarili == 0:
-                sonuc_bildir(redact_sensitive_text(
-                    f"❌ Grafik isteği tamamlanamadı: {istek['hisse']} · "
-                    f"{time.monotonic() - baslangic:.1f} sn\n" + "\n".join(ozetler),
-                    getattr(notifier, "token", "")))
-            elif basarili < len(istek["tfler"]):
-                sonuc_bildir(redact_sensitive_text(
-                    f"⚠️ Grafik isteği kısmen tamamlandı: {istek['hisse']} · "
-                    f"{basarili}/{len(istek['tfler'])} kare · "
-                    f"{time.monotonic() - baslangic:.1f} sn\n" + "\n".join(ozetler),
-                    getattr(notifier, "token", "")))
-            else:
-                # Albümün kendisi görsel; hangi hisse/TF olduğunu söyleyen tek
-                # metin mesajı ayrıca gider (2026-10-23 kullanıcı isteği).
-                sonuc_bildir(redact_sensitive_text(
-                    _pkg._grafik_ozet_metni(istek["hisse"], istek["tfler"], basarili,
-                                       time.monotonic() - baslangic, istek),
-                    getattr(notifier, "token", "")))
-            _pkg.logger.info("/grafik %s bitti: %d/%d kare, %.1f sn", istek["hisse"], basarili,
-                        len(istek["tfler"]), time.monotonic() - baslangic)
-    finally:
-        zamanlayici.cancel()
-        with bildirim_kilidi:
-            tamam.set()
+    return _charts._grafik_isi_yurut(sys.modules[__name__], istek, notifier, yonetici)
 
 
 def _grafik_ozet_metni(hisse: str, tfler, adet: int, sure: float,
@@ -2919,142 +2021,32 @@ def _grafik_ozet_metni(hisse: str, tfler, adet: int, sure: float,
     yoktu. Metin iki satırdır ve satır başına 283 px bütçesine sığar; sığmayan
     süs (görünüm seçimleri, süre) sırayla düşer — hisse ve TF listesi kalır.
     """
-    import telegram_measure as _tm
-    modlar = []
-    if istek.get("sade") is True:
-        modlar.append("sade")
-    elif istek.get("sade") is False:
-        modlar.append("detay")
-    if istek.get("gorunum"):
-        modlar.append(str(istek["gorunum"]))
-    if istek.get("mobil"):
-        modlar.append("mobil")
-    tf_listesi = [_tf_kisa(t) for t in tfler]
-    sure_metni = f"{sure:.1f} sn".replace(".", ",")
-    adaylar = [
-        " · ".join(tf_listesi + [f"{adet} kare", sure_metni] + modlar),
-        " · ".join(tf_listesi + [f"{adet} kare"] + modlar),
-        " · ".join(tf_listesi + modlar),
-        " · ".join(tf_listesi),
-    ]
-    ikinci = adaylar[-1]
-    for aday in adaylar:
-        if _tm.genislik(aday) <= _tm.SATIR_BUTCE:
-            ikinci = aday
-            break
-    return f"📈 {hisse} · grafik hazır\n{ikinci}"
+    return _charts._grafik_ozet_metni(sys.modules[__name__], hisse, tfler, adet, sure, istek)
 
 
 def _kare_altyazisi(hisse: str, tf: str, meta: dict) -> str:
     """Albümde mum ETİKETİ yerine gerçek kapanış anını İstanbul saatiyle yaz."""
-    ham_ts = meta.get("son_bar_ts")
-    ts = ""
-    if ham_ts:
-        try:
-            from data import mum_kapanis_ani
-            kapanis = mum_kapanis_ani(ham_ts, tf)
-            ts = kapanis.strftime("%d.%m.%Y %H:%M") + " TSİ" if kapanis is not None else ""
-        except (TypeError, ValueError, OverflowError):
-            ts = ""
-    mum = meta.get("mum_sayisi")
-    parcalar = [hisse, _tf_kisa(tf)]
-    mod = meta.get("mod")
-    if isinstance(mod, dict) and mod.get("sade"):
-        parcalar.append("sade")
-    try:
-        lejant_gizli = max(0, int(meta.get("lejant_atlanan") or 0))
-    except (TypeError, ValueError, OverflowError):
-        lejant_gizli = 0
-    if lejant_gizli:
-        parcalar.append(f"lejant kısaltıldı (+{lejant_gizli})")
-    if mum:
-        parcalar.append(f"{mum} mum")
-    if meta.get("formasyon_ad"):
-        import grafik as _grafik_etiket
-        durum = _grafik_etiket.formasyon_durum_etiketi(meta.get("formasyon_durum"))
-        parcalar.append(f"{meta['formasyon_ad']} ({durum})" if durum
-                        else str(meta["formasyon_ad"]))
-    else:
-        parcalar.append("formasyon yok")
-    if ts:
-        parcalar.append(f"son mum kapanışı {ts}")
-    elif ham_ts:
-        parcalar.append("son mum zamanı bilinmiyor")
-    caption = " · ".join(parcalar)
-    # Manuel grafikte dipnotlar varsayılan olarak PNG'ye basılmaz. Yalnız bu
-    # yeni katmanın kaynak/hizalama uyarısını altyazıda görünür kıl; destek
-    # mesajlarını ve diğer alarm metinlerini değiştirme. Sade modda katman zaten
-    # istenmediğinden uyarı da gösterilmez.
-    if not (isinstance(mod, dict) and mod.get("sade")):
-        for uyari in meta.get("uyarilar") or []:
-            if str(uyari).startswith("Stabil direnç gösterilemedi:"):
-                caption += "\n⚠ " + str(uyari)
-                break
-    return caption
+    return _charts._kare_altyazisi(sys.modules[__name__], hisse, tf, meta)
 
 
 def _komut_tara(arguman: str) -> str:
     """İstenen hisseyi (yoksa evreni) seans saatinden bağımsız analiz eder."""
-    return _pkg._manuel_tarama_istegi("tara", arguman)
+    return _manual_scan._komut_tara(sys.modules[__name__], arguman)
 
 
 def _manuel_tarama_mesaji_gonder(request: dict, mesaj: str, notifier) -> None:
     """Sonucu komutun geldiği hedefe gönder; public hatasında DM'e düşme."""
-    if notifier is None:
-        _pkg.logger.warning("Manuel analiz sonucu gönderilemedi: Telegram yok")
-        return
-    hedef = str(request.get("hedef_sohbet") or "").strip()
-    if hedef:
-        gonder = getattr(notifier, "send_to_chat", None)
-        ok = bool(gonder and gonder(mesaj, hedef))
-    else:
-        yanit = notifier.send_text(mesaj)
-        ok = bool(yanit[0] if isinstance(yanit, tuple) else yanit)
-    if not ok:
-        _pkg.logger.warning("Manuel analiz sonucu istenen sohbete gönderilemedi")
+    return _manual_scan._manuel_tarama_mesaji_gonder(sys.modules[__name__], request, mesaj, notifier)
 
 
 def _manuel_istegi_bitir(request: dict) -> None:
     """Yalnız biten işi çıkar; bu sırada gelen sonraki istekleri koru."""
-    with _pkg._scan_request_lock:
-        if _pkg._scan_job_request is not request:
-            return  # başka bir iş devraldıysa onu temizleme (idempotent)
-        if _pkg._scan_job_queue:
-            setattr(_pkg, "_scan_job_request", _pkg._scan_job_queue.pop(0))
-            _pkg._scan_job_active.set()
-            _pkg._scan_istegi.set()
-        else:
-            setattr(_pkg, "_scan_job_request", None)
-            _pkg._scan_job_active.clear()
-            _pkg._scan_istegi.clear()
+    return _manual_scan._manuel_istegi_bitir(sys.modules[__name__], request)
 
 
 def _manuel_tarama_tamamla(request: dict, result: dict, notifier) -> None:
     """Manuel iş tamamlanınca başlatan isteğe tek final mesajı gönder."""
-    try:
-        if result.get("status") != "tamamlandi":
-            mesaj = (
-                "⚠️ Analiz tamamlanamadı; boş sonuç olarak kaydetmedim.\n"
-                f"Başarıyla hesaplanan: {result.get('processed', 0)}/"
-                f"{result.get('requested', 0)} sembol · hata/atlanan: "
-                f"{result.get('failed', 0)}.\n"
-                f"{_veri_durumu_satiri(result.get('data_asof'), result.get('fresh_fetch'), result.get('requested'), result.get('fetch_failures'), result.get('oldest_bar_age_minutes'))}\n"
-                "Ayrıntı için bot logundaki ilk 'tarama hatası' kaydına bakın."
-            )
-        elif request.get("tip") == "panel":
-            mesaj = _pkg._panel_raporu(request.get("arguman", ""), tamamlandi=True)
-        else:
-            filt = request.get("arguman", "")
-            mesaj = _pkg._komut_formasyonlar(filt, tamamlandi=True)
-            mesaj = (f"✅ Tarama tamamlandı: {result.get('processed', 0)}/"
-                     f"{result.get('requested', 0)} sembol.\n"
-                     f"{_veri_durumu_satiri(result.get('data_asof'), result.get('fresh_fetch'), result.get('requested'), result.get('fetch_failures'), result.get('oldest_bar_age_minutes'))}\n"
-                     + mesaj)
-        _manuel_tarama_mesaji_gonder(request, mesaj, notifier)
-    except Exception as exc:
-        _pkg.logger.error("Manuel analiz sonucu Telegram'a gönderilemedi: %s", exc, exc_info=True)
-    finally:
-        _manuel_istegi_bitir(request)
+    return _manual_scan._manuel_tarama_tamamla(sys.modules[__name__], request, result, notifier)
 
 
 def _komut_oneri_cevabi(cevap: str) -> str:
@@ -3478,71 +2470,12 @@ def _telegram_webhook_isle(guncelleme):
 
 def _istek_tam_evrende_tamamlandi(result: dict, evren_boyutu: int = None) -> bool:
     """Başarılı tam manuel analiz, aynı kapanış için otomatik taramayı karşılar."""
-    toplam = len(_pkg.ACTIVE_STOCKS) if evren_boyutu is None else int(evren_boyutu)
-    return bool(
-        (result or {}).get("status") == "tamamlandi"
-        and (result or {}).get("requested") == toplam
-    )
+    return _manual_scan._istek_tam_evrende_tamamlandi(sys.modules[__name__], result, evren_boyutu)
 
 
 def _calistir_istek_taramasi(deque_manager, lifecycle_manager, notifier) -> bool:
     """Sıradaki taze isteği ana döngüde, seans saatinden bağımsız çalıştır."""
-    while True:
-        with _pkg._scan_request_lock:
-            request = _pkg._scan_job_request
-            if not request:
-                _pkg._scan_istegi.clear()
-                _pkg._scan_job_active.clear()
-                return False
-            bekleme = time.monotonic() - request.get("istek_monotonic", time.monotonic())
-            if bekleme <= _MANUEL_TARAMA_BEKLEME_SN:
-                request["basladi"] = True
-                _pkg._scan_job_active.set()
-                _pkg._scan_istegi.clear()
-                break
-        # Çok geç kalan işi yeni ve güncel bir istekmiş gibi çalıştırma. Sıradaki
-        # işlere geçmeden önce sahibine açıkça haber ver; ağ I/O kilit dışında.
-        try:
-            _manuel_tarama_mesaji_gonder(
-                request,
-                f"⌛ /{request.get('tip', 'tara')} isteği sırada 30 dakikayı aştı; "
-                "çalıştırılmadı. Güncel analiz için komutu yeniden gönderin.",
-                notifier,
-            )
-        except Exception as exc:
-            _pkg.logger.warning("Süresi dolan analiz isteği bildirilemedi: %s", exc)
-        finally:
-            _manuel_istegi_bitir(request)
-    try:
-        try:
-            result = _pkg.scan_all_stocks(
-                deque_manager,
-                lifecycle_manager,
-                notifier,
-                manuel=True,
-                stocks=request.get("hisseler"),
-                send_alerts=False,
-            )
-        except Exception as exc:
-            _pkg.logger.error("İstenen analiz çalışırken hata verdi: %s", exc, exc_info=True)
-            adet = len(request.get("hisseler") or [])
-            try:
-                result = _pkg._analiz_hatasi_kaydi(exc, adet, "istenen analiz")
-            except Exception as kayit_hatasi:
-                # Hata kaydı da bozulsa iş ve takip eden sıra kilitli kalmamalı.
-                _pkg.logger.error("Analiz hata kaydı oluşturulamadı: %s", kayit_hatasi, exc_info=True)
-                result = {"status": "basarisiz", "requested": adet, "processed": 0, "failed": adet}
-                setattr(_pkg, "last_run_stats", dict(result))
-                try:
-                    _pkg._live_state.fail_scan("İstenen analiz tamamlanamadı", istek_hisse=adet)
-                except Exception as durum_hatasi:
-                    _pkg.logger.error("Analiz hata durumu işaretlenemedi: %s", durum_hatasi)
-        _pkg._manuel_tarama_tamamla(request, result or {}, notifier)
-        return True
-    finally:
-        # Tamamlama metni/hata kaydı beklenmedik biçimde çökerse de kuyruk ilerler.
-        # Normal yolda _manuel_tarama_tamamla bunu zaten yapmıştır (idempotent).
-        _manuel_istegi_bitir(request)
+    return _manual_scan._calistir_istek_taramasi(sys.modules[__name__], deque_manager, lifecycle_manager, notifier)
 
 
 def _bekle_veya_tarama(seconds: float) -> bool:
@@ -3551,13 +2484,6 @@ def _bekle_veya_tarama(seconds: float) -> bool:
     Neden: ana döngü 5 dakikaya kadar uyuyor. Elle tarama isteği geldiğinde
     uykuyu beklemek yerine hemen taramaya geçilir (komut 5 dk askıda kalmasın).
     """
-    bitis = time.monotonic() + seconds
-    while not _pkg._shutdown_requested:
-        kalan = bitis - time.monotonic()
-        if kalan <= 0:
-            return False
-        if _pkg._scan_istegi.wait(min(kalan, 1.0)):
-            return True
-    return False
+    return _manual_scan._bekle_veya_tarama(sys.modules[__name__], seconds)
 
 

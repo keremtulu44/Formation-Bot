@@ -2,6 +2,8 @@
 
 > **Güncelleme:** 2026-12-10 — Dizin ağacı güncel kaynak dosyalarına göre gözden geçirildi. Git tarafından izlenen kök dosya sayısı **58**; statik import haritasında **632 Python dosyası / 2.345 yerel import bağı** var (`python scripts/dosya_haritasi.py --check`). Harita import ilişkilerini gösterir; dinamik çağrı veya çalışma zamanı teslim kanıtı değildir.
 
+**Dosya/veri nitelendirmesi (12 Aralık 2026):** [Envanter, kritik veri akışları ve kayıp riskleri](mimari/NITELENDIRME.md). Otomatik etiketler ön sınıflandırmadır; silme/taşıma kararı değildir.
+
 ## Üst Düzey Dizin Ağacı
 
 ```text

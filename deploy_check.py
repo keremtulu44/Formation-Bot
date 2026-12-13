@@ -48,14 +48,14 @@ from urllib.parse import urlsplit
 from secrets_redaction import redact_sensitive_text
 from grafik_ayar import GRAFIK_ACIK_DEGERLER, GRAFIK_KAPALI_DEGERLER, otomatik_grafik_acik
 
+from operations.doctor import local as _doctor_local, graphics as _doctor_graphics
+from operations.doctor.report import DoctorReport, OK, WARN, FAIL
+
 REPO_ROOT = Path(__file__).resolve().parent
 DEFAULT_API_WRAPPER_BASE_URL = "https://apiwrapper.onrender.com"
 
-OK = "OK  "
-WARN = "UYARI"
-FAIL = "HATA"
-
-_sayac = {OK: 0, WARN: 0, FAIL: 0}
+_rapor = DoctorReport()
+_sayac = _rapor.counts
 
 
 def _kisa(metin: str, sinir: int = 180, *secrets: str) -> str:
@@ -85,19 +85,13 @@ def _guvenli_url_kaynagi(url: str) -> str:
 
 
 def satir(seviye: str, baslik: str, detay: str = "") -> None:
-    _sayac[seviye] = _sayac.get(seviye, 0) + 1
-    isaret = {OK: "✅", WARN: "⚠️ ", FAIL: "❌"}[seviye]
-    metin = f"{isaret} [{seviye}] {baslik}"
-    if detay:
-        metin += f"\n           {detay}"
-    print(metin)
+    # Eski _sayac yeniden-ataması da aynı rapora bağlanır.
+    _rapor.counts = _sayac
+    _rapor.satir(seviye, baslik, detay)
 
 
 def bolum(baslik: str) -> None:
-    print()
-    print("=" * 72)
-    print(baslik)
-    print("=" * 72)
+    _rapor.bolum(baslik)
 
 
 def _anahtari_temizle(deger) -> str:
@@ -232,124 +226,13 @@ def supabase_basliklari(service_key: str) -> dict:
 
 
 def kontrol_repo() -> None:
-    bolum("1) REPO TARAFI")
-
-    pyver = REPO_ROOT / ".python-version"
-    if pyver.exists():
-        icerik = pyver.read_text(encoding="utf-8").strip()
-        if icerik.startswith("3.12"):
-            satir(OK, f".python-version = {icerik}", "Render bu dosyayı okur (varsayılan 3.14'te pandas derlenemez).")
-        else:
-            satir(WARN, f".python-version = {icerik}", "3.12 önerilir: pandas 2.2.2 / numpy 1.26.4 için cp312 tekerleği var.")
-    else:
-        satir(FAIL, ".python-version yok",
-              "Render varsayılanı Python 3.14 olur ve 'pip install' pandas'ı kaynaktan derlemeye çalışıp patlar.")
-
-    req = REPO_ROOT / "requirements-deploy.txt"
-    kurucu = REPO_ROOT / "scripts" / "install_deploy_dependencies.sh"
-    build_komutu = "bash scripts/install_deploy_dependencies.sh"
-    if not req.exists() or not kurucu.exists():
-        satir(FAIL, "Canlı bağımlılık dosyası veya kurucusu yok", f"Build Command: {build_komutu}")
-    else:
-        # Yorumlarda geçen isimler gerçekten kurulacak bağımlılık sayılmamalı.
-        gereksinimler = [s.split("#", 1)[0].strip() for s in req.read_text(encoding="utf-8").splitlines()]
-        for paket in ("pandas", "numpy", "yfinance"):
-            if any(re.match(rf"^{paket}(?:\[|[<>=!~;@\s]|$)", s, re.IGNORECASE) for s in gereksinimler):
-                satir(OK, f"canlı requirements içinde {paket} var")
-            else:
-                satir(FAIL, f"canlı requirements içinde {paket} bulunamadı",
-                      "Zorunlu doğrudan bağımlılık canlı kurulum dosyasına eklenmeli.")
-        if any(re.match(r"^borsapy(?:\[|[<>=!~;@\s]|$)", s, re.IGNORECASE) for s in gereksinimler):
-            satir(WARN, "canlı requirements borsapy içeriyor",
-                  "borsapy ağır Rust/C zinciri getirir; repo kodu import etmiyor -> çıkarın.")
-        satir(OK, f"Önerilen Build Command: {build_komutu}",
-              "Start: python main.py. requirements.txt tarihsel replay içindir; mevcut Dashboard ayarını doğrulayın.")
-
-    wf = REPO_ROOT / ".github" / "workflows" / "keepalive.yml"
-    if wf.exists():
-        icerik = wf.read_text(encoding="utf-8")
-        cron_ok = '"*/5 * * * *"' in icerik or "*/5 * * * *" in icerik
-        satir(OK, "keep-alive iş akışı var (.github/workflows/keepalive.yml)",
-              ("cron */5" if cron_ok else "cron beklenenden farklı")
-              + "; gerçek ping sıklığı garanti değildir. scripts/keepalive_audit.py ile gözlemleyin.")
-    else:
-        satir(WARN, "keep-alive iş akışı yok",
-              "Render Free 15 dk hareketsizlikte uyuyabilir; bağımsız izleme/uyandırma gerekir.")
-
-    ci = REPO_ROOT / ".github" / "workflows" / "ci.yml"
-    if ci.exists():
-        satir(OK, "CI iş akışı var (.github/workflows/ci.yml)",
-              "Python 3.12 + kurulum + /health duman testi koşar; deploy kapısı için Render Dashboard ayarını doğrulayın.")
-
-    data_dir = REPO_ROOT / "bot_data"
-    if data_dir.is_dir():
-        hisseler = sorted({p.stem for p in data_dir.glob("*.json") if not p.stem.endswith("_gunluk")})
-        if hisseler:
-            satir(OK, f"yerel önbellek: {len(hisseler)} sembol (bot_data/)",
-                  "Seed ilk açılışı hızlandırabilir. Yeni OHLCV ve genel durum geçici diskte tutulur; "
-                  "dar not/teslim/piyasa yorumu yedekleri ayrı ayarlanır.")
-        else:
-            satir(WARN, "bot_data boş", "İlk açılışta tüm evren (hisse + endeks + makro) Yahoo'dan çekilir; "
-                   "birkaç dakika sürer.")
-    else:
-        satir(WARN, "bot_data/ yok", "İlk açılışta tüm evren Yahoo'dan indirilir.")
-
-    stabil_kaynak = REPO_ROOT / "domain_engines" / "05_stabil.txt"
-    if stabil_kaynak.exists():
-        import hashlib
-        stabil_sha = hashlib.sha256(stabil_kaynak.read_bytes()).hexdigest()
-        beklenen_sha = "649896d2ba5860e7c1637e8e7aaae79f8b4574d6de331de7eb53e93f163e6a5e"
-        if stabil_sha == beklenen_sha:
-            satir(OK, "Stabil sertifikalı kaynak doğrulandı (domain_engines/05_stabil.txt)")
-        else:
-            satir(FAIL, "domain_engines/05_stabil.txt SHA256 uyuşmuyor",
-                  f"beklenen {beklenen_sha[:12]}…, bulunan {stabil_sha[:12]}…")
-    else:
-        satir(FAIL, "domain_engines/05_stabil.txt bulunamadı",
-              "Stabil destek motoru sertifikalı kaynak dosyası olmadan çalışmamalıdır.")
+    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
+    return _doctor_local.kontrol_repo(sys.modules[__name__])
 
 
 def kontrol_bagimlilik_guvenligi() -> None:
-    """Bilinen duyurular için bu Python ortamındaki asgari sürümleri denetle.
-
-    Bu, genel bir zafiyet taraması veya uzaktaki Render sürümünü ölçen kontrol
-    değildir. Kurulum araçlarının eksikliği bile bot çalışmasını durdurmaz, bu
-    nedenle tüm bulgular uyarı olarak raporlanır.
-    """
-    print("\nPaket sürümleri yalnız bu Python ortamı içindir; Render build logunu (veya varsa Shell'i) kontrol edin.")
-    try:
-        from packaging.version import InvalidVersion, Version
-    except ImportError:
-        satir(WARN, "Paket sürümleri karşılaştırılamadı", "packaging kurulu değil; canlı kurucuyu çalıştırın.")
-        return
-
-    asgari = {
-        "requests": "2.33.0",
-        "python-dotenv": "1.2.2",
-        "pytest": "9.0.3",
-        "pip": "26.2",
-        "setuptools": "84.1.0",
-        "soupsieve": "4.0.0",
-    }
-    for paket, minimum in asgari.items():
-        try:
-            kurulu = metadata.version(paket)
-        except metadata.PackageNotFoundError:
-            satir(WARN, f"{paket} bu ortamda kurulu değil", "Dağıtım kurulumunu ve ortamı doğrulayın.")
-            continue
-        try:
-            eski = Version(kurulu) < Version(minimum)
-        except InvalidVersion:
-            satir(WARN, f"{paket} sürümü karşılaştırılamadı", "Paket sürümünü ve kurulumu elle doğrulayın.")
-            continue
-        if eski:
-            ipucu = f"En az {minimum}; canlı kurulum: bash scripts/install_deploy_dependencies.sh"
-            if paket == "soupsieve":
-                ipucu += "; Soup Sieve 4.x için Python 3.11.5+ gerekir, deploy hedefi 3.12'dir"
-            satir(WARN, f"{paket} {kurulu}: bilinen duyurular için eski sürüm", ipucu)
-        else:
-            satir(OK, f"{paket} {kurulu}: bilinen asgari sürüm karşılanıyor",
-                  "Bu kontrol tüm güvenlik açıklarını taramaz.")
+    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
+    return _doctor_local.kontrol_bagimlilik_guvenligi(sys.modules[__name__])
 
 
 def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
@@ -915,108 +798,21 @@ def _webhook_adres_gizle(url: str, token: str = "") -> str:
 
 
 def _direnc_dumanini_raporla(meta: dict, token: str = "", chat_id: str = "") -> None:
-    """PNG varlığını direnç katmanının hazır/çizilmiş olmasıyla karıştırma."""
-    cizgiler = meta.get("cizgiler")
-    katman = cizgiler.get("stabil_direnc") if isinstance(cizgiler, dict) else None
-    if not isinstance(katman, dict):
-        satir(WARN, "Stabil direnç durumu raporlanmadı",
-              "PNG üretilmesi katmanın hazır veya çizilmiş olduğunu kanıtlamaz.")
-    elif katman.get("hazir") is not True:
-        durum = _kisa(katman.get("durum") or "bilinmiyor", 100, token, chat_id)
-        neden = _kisa(katman.get("neden") or "belirtilmemiş", 100, token, chat_id)
-        satir(WARN, "Stabil direnç bu karede hazır değil",
-              f"durum: {durum} · neden: {neden}; kaynak/kadraj ve sade görünümü kontrol edin.")
-    elif katman.get("cizildi") is not True:
-        satir(WARN, "Stabil direnç hazır ama bu karede çizilmedi",
-              "Seviye kadraj dışında veya gösterim kısıtlı olabilir; başka örneği de kontrol edin.")
-    else:
-        satir(OK, "Stabil direnç bu karede çizildi",
-              "Bu tek örnek diğer semboller, canlı teslim veya veri tazeliğini kanıtlamaz.")
+    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
+    return _doctor_graphics._direnc_dumanini_raporla(sys.modules[__name__], meta, token, chat_id)
 
 
 def kontrol_grafik(token: str, chat_id: str, mesaj_gonder: bool, *,
                    hisse: str = "AKBNK", tf: str = "4h",
                    public_hedef: str = "") -> None:
-    """Grafik katmanının canlı dumanı (G4): kare üret, isteğe bağlı gönder.
-
-    Neden `deploy_check` içinde: alarm kareleri `TELEGRAM_GRAFIK=alarm` ile açılıyor
-    ve tek hata kaynağı (matplotlib yok / önbellek boş / 413 boyut / yanlış chat)
-    log'da kayboluyor. Bu kontrol hepsini tek bakışta ayırıyor. Çizim **yalnız
-    önbellekten** veri okur — canlı çekme yapmaz (§4), bu yüzden ilk tarama
-    öncesi „veri yok" normaldir (UYARI, hata değil).
-    """
-    bolum("2c) GRAFİK KARESİ DUMANI")
-    try:
-        import grafik  # noqa: F401
-        import matplotlib  # noqa: F401
-        satir(OK, f"Grafik katmanı import edildi (matplotlib {matplotlib.__version__})")
-    except Exception as exc:  # noqa: BLE001
-        satir(FAIL, "Grafik katmanı yüklenemedi",
-              f"{type(exc).__name__}: {_kisa(exc, 160, token, chat_id)} · "
-              "`bash scripts/install_deploy_dependencies.sh` (matplotlib 3.11.x) sonra yeniden başlat.")
-        return
-    if not mesaj_gonder and not otomatik_grafik_acik(os.environ.get("TELEGRAM_GRAFIK")):
-        satir(OK, "Otomatik alarm grafikleri kapalı", "/grafik komutu yine çalışır. "
-              "Fotoğraf göndermeyi denemek için: --grafik-test --send-test-message")
-    # Her doktor koşusu kendine ait dizin kullanır; sabit /tmp/grafik_*.png
-    # başka kullanıcı/koşuyla çakışabilir ve eski bir kareye güvenilemez.
-    import tempfile
-
-    try:
-        gecici = tempfile.TemporaryDirectory(prefix="formation-doctor-")
-    except OSError as exc:
-        satir(FAIL, "Grafik geçici dizini kullanılamadı", _kisa(exc, 160, token, chat_id))
-        return
-    with gecici as dizin:
-        _kontrol_grafik_uretim(token, chat_id, mesaj_gonder, hisse, tf, public_hedef, dizin)
+    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
+    return _doctor_graphics.kontrol_grafik(sys.modules[__name__], token, chat_id, mesaj_gonder, hisse=hisse, tf=tf, public_hedef=public_hedef)
 
 
 def _kontrol_grafik_uretim(token: str, chat_id: str, mesaj_gonder: bool,
                            hisse: str, tf: str, public_hedef: str, dizin: str) -> None:
-    """Doktor karesini izole dizine üret; çağıran dizini gönderimden sonra siler."""
-    try:
-        import grafik_uret
-
-        sonuc = grafik_uret.kare_uret(hisse, tf, zone=True, cikti=str(Path(dizin) / "kare.png"))
-    except SystemExit as exc:               # `_cerceve_yukle` uyumluluğu
-        satir(WARN, "Kare çizilmedi", f"{_kisa(exc, 160, token, chat_id)} · "
-              "ilk tarama öncesi önbellek boş olabilir (normal).")
-        return
-    except Exception as exc:  # noqa: BLE001
-        satir(FAIL, "Kare üretimi çöktü", f"{type(exc).__name__}: {_kisa(exc, 160, token, chat_id)}")
-        return
-    if not sonuc.get("yol"):
-        satir(WARN, "Kare çizilmedi",
-              " · ".join((sonuc.get("meta") or {}).get("uyarilar") or [])
-              or sonuc.get("hata") or "neden bilinmiyor")
-        return
-    meta = sonuc.get("meta") or {}
-    kb = float(meta.get("png_kb") or 0)
-    satir(OK, f"Kare üretildi: {hisse} {tf} · {meta.get('mum_sayisi')} mum · {kb} KB · "
-              f"{meta.get('sure_ms')} ms · kaynak: {sonuc.get('kaynak')}",
-          "Boyut tavanı 500 KB (§6.3); eksik katman varsa kartta da yoktur.")
-    eksik = list(meta.get("eksik_katmanlar") or [])
-    if eksik:
-        satir(WARN, "Karede eksik katman var", " · ".join(str(x) for x in eksik))
-    _direnc_dumanini_raporla(meta, token, chat_id)
-    if kb > 500:
-        satir(FAIL, "Kare Telegram boyut riskinde", f"{kb} KB > 500 KB — kadrajı küçült "
-              "(GRAFIK_MUM_MAKS) veya bölge/şerit katmanlarını kapat.")
-    if not mesaj_gonder:
-        satir(OK, "Fotoğraf gönderilmedi", "Denemek için: --grafik-test --send-test-message")
-        return
-    teslim_hedefi = chat_id or public_hedef
-    if not (token and teslim_hedefi):
-        satir(FAIL, "token/teslim hedefi yok", "sendPhoto denenemedi.")
-        return
-    from transport.telegram import foto_gonder
-
-    ok, aciklama = foto_gonder(sonuc["yol"], chat_id=teslim_hedefi, token=token,
-                               caption=f"{hisse} · {tf} · kurulum dumanı")
-    if ok:
-        satir(OK, "sendPhoto kabul edildi", "Telegram medya akışı çalışıyor (caption + foto).")
-    else:
-        satir(FAIL, "sendPhoto reddedildi", _kisa(aciklama, 160, token, chat_id))
+    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
+    return _doctor_graphics._kontrol_grafik_uretim(sys.modules[__name__], token, chat_id, mesaj_gonder, hisse, tf, public_hedef, dizin)
 
 
 def kontrol_telegram_yol(token: str, webhook_secret_tanimli: bool, *,
