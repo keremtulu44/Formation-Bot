@@ -1,6 +1,15 @@
 # Araştırma Dizini (`docs/arastirma/`)
 
-> **Güncelleme:** 2026-12-06 — Geçmiş ölçümlerin tamamı [REPLAY_ANA_DERLEMESI.md](REPLAY_ANA_DERLEMESI.md) içinde toplandığı için ara/geçersiz tarihli taslaklar temizlendi; yalnızca aktif referanslar, canlı kodun atıf yaptığı belgeler, Stabil temel belgeleri ve Aralık 2026 hafta sonu araştırma çıktıları korundu.
+> **Okuma ilkesi (12 Aralık 2026):** Eski planlar sırf eski oldukları için tutulmaz. Özgün karar, sonuç, ders veya açık iş taşıyan içerik korunur; yerine geçen belgeye eksiksiz aktarılmış tekrarlar kaldırılır. Ham replay kanıtı ve test girdisi, özet belgeden ayrı tutulur. Bu ilke bütün dizinin tek tek denetlendiği anlamına gelmez.
+
+## Nasıl okunmalı?
+
+1. **Bir konuyu anlamak için:** konu rehberi veya kısa bulgu/karar özeti. Hafta sonu konusu için [tek okuma noktası](HAFTA_SONU_ARASTIRMA.md).
+2. **Sayıyı sorgulamak için:** aynı belgenin yöntem/kanıt ekleri; kapsam ve kontrol grubunu atlama.
+3. **Yeniden üretmek için:** bağlantılı manifest, ham çıktı ve üretici kod. Bunları günlük okuma listesine yükleme.
+4. **Plan okumak için:** yalnız açık iş veya özgün tasarım kararı varsa. Tamamlanmış talimatları yeni iş gibi takip etme.
+
+Diğer konuların aynı düzene geçirilmesi henüz tamamlanmadı.
 
 ## Temel Referans Belgeleri
 
@@ -40,9 +49,8 @@
 
 | Belge | İçerik |
 |---|---|
-| [HAFTA_SONU_UYGULAMA_PLANI.md](HAFTA_SONU_UYGULAMA_PLANI.md) | Domain destekli hafta sonu analizi uygulama planı |
-| [HAFTA_SONU_47_SORU_SONUC_2026-12-04.md](HAFTA_SONU_47_SORU_SONUC_2026-12-04.md) | 47 sorunun araştırma envanteri ve keşif sonuçları |
-| [HAFTA_SONU_16_OLAY_REPLAY_2026-12-04.md](HAFTA_SONU_16_OLAY_REPLAY_2026-12-04.md) | 16 olay fikri — 5 seans öncesi / 5 seans sonrası replay |
+| [HAFTA_SONU_UYGULAMA_PLANI.md](HAFTA_SONU_UYGULAMA_PLANI.md) | Ürün sözleşmesi, tarihsel uygulama kaydı ve açık üretim kapıları; tamamlandı sayılmaz |
+| [HAFTA_SONU_ARASTIRMA.md](HAFTA_SONU_ARASTIRMA.md) | Önce kısa sonuç ve dersler; sonra 16 olay + 47 sorunun kayıpsız kanıt ekleri |
 
 ## Veri ve Koşu Çıktı Klasörleri
 
