@@ -14,7 +14,7 @@ Repo bağımlılıklarını kurulu Python ortamında:
 python scripts/diagnostics/ai_prompt_sample.py BIMAS \
   --as-of 2026-09-25T18:30:00+03:00 \
   --main-tf 4h --research-mode retrospective \
-  --output docs/arastirma/ai_prompt_ornekleri/BIMAS_yeni.txt
+  --output var/ai-prompt/BIMAS_yeni.txt
 ```
 
 `--output` verilmezse prompt stdout'a yazılır. Mevcut bir dosyanın üzerine
@@ -41,12 +41,11 @@ veri veya geçmişte gerçekleşmiş alarm değildir. Kullanıcının son karar�
 örnekteki grafikte görünmeyen iç olaylar güncel grafik verisine geri eklenmez;
 replay ve araştırma ayrı etiketlenir ve araştırma zamanlaması korunur.
 
-Üç önceki v8 örnek prompt (referans kaydı sonrası talimat güncellendiği için
-güncel çıktı ile karakter karakter aynı değildir; AI yorumu değildir):
-
-- `ai_prompt_ornekleri/BIMAS_2026-09-25_v8.txt`
-- `ai_prompt_ornekleri/ALARK_2026-09-25_v8.txt`
-- `ai_prompt_ornekleri/PETKM_2026-09-25_v8.txt`
+Saklanan iki tarihsel metin `ALARK_2026-09-25_denge_v3.txt` ve
+`BIMAS_2026-09-25_denge_v3.txt` dosyalarıdır; regresyon testleri bunları okur.
+Önceki v8/kompakt örnekler silindi, Git `dc08d55` sürümünde bulunabilir.
+Bu belgenin sonraki tarihsel ölçüm bölümlerindeki eski dosya adları mevcut
+örnek envanteri değildir. Yeni örnekler `var/` altında üretilir.
 
 Bunlar 25 Eylül 2026 yerel cache kesitleridir, güncel fiyat veya gerçek
 alarm değildir. `retrospective` modundadır; sonradan üretilen araştırmalar

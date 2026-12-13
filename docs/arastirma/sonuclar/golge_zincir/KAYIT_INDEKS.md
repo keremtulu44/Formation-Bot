@@ -56,3 +56,14 @@ python -m research.golge_kapi --olcum <dizin>/olcum/olcum_ozet.json --cikti <diz
 
 `kapi_karari_faz9b1.json` + `olcum_faz8/` (2026-11-11 öncesi) bu dizinde;
 kaynak belgeleri sızıntı şeritlidir (bkz. §8 + GEÇERSİZ KAYNAK şeridi).
+
+## Saklama kapsamı güncellemesi — 12 Aralık 2026
+
+Yukarıdaki tablo/pasaportlar özgün koşu kaydıdır; artık tam çıktı seti depoda
+tutulmuyor. B4-176 için işlem ve kör-baz CSV satırları kaldırıldı; kapı, pasaportlu
+ölçüm özeti ve koşu özeti kaldı. Baz176 girdileri ve araçların kullandığı faz8
+planı korundu. Eski faz6/faz7h20 işlem tabloları ve bazı ara kapı/koşu özetleri
+Git `dc08d55` sürümünde bulunur. Dolayısıyla her dizinde bütün CSV'lerin bulunduğu
+ve eski komutun bugünkü dosyalarla eksiksiz tekrar üretileceği varsayılmamalı.
+Domain incelemeleri, ok/harita zamanlama ve eşleşmeler silinmedi. Audit sonrası
+baz/B4 kapılarının GEÇMEDİ sonucu korunur; çalışma başarılı strateji diye sunulmaz.

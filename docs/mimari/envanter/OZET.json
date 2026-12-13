@@ -1,5 +1,5 @@
 {
-  "kume_sayisi": 81,
+  "kume_sayisi": 80,
   "eslesmeyen_dosyalar": [],
   "kok_inceleme_kuyrugu": [
     "operations/__init__.py",
@@ -11,15 +11,15 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 1920,
+  "semantik_onay_bekleyen": 1869,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 1920,
+  "dosya_sayisi": 1869,
   "roller": {
     "arac_betigi": 84,
-    "arastirma_kanit_veya_fixture": 266,
+    "arastirma_kanit_veya_fixture": 248,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
-    "belge": 174,
+    "belge": 141,
     "seed_veri": 28,
     "tarihsel_veri": 723,
     "test": 288,
@@ -33,10 +33,6 @@
     [
       "docs/arastirma/hafta_sonu_47_soru_2026_12_04/hacim_0930.json",
       "docs/arastirma/hafta_sonu_domain_ilk_kosu/hacim_0930.json"
-    ],
-    [
-      "docs/arastirma/sonuclar/golge_zincir/kapi_karari.json",
-      "docs/arastirma/sonuclar/golge_zincir/kapi_karari_faz8.json"
     ],
     [
       "docs/arastirma/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",

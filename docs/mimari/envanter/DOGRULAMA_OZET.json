@@ -1,14 +1,14 @@
 {
-  "dosya_sayisi": 1920,
+  "dosya_sayisi": 1869,
   "sonuclar": {
-    "gecti": 1687,
+    "gecti": 1636,
     "uyari": 228,
     "uretilmis_envanter": 5
   },
   "python_surum": "3.11.2",
   "ohlc_satir_toplam": 1477908,
-  "csv_satir_toplam": 3016777,
-  "yerel_inline_link_toplam": 566,
+  "csv_satir_toplam": 2771982,
+  "yerel_inline_link_toplam": 567,
   "kontrol_uyarilari": {
     "bar_sifir_hacim": 227,
     "bar_ohlc_geometri": 1,

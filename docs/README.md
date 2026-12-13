@@ -4,14 +4,14 @@
 
 ## Son düzen ve sayım — 12 Aralık 2026
 
-**440 dosya: 124 Markdown, 10 PNG ve 306 diğer dosya.** Sayım Git'te izlenen,
+**389 dosya: 124 Markdown, 10 PNG ve 255 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
 
 | Konu/dizin | Toplam dosya | Markdown | Rol |
 |---|---:|---:|---|
-| `arastirma/` | 354 | 70 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
+| `arastirma/` | 303 | 70 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
 | `gorseller/` | 30 | 8 | 10 PNG, 12 JSON ve 8 açıklama; tek ana galeri |
 | `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
 | `mimari/` | 18 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
@@ -20,7 +20,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök | 2 | 2 | Bu giriş ve YAPI.md |
-| **Toplam** | **440** | **124** | |
+| **Toplam** | **389** | **124** | |
 
 **Son yerel doğrulama:** tam pytest 6.609 geçti / 43 atlandı / 0 başarısız (20 dk 27 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
@@ -45,7 +45,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 - Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
 - Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
 - 234 PNG kaldırıldı; yalnız [10 örneklik sistem galerisi](gorseller/README.md) kaldı. Tarihsel ölçüm ve kaynak kayıtları korundu.
-- Başlangıç 687 dosyadan **440'a**: net **247 dosya azalma**, Markdown **137 → 124**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+- Başlangıç 687 dosyadan **389'a**: net **298 dosya azalma**, Markdown **137 → 124**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
 
 **Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
 olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici
@@ -138,3 +138,5 @@ yedeklerin çalıştığı bu belge temizliğiyle kanıtlanmış değildir.
 - **Örnek görsel galerileri (`docs/gorseller/`):**
   - `docs/gorseller/ornek_kartlar/` — 4 örnek kart PNG'si (eski kök `ornek_gorseller/`)
   - [ornek_galeri](gorseller/ornek_galeri/README.md) · [ok_ozet_2026_11_08](gorseller/ok_ozet_2026_11_08/README.md) · [ok_egitim_lejant_2026_11_08](gorseller/ok_egitim_lejant_2026_11_08/README.md) · [ok_cizgi_ikinci_tur_2026_11_08](gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md) · [sag_serit_2026_11_09](gorseller/sag_serit_2026_11_09/README.md) · [stabil_son_degisim](gorseller/stabil_son_degisim/README.md) · [gercek_veri_denetimi_2026_10_16](gorseller/gercek_veri_denetimi_2026_10_16/README.md)
+
+**Gölge/AI ayıklaması:** 18 işlem/ara faz çıktısı ve 33 eski prompt varyantı kaldırıldı. Gölge 78 → 60, AI örnekleri 35 → 2. Domain bilgili ölçümler ve iki kullanılan fixture korundu; [kapsam ve doğrulama](arastirma/README.md#gölge-ve-prompt-sadeleştirmesi--12-aralık-2026).
