@@ -274,3 +274,7 @@ Aşağıdaki tabloda kanıt, belirtilen dosyadaki fonksiyon/çağrıya dayanır.
 - Yeni aracın izole testleri: `.venv/bin/python -m pytest --noconftest -q tests/test_nitelendirme_envanteri.py` → **2 geçti**. Testler eksiksiz listeleme, deterministik çıktı, göreli belge atfı, import satırı ve aynı içerik tespitini kontrol ediyor; uygulama kodu import edilmiyor.
 - Yeni iki Python dosyasında Ruff: başarılı.
 - Normal pytest çağrısı ortamda önce pytest, izole ortamda ise ortak conftest için `pytz` bulunmadığından çalışmadı. Bu nedenle yalnız bağımsız envanter testleri `--noconftest` ile çalıştırıldı; tam proje regresyonu yapılmadı.
+
+## Saklama testi düzeltmesi ve yeniden koşu — 12 Aralık 2026
+
+Eski sert tavan testi yeni arşivsiz-silmeme sözleşmesine uyarlandı. Sonuçlu, boş sonuçlu ve bekleyen kayıtlar ayrı parametrelerle, eşik aşım uyarısı ve eşikte uyarı verilmemesiyle sınanıyor. Üretim saklama kodu değiştirilmedi. İleri test + güvenlik + veri nitelendirme seti **45 geçti (0,52 sn)**; Ruff temiz. Tam paket yeni izole veri/log dizinleriyle yeniden başlatıldı: `var/dogrulama/retention-full.log`. Henüz nihai sonucu yok; önceki 1 başarısız koşu başarıya dönmüş sayılmaz.

@@ -2,6 +2,40 @@
 
 > **Güncelleme:** 2026-12-10 — Depo ağacı/import grafiği ve AI alarm yorum zinciri gözden geçirildi; olay odaklı AI yorum planı eklendi. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
 
+## Dosya özeti ve okuma düzeni — 12 Aralık 2026
+
+Sayım: Git'te izlenen ve diskte mevcut `docs/` dosyaları; depo geneli veya
+canlı/uzak depolar değil. **686 dosya: 136 Markdown, 550 diğer dosya.**
+Diğer dosyaların tamamı gereksiz veya yalnız kanıt değildir: veri, görsel,
+manifest, üretilmiş envanter ve küçük araştırma kodları da bu sayıya dahildir.
+
+| Konu/dizin | Toplam dosya | Markdown | İçerik |
+|---|---:|---:|---|
+| `arastirma/` | 355 | 71 | Replay, Stabil, kırılım/teyit, çapraz piyasa, ampirik bulgular, AI prompt, hafta sonu; ham çıktılar dahil |
+| `gorseller/` | 263 | 7 | 244 PNG, 12 JSON ve 7 açıklama belgesi |
+| `mimari/` | 22 | 12 | Yapı, parçalama kayıtları, veri güvenliği, nitelendirme ve üretilmiş envanter |
+| `tasarim/` | 20 | 20 | Formasyon/domain, veri, grafik, alarm/teslim, not, AI ve ürün sözleşmeleri |
+| `denetim/` | 13 | 13 | Tarihli deploy, native veri ve alarm/replay denetimleri |
+| `kurulum/` | 7 | 7 | Yerel/Render/Termux kurulumu, ortam ve ayna kuyruğu |
+| `operasyon/` | 2 | 2 | Kanal açılışı ve public grup hazırlığı |
+| `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
+| Kök (`README.md`, `YAPI.md`) | 2 | 2 | Giriş ve depo yapısı |
+| **Toplam** | **686** | **136** | |
+
+**Son düzenlemede ne değişti?** Hafta sonu konusunun 16-olay ve 47-soru
+raporları [HAFTA_SONU_ARASTIRMA.md](arastirma/HAFTA_SONU_ARASTIRMA.md)
+içinde birleştirildi. Başta soru/cevap, dersler ve açıklar; sonra özgün yöntem
+ve sonuçların kayıpsız ekleri var. İki eski rapor kaldırıldı, bir belge eklendi:
+bu grupta ve docs toplamında **net 1 dosya azalma** (687 → 686).
+Ham sonuç dosyaları değişmedi. Açık iş ve ürün sözleşmesi taşıyan hafta sonu
+uygulama planı korundu. Bütün docs için birleştirme/ayıklama tamamlanmış değildir.
+
+**Nasıl okunur?** Projeye giriş için bu dizin → ilgili konu rehberi → kısa
+bulgu/karar → gerekirse yöntem/kanıt eki → yeniden üretim için ham veri/manifest.
+Tarihli planlar tamamlanmış uygulama, tarihli denetimler bugünkü canlı durum
+olarak kabul edilmez. Araştırma üst düzeyinde 22 Markdown giriş/referans belgesi
+var; diğer 49 Markdown alt klasörlerdeki rapor ve açıklamalardır.
+
 ## Hızlı Erişim
 
 - **Repo yapısı ve modül haritası:** [YAPI.md](YAPI.md) · [Mimari merkez](mimari/README.md) · [Etkileşimli import haritası](mimari/DOSYA_HARITASI.html)
