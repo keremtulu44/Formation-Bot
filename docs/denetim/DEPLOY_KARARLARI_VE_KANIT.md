@@ -5,6 +5,58 @@
 uygulanan yamalar gerektiğinde Git geçmişinden sorgulanır. Dokuz ayrı
 raporun yerine tek giriş vardır; yeni dış servis sorgusu veya deploy yapılmadı.
 
+## Bash ile manuel deploy provası — kaynak `dfefdf1`
+
+**Sonuç: yerel temiz Python 3.11 build/start/restart provası başarılı; hedef
+Python 3.12 tam build ve canlı Render kabulü açık.** Bu bölüm önceki kaynak
+incelemesinden farklı olarak gerçek shell, temiz venv, curl ve süreç sonlandırma
+adımlarının uygulama kaydıdır. Üretim deploy'u veya gerçek mesaj gönderilmedi.
+
+| Manuel adım | Sonuç / kapsam |
+|---|---|
+| Bash sözdizimi | Build betiği ve üç workflow'un bütün run shell blokları `bash -n` geçti; Actions ifadeleri syntax kontrolünde inert sabitlerle değiştirildi. |
+| Deploy kapısı: yanlış dal | Gerçek deploy workflow shell'i, `REF=refs/heads/arena/...` ile exit 1; hook'a gidilmedi. |
+| Deploy kapısı: eksik hook | `REF=refs/heads/main`, boş HOOK ile exit 1 ve açıklayıcı hata; hook'a gidilmedi. |
+| Deploy kapısı: CI yok / main ilerlemiş | Ağ yerine yerel curl stub ile gerçek shell çalıştırıldı; iki senaryo exit 1, hook stub işareti yok. |
+| Deploy kapısı: doğru CI+SHA | Aynı stub ile exit 0 ve sahte 202 kabulü. **Gerçek GitHub API veya Render hook isteği değil**; kontrol akışı testi. |
+| Temiz bağımlılık kurulumu | Yeni `var/dogrulama/manual-deploy/venv` (Python 3.11.2); gerçek `bash scripts/install_deploy_dependencies.sh` çalıştı. pip/setuptools ve requirements-deploy kuruldu; ayrıca dev requirements kuruldu; pip check temiz. |
+| Gerçek entrypoint | `env -i`, credential yok, dotenv kapalı, smoke-only ve izole DATA_DIR ile `python main.py`; 0.0.0.0:10001 dinledi. Render commit/branch değişkenleri **yerel olarak enjekte edildi**, canlı sürüm gözlemi değil. |
+| Curl yüzeyi | health 200, health query-string 200, ready 503, kapalı test 404, bilinmeyen yol 404, secret'sız POST webhook 404; JSON status/commit ve startup_complete doğrulandı. |
+| SIGTERM ve restart | Test sunucusu SIGTERM aldı (logda sinyal 15), durdu; aynı port/dizinle ikinci süreç başladı ve health yeniden 200 verdi. **Smoke-only** olduğundan tüm gerçek app queue/worker flush'ının manuel ispatı değil. |
+| Yerel kayıt sürekliliği | Gerçek `oneri.kaydet` ile izole örnek yazıldı, süreç sonlandırma/yeniden başlatma sonrasında ayrı süreçte gerçek `oneri.yukle` ile eşlik doğrulandı. Aynı dosya sistemi; Render host/mount/uzak restore kanıtı değil. |
+| Temiz venv testleri | **394 geçti / 1 atlandı, 24,34 sn**: deploy/health/shutdown/webhook, AST ve extraction setleri. Atlanan native 3.12 generic testi Python 3.11 koşusundadır. Tam suite yeniden çalıştırılmadı. |
+| Temiz venv doktor/grafik | AKBNK 4h PNG üretildi, Stabil direnç çizildi, fotoğraf gönderilmedi. Soup Sieve 2.10 eski-sürüm uyarısı korundu; 3.11.2 marker'ı 4.1.4 pinini seçmez. Bu ortam üretim-ready sayılmaz. |
+
+### Gerçek Python 3.12 denemesi ve çevresel engel
+
+CPython **3.12.12** kaynağı GitHub'dan alınarak sandbox içinde derlendi.
+Derleme/kurulum logları eksik OpenSSL, SQLite, zlib, libffi geliştirme
+bileşenlerini gösterdi; ensurepip kurulumu başarısız oldu. Kısmi interpreter
+çalışıyor, fakat SSL/SQLite vb. eksikleriyle gerçek deploy bağımlılık build'i
+çalıştırılamaz. Bu **sandbox önkoşul engeli**, Render build'inin başarısız olduğu
+veya requirements pinlerinin yanlış olduğu kanıtı değil.
+
+Buna rağmen çalışan gerçek 3.12 interpreter ile 11 modülün tanım ve tam-modül
+AST/hash kontrolleri (22 assertion fonksiyonu) doğrudan çağrılarak geçti;
+native `def f[T]` parametresinin korunması da doğrulandı. Pytest/runtime modülleri
+yüklenmeden yapısal kontroller çalıştırıldı; bu hedef ortamın tam test suite'i
+olarak sunulmaz. Önceki boş type_params normalizasyonu artık yalnız sentetik
+şemayla değil gerçek 3.12 AST'siyle de sınanmıştır.
+
+Kaynak arşivin hash makbuzu ve kısmi interpreter Git dışı dizinde tutuldu;
+büyük kaynak/build scratch klasörü temizlendi. Sistem Python'u değiştirilmedi.
+
+### Güncel dış durum ve kalan kapı
+
+GitHub `49125444937` (`dfefdf1`) son sorguda unit-test in_progress; başarı iddiası
+yok. Main/PR/Render kabul kapıları önceki bölümdeki gibi açık. Yeni sadece-belge
+kaydı için çalışan CI'ı iptal edecek push yapılmadı. Canlı health/ready, Dashboard,
+mount ve gerçek sağlayıcı/teslim bu ortamın ağ/izin sınırları nedeniyle gözlenmedi.
+
+Ham yerel loglar: `var/dogrulama/manual-deploy/` altında build.log, clean-tests.log,
+doctor.log, http-results.tsv, gate-*.log, restarted-health.json ve python-*.log.
+Credential içermeyen `env -i` kullanıldı. Başlatılan iki HTTP süreci kapatıldı.
+
 ## Son deploy zinciri denetimi — kaynak `fd9bd7e`
 
 **Karar: yerel build/start sözleşmesi geçti; üretime hazır / canlı deploy edildi
