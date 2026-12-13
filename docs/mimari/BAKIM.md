@@ -38,3 +38,98 @@ python scripts/dosya_haritasi.py --check  # yazmaz; eksik/eski HTML'de sıfırda
 - **Sözleşme:** Üreten dosya/fonksiyon → tüketen dosya/fonksiyon → değişen koşul veya alan nedir?
 - **Kanıt:** Statik import, kaynakta izlenmiş çağrı, test/replay veya gerçek teslim kaydı mı? Birini diğerinin yerine yazma.
 - **Kapanış:** İlgili harita satırı ve test güncellendi mi? Doğrulanmayan kısmı açık bırak. Bir değişiklik yalnız araştırma veya belge ise bunu ayrıca belirt.
+
+## Parçalama kararları
+
+12 Aralık 2026: tamamlanmış kaynak planının kalıcı kararları burada; uygulama
+sonuçları [nitelendirme kaydında](NITELENDIRME.md), komut/grafik/tarama ayrıntıları
+[uygulama kaydında](KOMUT_GRAFIK_TARAMA_PARCALAMA.md). Bu bölüm yeni taşıma talimatı değildir.
+
+| Alan | Korunacak karar ve nedeni | Kontrol yüzeyi |
+|---|---|---|
+| Komutlar | `commands.py` dosya olarak kalır; handler gövdeleri notes/ai/charts/manual_scan içinde. Registry, public/DM yetki listesi ve tek sohbet örneği commands sahibinde; ikinci singleton/handler kimliği yaratma. Telegram kurulumunu yeniden yazma; mevcut transport delegasyonu korunur. `_pkg` bağımlılığı çağrı anında çözülür; düz alias monkeypatch garantisi değildir. | patch_yuzeyi, command_user_journeys, ai_chat_telegram_commands, grafik_istegi ve yetki testleri |
+| KAP | Özgün 14 kaynak sınırı bağımsız modül kanıtı değildir. Decimal/regex/decorator/default sabitleri sahipleriyle taşınır; HTTP retry yardımcısının default'u importta çözülür. `ArchiveCandidate` paket/routing bağı taşır; `Origin` arşivde de kullanılır. Archive/context birlikte tutulur; storage döngüsü oluşturma. | kap_integration, ai_prompt_kap_integration, kap_dm_ve_sektor_yogunlugu ve hafta sonu testleri; export/exception kimliği, SQL migration ve known_at değişmez |
+| Grafik | `render.py` güven fonksiyonları render↔kare döngüsünü kırar: sırf küçültmek için çıkarma. Stabil/zone yardımcıları ayrıldı; ciz/kare orkestrasyonu, aynı PALET/SABITLER thread-local ve Matplotlib seri çizimi korunur. Sade modda gizlenen katman metadata'sını veri kaybı diye değiştirme. | gorsel5, sag_serit, veri_guvenilirligi, teslim, paralel render ve patch testleri |
+| Tarama | scan_data fetch/onarma/pacing; scan_context domain/göreli güç. Fetch, shutdown/clock/logger/main bağımlılığı nedeniyle saf `data/` modülü değildir. Pacer ve tur domain cache'ini çoğaltma. `scan_all_stocks` kurulum, boşluk tamiri, sayaç, aday ve telafi sahipliği nedeniyle rastgele bölünmez; önce aşama giriş/çıkışları ve tur sonucu tasarlanmalı. | candle_flow_reliability, concurrent_command_data, domain/Stabil sırası, kapanmış mum/cache/fallback, send_alerts=False |
+| App | Başlangıç/readiness, store/notifier ve runtime referansları tek sahipte kalmalı; bootstrap sonucu ve kapanış sahibi belli olmadan kurulum kesilip taşınmaz. Sonraki güvenlik çalışması süreç-içi gate ekledi; app kapsamlı parçalandı sayılmaz. | startup/SIGTERM, başarısız başlangıç ve kalan işçi; yaşam döngüsü güvenlik kaydı |
+| Notifier | Kart ve DM imzası farklı anahtar/TTL/gün anlamındadır. Generic dedup veya birleşik main/auxiliary outbox davranış değişimidir. İkinci parçalama öncesi self alanı, lock ve worker sahipliği çıkarılmalı. Dispatch kilidi bu incelemenin yerine geçmez. | kısmi/uncertain teslim, farklı hedef, retry/restart/cooldown ve auth |
+
+**Tarihsel kesit sınırı:** [PARCALAMA_KESITI.csv](PARCALAMA_KESITI.csv), sekiz
+eski kaynakta 312 üst-seviye sembolün hash/satır/ad bağlarını tutar; güncel satır
+haritası, tam serbest-değişken/çağrı grafiği veya otomatik kes-yapıştır listesi
+değildir. Sınıf yöntemleri ayrı kayıt olmayabilir. 2.100+ dosyanın semantik
+okunduğunu kanıtlamaz. Kaynak hash'i değişmiş aralıklardan taşıma yapılmaz.
+
+### AI istemcisi: sahiplik ve uyum
+
+- `ai_prompt/client.py` eski isimleri sunan alias cephesi; gerçek sahipler:
+  `providers/types.py` (sonuç/protokol/katalog hatası), `support.py` (env/timeout,
+  sabit/logger), `messages.py` (chat/kırpma/prompt), wrapper/chat/gemini
+  sağlayıcıları ve `router.py` (env, zincir, cooldown/fallback/doğrulama).
+- Provider → ortak tip/support/messages; router → provider yönü korunur.
+  Provider'lar birbirini veya router/client cephesini geri import etmez.
+  messages yeni bütçe standardı yaratmaz; mevcut UTF-16/token ölçümünü kullanır.
+- `AIClientResult is AIAskResult`; aynı sınıf/exception nesneleri, eski import
+  yolları ve `ai_prompt.client` logger kategorisi korunur. 9.000 UTF-16 sınırı,
+  çıktı/chat bütçesi, default'lar, transport/clock enjeksiyonu değişmez.
+- Kilit, cooldown, model cache ve paylaşılan istemci sahipliği çoğaltılmaz.
+  Sır redaksiyonu, URL/model/auth denetimi, stream callback ve zaman sınırları
+  parçalama gerekçesiyle gevşetilmez; model/ücret/prompt politikası ayrı iştir.
+- **Sınır:** facade helper/factory yeniden ataması router globaline yayılmaz.
+  Provider/transport/clock enjeksiyonunu kullan; aynı sınıfa metot yaması görünür.
+  `__module__` değişti; dış pickle tüketicileri doğrulanmadı.
+- **Öğrenilen hata:** ilk çıkarım 30 test hatası verdi; alt pakette `.chat_state`
+  yerine `..chat_state` gerekiyordu. Testleri gevşetmek yerine import düzeltildi.
+  Özgün AST gövdeleri, alias/logger ve çevrimsizlik 9 yeni test ve
+  `tests/fixtures/ai_client_ast_baseline.json` ile korunur; import derinliği
+  karşılaştırmada normalize edilir.
+
+### Doctor: sahiplik ve uyum
+
+- `deploy_check.py`: CLI/main, gerçek REPO_ROOT, env/sır yardımcıları ve ağ
+  kontrolleri. `operations/doctor`: report (DoctorReport), context protokolleri,
+  local (repo/bağımlılık kontrolleri), graphics (cache-only grafik ve iki yardımcı).
+  Context durum veya ikinci singleton değildir; bileşenler CLI'yi geri import etmez.
+- Çağrı anında `sys.modules[__name__]` context verilir; import ve `__main__`
+  aynı sözleşmede. Kök CLI'nin `Path(__file__).resolve().parent` değeridir;
+  alt modülün __file__ konumu depo kökü sanılmaz. Callback/metadata/_kisa geç
+  çözülür; eski imza ve patch yüzeyi korunur.
+- **Tek sayaç:** `_sayac`, `_rapor.counts` alias'ıdır; eski kullanıcı sözlüğü
+  yeniden atarsa satir bunu rapora bağlar. bolum artırmaz; ayrı raporların
+  sözlükleri bağımsızdır. Ardışık main() otomatik sıfırlamaz; paralel oturum
+  izolasyonu eklenmedi. Ayrı doğrudan kullanımda ayrı context/rapor verilir.
+- `--skip-network`, mesaj opt-in'i, test endpoint/key ve reddedilen birleşimler
+  CLI'de kaldı. Grafik yalnız cache okur; izin/token/hedef olmadan fotoğraf
+  gönderilmez. Maskeleme CLI'deki güncel `_kisa` üzerinden yürür.
+- Beş taşınan gövde ve main için `tests/fixtures/doctor_ast_baseline.json`;
+  context erişimleri ters normalize edilir, main doğrudan eşit kalır. Ek testler
+  callback/kök/sayac yeniden ataması, maskeleme, ağ engeli ve geri import yasağını sınar.
+
+### Tarihsel doğrulama ve geri dönüş izi
+
+Bunlar bugünkü tam regresyon sonucu değildir; canlı servis/Python 3.12 CI kanıtı da değildir.
+AI: hedefli 95 geçti (92,44 sn), 9 yeni test; Doctor+AI tam paket 6.523 geçti,
+43 atlandı (1.227,67 sn). Doctor: önce 104, sonra 13 yeni vakayla 117 geçti
+(1,68 sn). Ağsız izole CLI/grafik smoke: 94 OK, 10 uyarı, 0 hata; AKBNK 4h
+üretildi, fotoğraf gönderilmedi. Atlanan/yapılandırılmayan servisler hazır sayılmaz.
+Eski KAP 6.464 sonucu Doctor sonrası tam başarı diye taşınmaz. Ayrıntılı koşu
+sonuçları NITELENDIRME.md içinde; yerel loglar `var/dogrulama/doctor-01-{tests,smoke}.log`.
+
+Başlangıç zinciri: KAP `962851d` → Doctor `bb973b5` → AI. Yerel kaynak/hash/base
+kopyaları `var/refactor-backups/{doctor-01,ai-01}/`; uzak yedek değildir.
+Geri dönüş yalnız ilgili commit/dosya grubunu hedefler: KAP/Doctor dahil toplu
+reset veya eski/yeni modüllerle yarım dönüş yapılmaz. Uygulamalar sırasında
+canlı sağlayıcı/Telegram çağrısı yapılmadı. Eski Doctor kaydındaki “push yok”
+yalnız o aşamaya aittir; bugünkü Git uzak durumu değildir.
+
+**Belge sadeleştirme izi:** `KAYNAK_OKUMA_PLANI.md`, `AI_ISTEMCI_PARCALAMA.md`
+ve `DOCTOR_PARCALAMA.md` okunup tamamlanmış talimatları çıkarıldı; kalıcı karar,
+sınır, ders, doğrulama ve geri dönüş bilgisi bu bölüme aktarıldı. Özgün tam
+metinler Git `5e1e76a` sürümünde ve yerel `var/refactor-backups/docs-plans-01/`
+kopyasında bulunur. Yeni kod taşıması veya üretim davranışı değişikliği yoktur.
+
+Özgün belgelerin SHA256 değerleri:
+
+- `AI_ISTEMCI_PARCALAMA.md`: `78fe879f7a2edcaeeaf4b5510f2bffec5512eec135b8583e5d134442bb171b9a`
+- `DOCTOR_PARCALAMA.md`: `9eda62733f5d327caaac2c84eb8ce2b841a7fc302d0d6dc5e4f45f20da6105b0`
+- `KAYNAK_OKUMA_PLANI.md`: `a60a029b71619c8cfc9c09dc075b29f1481255077367859497c8648b1a00d82d`

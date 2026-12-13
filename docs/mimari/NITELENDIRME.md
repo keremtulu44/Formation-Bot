@@ -35,7 +35,7 @@ Kaynak planındaki üç hedef kontrollü sırayla uygulandı. [Ayrıntılı soru
 
 ## AI istemci parçalama (12 Aralık 2026)
 
-Doctor `bb973b5` kontrol noktası üzerine AI istemci ayrımı uygulandı. [Ayrıntılı sahiplik ve uyum kaydı](AI_ISTEMCI_PARCALAMA.md).
+Doctor `bb973b5` kontrol noktası üzerine AI istemci ayrımı uygulandı. [Ayrıntılı sahiplik ve uyum kaydı](BAKIM.md#parçalama-kararları).
 
 - `ai_prompt/client.py` **97 satırlık facade**; uygulama `providers/{types,support,wrapper,chat,gemini}.py`, `messages.py` ve `router.py` içinde. Sağlayıcılar birbirlerini/CLI facade'ını import etmez, grafik çevrimsizdir.
 - Yerel başlangıç yedeği/SHA256/baz commit: `var/refactor-backups/ai-01/`. Git dışı yereldir, uzak backup değildir.
@@ -51,7 +51,7 @@ Doctor `bb973b5` kontrol noktası üzerine AI istemci ayrımı uygulandı. [Ayr�
 1. **Git kontrol noktası `962851d`** oluşturuldu: önceki envanter/belge ve KAP uygulamasının 50 dosyalık değişiklik grubu kaydedildi. Push yapılmadı.
 2. **Doctor ayrımı**: tek DoctorReport sayacı + açık context protokolleri + local/graphics bileşenleri. CLI, kök çözümü, env/sır yardımcıları ve ağ kontrolleri yerinde. Eski wrapper imzaları ve main AST'si korunur; keyfi alias varsayımı yerine context üzerinden geç bağlama kullanılır.
 
-Ayrıntılı sahiplik, yedek/geri dönüş ve sözleşme kaydı: [Doctor parçalama](DOCTOR_PARCALAMA.md).
+Ayrıntılı sahiplik, yedek/geri dönüş ve sözleşme kaydı: [Doctor parçalama](BAKIM.md#parçalama-kararları).
 
 - Yedek: Git dışı `var/refactor-backups/doctor-01/`; başlangıç kaynak/SHA256/baz commit.
 - Mevcut 104 Doctor testi + 13 yeni sözleşme testi **117 geçti**. KAP/patch yüzeyi/grafik regresyonuyla birleşik set **1.788 geçti (14,48 sn)**.
@@ -143,7 +143,7 @@ HTML geçmiş ve kanıt ayrıştırma, özgün bölüm gövdeleri korunarak `kap
 
 ## Sembol bazında kaynak okuması
 
-[Doğrudan taşıma kararları](KAYNAK_OKUMA_PLANI.md) · [8 dosya / 312 üst-seviye fonksiyon-sınıf kesiti](PARCALAMA_KESITI.csv). Kaynak hash'leri, aralıklar, hedefler ve geç bağlama riskleri. Statik kesit tam semantik okuma veya otomatik taşıma onayı değildir.
+[Doğrudan taşıma kararları](BAKIM.md#parçalama-kararları) · [8 dosya / 312 üst-seviye fonksiyon-sınıf kesiti](PARCALAMA_KESITI.csv). Kaynak hash'leri, aralıklar, hedefler ve geç bağlama riskleri. Statik kesit tam semantik okuma veya otomatik taşıma onayı değildir.
 
 ## Düzenleme ve hedef yerleşim planı
 

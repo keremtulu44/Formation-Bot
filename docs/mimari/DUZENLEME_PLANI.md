@@ -1,10 +1,12 @@
 # Depo düzenleme ve sorumlulukları ayırma planı
 
-**12 Aralık 2026 · Durum: öneri; taşıma/silme/refactor uygulanmadı.**
+**12 Aralık 2026 · Tarihsel geniş hedef önerisi; aşağıdaki ağaç uygulanmış yapı değildir.**
+
+KAP/Doctor/AI ve komut-grafik-tarama ilk ayrımları sonradan uygulandı; veri güvenliği yamaları da ayrı işlendi. Güncel sonuçlar [nitelendirme kaydında](NITELENDIRME.md), kalıcı sınırlar [bakım kılavuzunda](BAKIM.md#parçalama-kararları). Aşağıdaki “ilk yapılacak” ve “silme yok” ifadeleri başlangıç aşamasını anlatır; yeni talimat veya bugünkü genel durum olarak okunmamalı. Bu geniş planın kalan önerileri topluca tamamlanmış/onaylanmış değildir.
 
 [Nitelendirme merkezi](NITELENDIRME.md) · [Mevcut ağaç](../YAPI.md) · [Doğrulama](DOGRULAMA_RAPORU.md) · [Runtime sicili](RUNTIME_VERI_SICILI.md) · [Araştırma sicili](ARASTIRMA_KUME_SICILI.md)
 
-**Kaynak okumasıyla daraltılmış uygulama kesiti:** [Sembol bazlı doğrudan plan](KAYNAK_OKUMA_PLANI.md). Bu sonraki okuma özellikle komut dosyasını paketle değiştirmek yerine koruma, grafik güven fonksiyonlarını yerinde tutma ve KAP arşiv/bağlamını ilk adımda ayırmama kararlarıyla aşağıdaki geniş hedef ağacı daraltır. İlk refactor partilerinde bu kaynak kesiti önceliklidir.
+**Kaynak okumasıyla daraltılmış uygulama kesiti:** [Kaynak okumasından korunan kararlar](BAKIM.md#parçalama-kararları). Bu sonraki okuma özellikle komut dosyasını paketle değiştirmek yerine koruma, grafik güven fonksiyonlarını yerinde tutma ve KAP arşiv/bağlamını ilk adımda ayırmama kararlarıyla aşağıdaki geniş hedef ağacı daraltır. İlk refactor partilerinde bu kaynak kesiti önceliklidir.
 
 ## 1. Karar özeti
 
