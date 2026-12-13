@@ -16,7 +16,7 @@ from research.kirilim_denetim import HORIZON, WARMUP, frame_for, segments  # noq
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
+    parser.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
     args=parser.parse_args(); out=args.input
     events=pd.read_csv(out/'adaylar.csv.gz'); meta=json.loads((out/'manifest.json').read_text()); rows=[]
     counts={'series_ok':0,'errors':{},'boundary_purged':0,'right_censored':0,

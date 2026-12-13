@@ -22,7 +22,7 @@ artık aynı sabit çapayı kullanıyor. Betik bu hâliyle regresyon denetimidir
 beklenen `dogru_faz_oran = 1.0`, motor durum/desen farkı ~0 (kalan imza
 farkı yalnız pencere başındaki kısmi kovadan gelen kalite ±0,1 oynaklığı).
 Düzeltme öncesi taban: 2s %55,6 / 4s %33,3 doğru faz; durum farkı
-%19,2 / %33,3. Rapor: docs/arastirma/KOVA_FAZI_OLCUMU_2026-10-23.md
+%19,2 / %33,3. Rapor: docs/arastirma/ortak/KOVA_FAZI_OLCUMU_2026-10-23.md
 
 Kullanım:
     python scripts/kova_fazi_olcumu.py [--semboller ALARK,AKBNK] [--motorsuz]

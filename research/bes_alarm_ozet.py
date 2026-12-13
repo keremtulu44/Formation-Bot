@@ -8,7 +8,7 @@ import pandas as pd
 from data import mum_kapanis_anlari
 from research import arsiv
 from research.bes_alarm_pilotu import esle
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 
 
 def sonuc(g):

@@ -7,7 +7,7 @@ NEDEN VAR
 bayrağa indirgeniyordu (kama + üst zaman dilimi aynı yönde) ve bu **örneklem
 dışında hiç sınanmadı**. Arşivdeki her sayı örneklem İÇİ ölçümdü; "taze" denen
 50 sembollük koşu ise arşivin %100 alt kümesiydi. Yani elimizde iddia vardı,
-kanıt yoktu (`docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md` §11).
+kanıt yoktu (`docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md` §11).
 
 Bu modül o boşluğu kapatır: **gönderilen her uyarıyı** kaydeder, 24 bar sonra
 sonucunu arşivden hesaplar. Kimseye mesaj atmaz, hiçbir parametreyi değiştirmez,
@@ -263,14 +263,15 @@ def _birlestir(mevcut: Iterable[Dict], yeni: Iterable[Dict]) -> List[Dict]:
 
 
 def _kirp(kayitlar: List[Dict]) -> List[Dict]:
-    """Tavan aşılırsa önce SONUÇLU en eski kayıtlar düşer."""
-    if len(kayitlar) <= AZAMI_KAYIT:
-        return kayitlar
-    sonuclu = sorted((k for k in kayitlar if k.get("sonuc")),
-                     key=lambda k: str(k.get("olusturma") or ""))
-    fazla = len(kayitlar) - AZAMI_KAYIT
-    atilacak = {id(k) for k in sonuclu[:fazla]}
-    return [k for k in kayitlar if id(k) not in atilacak]
+    """Arşiv olmadan araştırma/sonuç örneklemini sessizce budama.
+
+    AZAMI_KAYIT artık uyarı eşiğidir. Sonuçsuz işler ve sonuçlu kontrol grubu
+    birlikte korunur; büyüme için ayrı arşiv politikası gerekir.
+    """
+    if len(kayitlar) > AZAMI_KAYIT:
+        logger.warning("İleri test defteri yumuşak eşiği aştı: %d > %d; kayıtlar korundu",
+                       len(kayitlar), AZAMI_KAYIT)
+    return kayitlar
 
 
 def defter_yolu(data_dir: Optional[str] = None) -> str:
@@ -310,8 +311,11 @@ def defter_yukle(*, store=None, data_dir: Optional[str] = None) -> Dict[str, Any
     return defter
 
 
-def defter_kaydet(defter: Dict, *, store=None, data_dir: Optional[str] = None) -> bool:
-    """İki yere bağımsız yazar; hiçbir I/O hatası çağıranı düşürmez."""
+def defter_kaydet_durumu(defter: Dict, *, store=None, data_dir: Optional[str] = None) -> dict:
+    """Yerel ve uzak makbuzu ayırır; None uzak yazımın denenmediğidir.
+
+    restore_verified burada ölçülmez ve başarı varsayılmaz.
+    """
     defter["kayitlar"] = _kirp(list(defter.get("kayitlar") or []))
     defter["kayit_zamani"] = datetime.now(ZoneInfo("Europe/Istanbul")).isoformat(timespec="seconds")
     yazildi = False
@@ -325,12 +329,22 @@ def defter_kaydet(defter: Dict, *, store=None, data_dir: Optional[str] = None) -
         yazildi = True
     except OSError as exc:
         logger.debug("İleri test defteri yazılamadı: %s", exc)
+    remote_saved = None
     if store is not None and getattr(store, "writable", True):
         try:
-            store.upsert(SUPABASE_KEY, defter)
+            remote_saved = bool(store.upsert(SUPABASE_KEY, defter))
         except Exception as exc:  # noqa: BLE001
-            logger.debug("İleri test defteri uzak yedeğe yazılamadı: %s", exc)
-    return yazildi
+            remote_saved = False
+            logger.warning("İleri test uzak yazımı başarısız: %s", type(exc).__name__)
+        if remote_saved is False:
+            logger.warning("İleri test uzak yedeği doğrulanmadı; yerel başarı uzak başarı değildir")
+    return {"local_saved": yazildi, "remote_saved": remote_saved,
+            "restore_verified": False}
+
+
+def defter_kaydet(defter: Dict, *, store=None, data_dir: Optional[str] = None) -> bool:
+    """Geriye uyum: yalnız yerel yazım sonucudur, uzak makbuz değildir."""
+    return defter_kaydet_durumu(defter, store=store, data_dir=data_dir)["local_saved"]
 
 
 def _defter_al(*, store=None, data_dir: Optional[str] = None) -> Dict[str, Any]:

@@ -27,7 +27,7 @@ from config import (ACTIVE_STOCKS, DATA_DIR, ISTANBUL_TZ, TELEGRAM_MAX_MESAJ_SAA
 # Telefon satır bütçesi ölçeri (bağımlılıksız, PIL yok). Eski "satır ≤ 70 karakter"
 # kuralı Türkçe/rakam genişliklerini hesaba katmadığı için 25 Eyl akışında 120
 # satır telefonda sarmalanmıştı; artık piksel bütçesi kullanılıyor.
-from telegram_measure import (SATIR_BUTCE, bol as _satir_bol,
+from reporting.telegram_measure import (SATIR_BUTCE, bol as _satir_bol,
                               genislik, genislik as _satir_px, metni_sigdir)
 # Watch adaylarının state'ini Türkçe basmak için TEK KAYNAK sözlük (reporting
 # katmanı da aynısını kullanır; böylece alarm mesajı ile /panel aynı dili konuşur).
@@ -147,9 +147,25 @@ def _ai_veri_notu_ekle(text: str, data: Dict) -> str:
     return text + "\n\n📡 " + note if text and isinstance(note, str) and note else text
 
 
+def _serialized_dispatch(function):
+    """Tek notifier'ın gate/prepare/submit kararını atomik sırala.
+
+    Teslim FIFO kilidi ayrıdır; public/DM/daily/card mühürleri birleştirilmez.
+    Bu kilit Telegram için exactly-once veya süreçler arası lease değildir.
+    """
+    from functools import wraps
+
+    @wraps(function)
+    def run(self, *args, **kwargs):
+        with self._dispatch_lock:
+            return function(self, *args, **kwargs)
+    return run
+
+
 class TelegramNotifier:
     def __init__(self, persistent_store=None, initial_store_data=None,
                  remote_delivery_store=None):
+        self._dispatch_lock = threading.RLock()
         self.persistent_store = persistent_store
         # Yalnızca state:notification_delivery için kullanılan, opsiyonel dar
         # yazıcı. None ise eski davranış: genel persistent_store veya sadece yerel.
@@ -2378,6 +2394,7 @@ class TelegramNotifier:
         """Kapanışta teyitli alarm gönder; diğer lifecycle state'lerini reddet."""
         return self.send_with_prepare(data, before_send=None, kuyrukla=kuyrukla)
 
+    @_serialized_dispatch
     def send_with_prepare(self, data: Dict, before_send=None, kuyrukla: bool = True) -> bool:
         """Gönderim kapısını geçince bağlamı hazırla, sonra tek kez gönder.
 

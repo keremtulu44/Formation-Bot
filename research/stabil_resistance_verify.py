@@ -7,7 +7,7 @@ from research.stabil_arrow_context_replay import capture_cutoffs, closed_at_capt
 from domain_engines.stabil import prepare_causal_ohlcv
 from domain_engines.stabil.signals import _causal_atr14
 from research.stabil_resistance_replay import native_mirror, project_daily_at_bar_open
-root=Path(__file__).resolve().parents[1]; out=root/'docs/arastirma/stabil_direnc_replay_2026_11_06'; archive=arsiv_koku()
+root=Path(__file__).resolve().parents[1]; out=root/'docs/arastirma/stabil/stabil_direnc_replay_2026_11_06'; archive=arsiv_koku()
 m=json.loads((out/'manifest.json').read_text()); s=json.loads((out/'summary.json').read_text());
 sha=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 for name, val in m['source_sha256'].items():

@@ -11,7 +11,7 @@ import sys
 import pandas as pd
 
 YOL = sys.argv[1] if len(sys.argv) > 1 else (
-    "docs/arastirma/stabil_ok_replay_2026_11_05/events.csv.gz")
+    "docs/arastirma/stabil/stabil_ok_replay_2026_11_05/events.csv.gz")
 
 
 def grup(df, kolon):

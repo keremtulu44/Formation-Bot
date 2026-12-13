@@ -5,7 +5,7 @@ Köken: `resample_ohlcv` kova offset'ini kayan pencerenin İLK barından
 alıyordu; pencere her saat kaydıkça faz dönüyor, bütün 2s/4s tarihi
 yeniden yazılıyordu (ölçüm: 4s senaryoların yalnız %33'ü doğru fazda).
 Bu testler çapanın bir daha pencere başına bağlanmasını engeller.
-Ayrıntı: docs/arastirma/KOVA_FAZI_OLCUMU_2026-10-23.md
+Ayrıntı: docs/arastirma/ortak/KOVA_FAZI_OLCUMU_2026-10-23.md
 """
 
 import pandas as pd

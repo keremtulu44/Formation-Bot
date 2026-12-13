@@ -1,6 +1,6 @@
 # ◇ ikinci tur — 20 → 50 bar (8 Kasım 2026)
 
-`docs/arastirma/OK_SISTEMI_2026-11-08.md` **§14.3 (ölçüm)** ve **§14.6 (uygulama)**'nın kanıtı.
+`docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md` **§14.3 (ölçüm)** ve **§14.6 (uygulama)**'nın kanıtı.
 
 Karar: zayıf ◇ soğuması **20 → 50 bar**. Yalnız `weak_reclaim` / `touch_from_below` denemelerine
 uygulanır; güçlü ◇, ▲ okları ve momentum **değişmedi**.
@@ -34,3 +34,5 @@ PYTHONPATH=. .venv/bin/python research/stabil_cizgi_seyreltme_gorseller.py sonra
 PYTHONPATH=. .venv/bin/python research/stabil_cizgi_seyreltme_gorseller.py karsilastir
 ```
 (`once` = `HEAD` sürümü; bu klasörün kareleri HEAD 20 bar iken üretildi.)
+
+**Tekilleştirme notu:** Aynı içerikli bazı kare adları kaldırıldı; [eski ad → korunan kare eşlemesi](../../tasarim/GRAFIK_TASARIM.md#birebir-tekrarların-tekilleştirilmesi--12-aralık-2026) grafik kılavuzundadır. Pano araçlarının açık girdileri korunur. Tam karşılaştırma üretirken `once` ve `sonra` adımlarını `karsilastir` öncesinde çalıştırın.

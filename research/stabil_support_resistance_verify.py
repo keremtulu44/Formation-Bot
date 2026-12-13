@@ -140,7 +140,7 @@ def run(output: Path) -> dict[str, Any]:
     for name, digest in am["generated_outputs_sha256"].items():
         if sha(output/name) != digest:
             raise AssertionError(f"analysis output hash differs: {name}")
-    if am["legacy_table_sha256"] != sha(ROOT/"docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv"):
+    if am["legacy_table_sha256"] != sha(ROOT/"docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv"):
         raise AssertionError("previous support summary table differs")
     archive = arsiv_koku()
     previous = validate_previous_inputs(archive, RESISTANCE_OUTPUT)

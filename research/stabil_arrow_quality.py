@@ -16,7 +16,7 @@ from research.arsiv import arsiv_koku
 from research.stabil_replay import select_bist_equity_universe
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / "docs/arastirma/stabil_ok_replay_2026_11_05/veri_kalite.json"
+DEFAULT_OUTPUT = ROOT / "docs/arastirma/stabil/stabil_ok_replay_2026_11_05/veri_kalite.json"
 
 
 def audit_file(path: Path) -> dict[str, int]:

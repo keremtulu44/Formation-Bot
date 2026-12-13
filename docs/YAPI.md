@@ -2,6 +2,13 @@
 
 > **Güncelleme:** 2026-12-10 — Dizin ağacı güncel kaynak dosyalarına göre gözden geçirildi. Git tarafından izlenen kök dosya sayısı **58**; statik import haritasında **632 Python dosyası / 2.345 yerel import bağı** var (`python scripts/dosya_haritasi.py --check`). Harita import ilişkilerini gösterir; dinamik çağrı veya çalışma zamanı teslim kanıtı değildir.
 
+**Dosya/veri nitelendirmesi (12 Aralık 2026):** [Envanter, kritik veri akışları ve kayıp riskleri](mimari/NITELENDIRME.md). Otomatik etiketler ön sınıflandırmadır; silme/taşıma kararı değildir.
+
+**12 Aralık yerleşim notu:** 11 kök uygulama gövdesi `reporting/`, `telegram_ui/`,
+`alarms/`, `research/` içine bütün modül olarak alındı. Ağaçta görünen eski kök
+adlar uyumluluk katmanıdır; yeni uygulama kopyası değildir. [Güncel eşleme ve sınırlar](mimari/NITELENDIRME.md#bütün-modül-yerleşimi--12-aralık-2026).
+Üstteki 10 Aralık sayıları tarihsel kesittir; güncel import sayısı üretilmiş haritadadır.
+
 ## Üst Düzey Dizin Ağacı
 
 ```text
@@ -39,7 +46,9 @@ Formation-Bot/
 ├── data/                             ← Yahoo/TradingView çekim, replay, kalite, seed cache
 ├── grafik/                           ← Matplotlib kart çizimi, paneller, işaretçiler, sağ şerit
 ├── notifier/                         ← TelegramNotifier, alarm kartı & özet biçimlendirme
-├── reporting/                        ← Panel, sakin özet, piyasa genişliği, bölge haritası
+├── reporting/                        ← Panel/özet, grafik deneyimi/HTML rapor, metin ölçümü ve grafik şalteri
+├── telegram_ui/                      ← Açılış metinleri ve menüler (listener protokolü değil)
+├── alarms/                           ← Salt-okunur event/lifecycle sözleşmeleri (outbox değil)
 ├── state/                            ← Çoklu formasyon geçmişi, kimlik, mirror kuyruğu, /not deposu
 ├── ai_prompt/                        ← Prompt derleyici, ApiWrapper/Gemini router, SQLite alarm kuyruğu
 ├── kap/                              ← KAP bildirim arşivi & canlı bağlam

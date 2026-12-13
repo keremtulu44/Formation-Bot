@@ -28,7 +28,7 @@ DEFAULT_SYMBOLS = (
 DEFAULT_AS_OF = "2026-10-16T13:30:00+03:00"
 REPLAY_RECORDED_AT = "2026-10-30"
 REPLAY_DATA_THROUGH = "2026-10-19"
-REPLAY_CANDIDATE_FILE = ROOT / "docs/arastirma/sonuclar/kirilim_replay/adaylar.csv.gz"
+REPLAY_CANDIDATE_FILE = ROOT / "docs/arastirma/formasyon/sonuclar/kirilim_replay/adaylar.csv.gz"
 REPLAY_REPORT = "docs/arastirma/KIRILIM_TEYIT_REPLAY_SONUCLARI_2026-10-30.md"
 REPLAY_DETAIL = "docs/arastirma/KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md"
 
@@ -188,7 +188,7 @@ def _symbol_replay_finding(
         "sources": [
             REPLAY_REPORT,
             REPLAY_DETAIL,
-            "docs/arastirma/sonuclar/kirilim_replay/adaylar.csv.gz",
+            "docs/arastirma/formasyon/sonuclar/kirilim_replay/adaylar.csv.gz",
         ],
         "source_sha256": source_sha256,
     }
@@ -438,12 +438,12 @@ def main() -> None:
     parser.add_argument(
         "--output-zip",
         type=Path,
-        default=ROOT / "docs/arastirma/samples/ALARM_CONTEXT_10_SEMBOL_2026-10-16.zip",
+        default=ROOT / "docs/arastirma/ai/samples/ALARM_CONTEXT_10_SEMBOL_2026-10-16.zip",
     )
     parser.add_argument(
         "--report-output",
         type=Path,
-        default=ROOT / "docs/arastirma/samples/ALARM_CONTEXT_10_SEMBOL_INCELEME_2026-10-16.md",
+        default=ROOT / "docs/arastirma/ai/samples/ALARM_CONTEXT_10_SEMBOL_INCELEME_2026-10-16.md",
     )
     parser.add_argument(
         "--json-dir",

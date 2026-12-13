@@ -18,7 +18,7 @@ os.getenv = lambda name, default=None: default
 import data as local_data  # noqa: E402
 os.getenv = _real_getenv
 
-from directional_zone_replay import (  # noqa: E402
+from research.directional_zone_replay import (  # noqa: E402
     FAVORABLE_ATR_THRESHOLDS,
     FVG_PROFILE,
     HORIZONS,

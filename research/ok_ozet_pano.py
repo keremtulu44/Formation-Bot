@@ -130,7 +130,7 @@ def main() -> int:
              "✓ = keşif ve doğrulamada aynı yönde ve Bonferroni'yi geçti · değerler puan (lift)",
              color=SOLUK, fontsize=8.8, va="center")
     fig.text(0.055, 0.041,
-             "doküman: docs/arastirma/OK_SISTEMI_2026-11-08.md §7–§13 · "
+             "doküman: docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md §7–§13 · "
              "replay: research/stabil_*_replay.py",
              color=SOLUK, fontsize=8.2, va="center")
 

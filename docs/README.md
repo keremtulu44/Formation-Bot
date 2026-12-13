@@ -2,16 +2,62 @@
 
 > **Güncelleme:** 2026-12-10 — Depo ağacı/import grafiği ve AI alarm yorum zinciri gözden geçirildi; olay odaklı AI yorum planı eklendi. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
 
-## Hızlı Erişim
+## Son düzen ve sayım — 12 Aralık 2026
 
-- **Repo yapısı ve modül haritası:** [YAPI.md](YAPI.md) · [Mimari merkez](mimari/README.md) · [Etkileşimli import haritası](mimari/DOSYA_HARITASI.html)
-- **Kurulum ve canlıya alma:** [LOCAL_SETUP.md](kurulum/LOCAL_SETUP.md) · [RENDER_DEPLOY.md](kurulum/RENDER_DEPLOY.md) · [AI_API_ENV_REHBERI.md](kurulum/AI_API_ENV_REHBERI.md)
-- **Canlı sistemin son durumu (Aralık 2026):** [DEPLOY_KONTROL_2026-12-04.md](denetim/DEPLOY_KONTROL_2026-12-04.md) · [RENDER_LOG_2026-12-04.md](denetim/RENDER_LOG_2026-12-04.md)
-- **Deployment zinciri son denetimi (10 Aralık 2026):** [DEPLOY_DENETIMI_2026-12-10.md](denetim/DEPLOY_DENETIMI_2026-12-10.md) — yerel CI/doctor doğrulandı; Render/GitHub canlı durumu teyit edilmedi.
-- **Deploy ve kaynak bağlantı denetimi (7 Aralık 2026):** [DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md](denetim/DEPLOY_IMPORT_UCTAN_UCA_2026-12-07.md)
-- **Tüm geçmiş replay ölçümleri tek dosyada:** [REPLAY_ANA_DERLEMESI.md](arastirma/REPLAY_ANA_DERLEMESI.md)
+**334 dosya: 114 Markdown, 10 PNG ve 210 diğer dosya.** Sayım Git'te izlenen,
+diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
+Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
+kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
 
----
+| Konu/dizin | Toplam dosya | Markdown | Rol |
+|---|---:|---:|---|
+| `arastirma/` | 246 | 60 | Dokuz konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
+| `gorseller/` | 30 | 8 | 10 PNG, 12 JSON ve 8 açıklama; tek ana galeri |
+| `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
+| `mimari/` | 20 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
+| `denetim/` | 5 | 5 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay ve açık temiz-alarm çalışması |
+| `kurulum/` | 7 | 7 | Kurulum ve ortam sözleşmeleri |
+| `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
+| `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
+| Kök | 2 | 2 | Bu giriş ve YAPI.md |
+| **Toplam** | **334** | **114** | |
+
+**Son yerel doğrulama (son yerleşim + summary ayrımı):** tam pytest 6.911 geçti / 43 atlandı / 0 başarısız (21 dk 30 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
+
+### Okuma sırası
+
+**Sistemin ürettiği grafikler nasıl görünüyor?** Önce [10 örneklik galeriyi](gorseller/README.md) açın.
+
+
+1. Sisteme giriş: [yapı](YAPI.md) → [mimari akış](mimari/README.md).
+2. Bir araştırmayı anlamak: [dokuz konu merkezi](arastirma/README.md#konu-merkezleri)
+   → ilgili kısa bulgu/karar → yalnız gerekirse yöntem ve ham kanıt.
+3. Kod değiştirmek: [bakım kuralları](mimari/BAKIM.md) ve ilgili sözleşme/test.
+4. Çalıştırmak/yayımlamak: kurulum → [deploy kararları](denetim/DEPLOY_KARARLARI_VE_KANIT.md).
+   Tarihsel ekleri güncel servis sağlığı sanmayın.
+5. Açık işler: [tek bakım listesi](mimari/BAKIM.md#açık-işler-ve-bu-turun-sınırı),
+   ilgili aktif ürün sözleşmesinin kabul kapıları ve [güncel yerel doğrulama](mimari/NITELENDIRME.md).
+
+### Bu düzenlemede ne değişti?
+
+- Hafta sonunun iki sonuç raporu bir kısa sonuç/ders + kayıpsız kanıt belgesine indi.
+- Üç tamamlanmış parçalama belgesi ve geniş hedef-ağaç planının kalıcı bilgisi bakım kılavuzuna aktarıldı; dört ayrı belge kaldırıldı.
+- Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
+- Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
+- 234 PNG kaldırıldı; yalnız [10 örneklik sistem galerisi](gorseller/README.md) kaldı. Tarihsel ölçüm ve kaynak kayıtları korundu.
+- Başlangıç 687 dosyadan **334'e**: net **353 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+
+**Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
+olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici
+araçların girdi dosyaları. Bütün sonuçların bilimsel doğruluğu veya canlı/uzak
+yedeklerin çalıştığı bu belge temizliğiyle kanıtlanmış değildir.
+
+## Hızlı erişim
+
+- [Mimari merkez](mimari/README.md) · [import haritası](mimari/DOSYA_HARITASI.html)
+- [Yerel kurulum](kurulum/LOCAL_SETUP.md) · [Render kurulumu](kurulum/RENDER_DEPLOY.md) · [AI ortamı](kurulum/AI_API_ENV_REHBERI.md)
+- [Replay kararları](arastirma/ortak/REPLAY_ANA_DERLEMESI.md) · [hafta sonu dersleri](arastirma/hafta_sonu/HAFTA_SONU_ARASTIRMA.md)
+- [Runtime veri sicili](mimari/RUNTIME_VERI_SICILI.md) · [araştırma kümeleri](mimari/ARASTIRMA_KUME_SICILI.md) · [nitelendirme](mimari/NITELENDIRME.md)
 
 ## 1. Mimari (`docs/mimari/`)
 
@@ -76,18 +122,12 @@
 
 ---
 
-## 5. Güncel Denetim ve Sağlık Raporları (`docs/denetim/`)
+## 5. Denetim: karar ile tarihli kanıtı ayırın
 
-| Belge | İçerik |
-|---|---|
-| [denetim/DEPLOY_KONTROL_2026-12-04.md](denetim/DEPLOY_KONTROL_2026-12-04.md) | Son deploy kontrol özeti |
-| [denetim/RENDER_LOG_2026-12-04.md](denetim/RENDER_LOG_2026-12-04.md) | Son canlı Render log incelemesi |
-| [denetim/HAFTA_SONU_DEPLOY_IMPORT_DENETIMI.md](denetim/HAFTA_SONU_DEPLOY_IMPORT_DENETIMI.md) | Hafta sonu gölge akışı ve `weekend_decisions` import/RLS denetimi |
-| [denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md](denetim/DEPLOY_VE_PROJE_TARAMASI_2026-12-03.md) | 3 Aralık kapsamlı deploy ve proje taraması |
-| [denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md) | Canlı P6 alarm dengesi ve replay güvenilirliği denetimi |
-| [denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md](denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md) | Üç alarm yolunu, AI'ı, çapraz-yol tekilleştirmeyi, teslimatı ve kademeli doğrulamayı kapsayan temiz alarm planı |
-| [denetim/NATIVE_VERI_GELISI_2026-11-19.md](denetim/NATIVE_VERI_GELISI_2026-11-19.md) | Native 1h/2h/4h/1d veri akışı doğrulaması |
-| [denetim/NATIVE_TUTARLILIK.md](denetim/NATIVE_TUTARLILIK.md) | Native TF tutarlılık ölçümü |
+- [Deploy kararları ve tarihli kanıtlar](denetim/DEPLOY_KARARLARI_VE_KANIT.md): tek giriş, dersler/açık kapılar; eski tam raporlar Git geçmişinde.
+- [Alarm dengesi ve replay](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md): ayrı araştırma/ölçüm kapsamı.
+- [Native veri gelişi](denetim/NATIVE_VERI_GELISI_2026-11-19.md) ve [tutarlılık](denetim/NATIVE_TUTARLILIK.md): ayrı veri yöntemi ve bulguları.
+- [Temiz alarm çalışması](denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md): açık kabul kapıları var; tamamlanmış plan sanılıp silinmedi.
 
 ---
 
@@ -98,3 +138,10 @@
 - **Örnek görsel galerileri (`docs/gorseller/`):**
   - `docs/gorseller/ornek_kartlar/` — 4 örnek kart PNG'si (eski kök `ornek_gorseller/`)
   - [ornek_galeri](gorseller/ornek_galeri/README.md) · [ok_ozet_2026_11_08](gorseller/ok_ozet_2026_11_08/README.md) · [ok_egitim_lejant_2026_11_08](gorseller/ok_egitim_lejant_2026_11_08/README.md) · [ok_cizgi_ikinci_tur_2026_11_08](gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md) · [sag_serit_2026_11_09](gorseller/sag_serit_2026_11_09/README.md) · [stabil_son_degisim](gorseller/stabil_son_degisim/README.md) · [gercek_veri_denetimi_2026_10_16](gorseller/gercek_veri_denetimi_2026_10_16/README.md)
+
+**Gölge/AI ayıklaması:** AI örnekleri 35 → 2 test girdisi. Gölgenin kalan 60
+strateji dosyası kaldırılıp [tek domain dersi belgesi](arastirma/domain/GOLGE_DOMAIN_DERSLERI.md)
+ve bir özellik tablosuna indirildi. Doğrudan OB/FVG/MS/Stabil replay klasörleri
+korundu; işlem koşullu bulgular bağımsız domain replay sayılmaz.
+
+**Konu yerleşimi:** Mevcut 245 araştırma dosyası silinmeden dokuz konu altında düzenlendi; 244 taşıma ve bir yerleşim CSV’si var. Eski/yeni yollar ve özgün hashler [yerleşim kaydında](arastirma/YERLESIM.csv). Deney manifestleri tarihsel byte içeriğiyle korunur.

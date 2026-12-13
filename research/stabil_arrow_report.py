@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = ROOT / "docs/arastirma/stabil_ok_replay_2026_11_05"
+DEFAULT = ROOT / "docs/arastirma/stabil/stabil_ok_replay_2026_11_05"
 
 
 def _bools(series: pd.Series) -> pd.Series:

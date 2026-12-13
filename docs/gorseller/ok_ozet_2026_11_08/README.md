@@ -37,4 +37,6 @@ Aynı kare, iki kod hâli: `cizgi_once_*.png` / `cizgi_sonra_*.png` + `karsilast
 | `research/stabil_ok_taban_replay.py` | ▲ — tabanlı (kontrol'lü) üç yansıtma | ~6 dk |
 | `research/stabil_direnc_taban_replay.py` | ▼ — tabanlı (kontrol'lü) üç yansıtma | ~40 sn |
 
-Sonuçlar: `docs/arastirma/OK_SISTEMI_2026-11-08.md` §11 · §12 · §13.
+Sonuçlar: `docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md` §11 · §12 · §13.
+
+**Tekilleştirme notu:** Aynı içerikli bazı kare adları kaldırıldı; [eski ad → korunan kare eşlemesi](../../tasarim/GRAFIK_TASARIM.md#birebir-tekrarların-tekilleştirilmesi--12-aralık-2026) grafik kılavuzundadır. Pano araçlarının açık girdileri korunur. Tam karşılaştırma üretirken `once` ve `sonra` adımlarını `karsilastir` öncesinde çalıştırın.

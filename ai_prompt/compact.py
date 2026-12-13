@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-import chart_experience
+from reporting import chart_experience
 from .budget import COMPACT_PASTE_BUDGET, utf16_len
 from .builder import (
     ROOT,

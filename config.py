@@ -765,7 +765,7 @@ PUBLIC_MIN_QUALITY_TF = _tf_esiklerini_coz(
 # --- DEVAMLILIK PUANI (2026-10-25) ------------------------------------------
 # Kullanıcıya aktarılan tek sıralama ölçüsü. Geometri (ALERT_MIN_QUALITY) artık
 # yalnız bildirim eşiğini besler, kartta okunmaz. Ölçüm:
-# docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md
+# docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md
 #
 # Hacim musluğu: 0 = KAPALI (davranış eskisiyle birebir aynı). >0 verilirse
 # kanal/DM yalnız bu puanın üstündeki olayları geçirir. Ölçülen noktalar:

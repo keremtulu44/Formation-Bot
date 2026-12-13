@@ -14,7 +14,7 @@ from research.capraz_piyasa import read_frame  # noqa: E402
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
+    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
     args=p.parse_args();rows=[];buckets=[]
     for s in arsiv_sembolleri():
         if sembol_turu(s)!='hisse': continue

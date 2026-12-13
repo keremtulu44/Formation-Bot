@@ -60,7 +60,7 @@ import time
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from secrets_redaction import redact_sensitive_text
-from telegram_measure import metni_sigdir
+from reporting.telegram_measure import metni_sigdir
 
 logger = logging.getLogger(__name__)
 

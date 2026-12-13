@@ -159,7 +159,7 @@ bir kez). Kare ile metin aynı veriden çizilir; motor yeniden koşmaz.
 Yön kanıtı yoksa (ölçüm eşiği geçmedi) **hiçbir satır basılmaz** — kart bugünkü
 hâline döner. Bu bir yön tahmini değil: NET %95 GA 11 hücrenin 10'unda sıfırı
 içeriyor, "yukarı gider" cümlesinin kanıtı yok. Ayrıntı ve eşik tablosu:
-`docs/arastirma/AMPIRIK_REFERANS.md` → "Beklenti hükmü".
+`docs/arastirma/alarm/AMPIRIK_REFERANS.md` → "Beklenti hükmü".
 
 ---
 

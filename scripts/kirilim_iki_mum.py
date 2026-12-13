@@ -12,7 +12,7 @@ from research.kirilim_denetim import frame_for, segments  # noqa: E402
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
+    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
     args=p.parse_args();out=args.input
     events=pd.read_csv(out/'adaylar.csv.gz');events=events[events.outcome_status=='VALID'];rows=[];errors={}
     for (symbol,tf),group in events.groupby(['symbol','tf']):

@@ -56,8 +56,8 @@ def choose_nonoverlap(rows):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
-    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/sonuclar/teyit_sonrasi')
+    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
+    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/teyit_sonrasi')
     args=p.parse_args();out=args.output;out.mkdir(parents=True,exist_ok=True)
     events=pd.read_csv(args.input/'adaylar.csv.gz');events=events[events.status=='KIRILIM_TEYITLI']
     rows=[];errors={}; series_count=0

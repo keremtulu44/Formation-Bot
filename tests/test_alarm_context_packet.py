@@ -193,7 +193,7 @@ def test_symbol_specific_supplemental_replay_is_separate_and_timeline_labeled():
         "replay_events": [{"anchor": "2026-10-16T13:30:00+03:00", "end_atr": -1.232}],
         "method": "Replay aday dosyasındaki geçerli, örtüşmeyen 4h olaylar özetlendi.",
         "limitations": ["Sonuç 2026-10-16 kesitinden sonra yayımlandı; canlı olasılık değildir."],
-        "sources": ["docs/arastirma/sonuclar/kirilim_replay/adaylar.csv.gz"],
+        "sources": ["docs/arastirma/formasyon/sonuclar/kirilim_replay/adaylar.csv.gz"],
     }
     packet = _packet(supplemental_replay_findings=[finding])
     replay = packet["replay_evidence"]["symbol_specific"]

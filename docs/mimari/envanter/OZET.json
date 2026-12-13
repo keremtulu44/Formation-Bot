@@ -1,0 +1,50 @@
+{
+  "kume_sayisi": 89,
+  "eslesmeyen_dosyalar": [],
+  "kok_inceleme_kuyrugu": [
+    "operations/__init__.py",
+    "operations/doctor/__init__.py",
+    "operations/doctor/context.py",
+    "operations/doctor/graphics.py",
+    "operations/doctor/local.py",
+    "operations/doctor/report.py",
+    "operations/runtime_restore_drill.py",
+    "operations/runtime_snapshot.py"
+  ],
+  "semantik_onay_bekleyen": 1836,
+  "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
+  "dosya_sayisi": 1836,
+  "roller": {
+    "arac_betigi": 85,
+    "arastirma_kanit_veya_fixture": 205,
+    "arastirma_kodu": 91,
+    "ayar_kaynak_veya_diger": 33,
+    "belge": 129,
+    "seed_veri": 28,
+    "tarihsel_veri": 723,
+    "test": 295,
+    "uygulama_kodu_adayi": 247
+  },
+  "ayni_icerik_gruplari": [
+    [
+      "docs/arastirma/hafta_sonu/hafta_sonu_47_soru_2026_12_04/hacim_0930.json",
+      "docs/arastirma/hafta_sonu/hafta_sonu_domain_ilk_kosu/hacim_0930.json"
+    ],
+    [
+      "docs/arastirma/stabil/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",
+      "docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06/YOL_PLANI.md"
+    ],
+    [
+      "domain_engines/fvg/models.py",
+      "domain_engines/market_structure/models.py",
+      "domain_engines/order_block/models.py",
+      "domain_engines/volume_participation/models.py"
+    ],
+    [
+      "domain_engines/market_structure/base.py",
+      "domain_engines/order_block/base.py",
+      "domain_engines/volume_participation/base.py"
+    ]
+  ],
+  "uyari": "Ayni hash gereksizlik; atif/import yoklugu kullanilmama kaniti degildir."
+}

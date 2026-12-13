@@ -3,7 +3,7 @@
 Kullanım:
     PYTHONPATH=. .venv/bin/python research/stabil_ok_denetimi_tara.py [SEMBOL_SAYISI] [ETIKET]
 
-Çıktı (docs/arastirma/ok_sistemi/):
+Çıktı (docs/arastirma/stabil/ok_sistemi/):
     ok_denetimi_<ETIKET>.csv        her ok: kural, gerekçe, bayrak, karar
     ok_ozet_sembol_<ETIKET>.csv     sembol başına ok sayıları
 
@@ -25,7 +25,7 @@ from domain_engines.stabil.runtime import evaluate_stabil_symbol
 from research.stabil_ok_denetimi import aciklama, denetle
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/arastirma/ok_sistemi"
+OUT = ROOT / "docs/arastirma/stabil/ok_sistemi"
 
 
 def main() -> int:

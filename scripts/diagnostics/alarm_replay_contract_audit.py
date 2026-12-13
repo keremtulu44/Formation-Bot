@@ -64,8 +64,8 @@ def saved_results_check():
     """Recount committed rows; do not call them a new/current native replay."""
     from research.alarm_filter_audit import file_hash
     root = Path(__file__).resolve().parents[2]
-    paths = [root / "docs/arastirma/sonuclar/bes_alarm_pilotu/OLAYLAR.csv.gz",
-             root / "docs/arastirma/sonuclar/bes_alarm_pilotu/genis/ADAYLAR.csv.gz"]
+    paths = [root / "docs/arastirma/alarm/sonuclar/bes_alarm_pilotu/OLAYLAR.csv.gz",
+             root / "docs/arastirma/alarm/sonuclar/bes_alarm_pilotu/genis/ADAYLAR.csv.gz"]
     counts = {}
     for path in paths:
         frame = pd.read_csv(path)
@@ -81,7 +81,7 @@ def saved_results_check():
                 for rule, group in selections
                 if len(g := frame.loc[frame.kural.eq(rule) & frame.grup.eq(group)])}
         }
-    path = root / "docs/arastirma/sonuclar/kirilim_replay/manifest.json"
+    path = root / "docs/arastirma/formasyon/sonuclar/kirilim_replay/manifest.json"
     manifest = json.loads(path.read_text())
     matches = []
     for symbol, timeframes in manifest["source_sha256"].items():

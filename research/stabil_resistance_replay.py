@@ -1,6 +1,6 @@
 """Research-only, causal resistance replay; never imported by the live bot.
 
-See docs/arastirma/stabil_direnc_replay_2026_11_06/PLAN.md.  The primary
+See docs/arastirma/stabil/stabil_direnc_replay_2026_11_06/PLAN.md.  The primary
 candidate is literally the native daily support lifecycle evaluated on negated
 OHLC and transformed back; the 4h event rules are separate research measures.
 """
@@ -40,7 +40,7 @@ from research.stabil_arrow_quality import audit_file
 from research.stabil_replay import select_bist_equity_universe
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / "docs/arastirma/stabil_direnc_replay_2026_11_06"
+DEFAULT_OUTPUT = ROOT / "docs/arastirma/stabil/stabil_direnc_replay_2026_11_06"
 SPLIT = pd.Timestamp("2026-01-01", tz="Europe/Istanbul")
 HORIZONS = (4, 8, 16)
 MODEL_NAMES = (
@@ -718,7 +718,7 @@ def run(archive: Path, output: Path, symbols: list[str], workers: int) -> dict[s
                     "domain_engines/stabil/signals.py", "research/arsiv.py", "research/stabil_replay.py", "research/stabil_arrow_context_replay.py",
                     "research/stabil_arrow_quality.py", "data/replay.py", "bist_calendar.py", "config.py",
                     "tests/test_stabil_resistance_replay.py", "requirements.txt", "requirements-dev.txt",
-                    "docs/arastirma/stabil_direnc_replay_2026_11_06/PLAN.md"]
+                    "docs/arastirma/stabil/stabil_direnc_replay_2026_11_06/PLAN.md"]
     manifest = {"scope": "research-only; daily native and session-aligned 4h; no live policy changes",
                 "split_istanbul": SPLIT.isoformat(), "models": MODEL_NAMES, "horizons": HORIZONS,
                 "selected_symbols": symbols, "successful_symbols": len(results), "errors": errors,

@@ -102,3 +102,43 @@ def test_alarm_prompt_sends_verified_kap_context_but_does_not_claim_unavailable_
     assert "%11,4" in bundle["user"]
     assert "🏢 KAP / MALİ başlığı" in bundle["system"]
     assert "gerçek satır kalemleri yoksa mali sağlık yorumu uydurma" in bundle["system"]
+
+
+def test_alarm_response_accepts_dot_decimal_allowed_price_and_rejects_thousands_ambiguity():
+    text = """🧠 BAĞLAM
+Dört saatlik kırılım kısa yapı ile uyumlu görünüyor; bu durum ana tetik yönünü destekliyor. Üst zaman diliminde belirgin terslik görünmüyor.
+
+⚠️ İZLENECEK
+Kapanış teyidi zayıflarsa hareketin kapsamı sınırlı kalabilir. Günlük veri belirlenemediği için ek kanıt gerekli."""
+    ok = parse_alarm_ai_response(text, allowed_levels=[31.80], close_values=[31.50])
+    assert ok["ok_for_telegram"] is True
+
+    # Nokta-ondalık izinli fiyat yanlışlıkla "uydurulmuş" sayılmamalı.
+    with_dot = parse_alarm_ai_response(
+        text.replace("Günlük veri belirlenemediği için ek kanıt gerekli.", "Seviye 31.80 üzeri tutarsa bağlam korunur."),
+        allowed_levels=[31.80],
+        close_values=[31.50],
+    )
+    assert with_dot["ok_for_telegram"] is True
+    assert not any(w.startswith("uydurulmus_seviye") for w in with_dot["validation"]["warnings"])
+
+    # Binlik biçiminde yazılmış uydurma değer kabul edilmemeli.
+    fabricated = parse_alarm_ai_response(
+        text.replace("Günlük veri belirlenemediği için ek kanıt gerekli.", "Seviye 3180 üzeri tutarsa bağlam korunur."),
+        allowed_levels=[31.80],
+        close_values=[31.50],
+    )
+    assert fabricated["ok_for_telegram"] is False
+    assert "uydurulmus_seviye" in fabricated["validation"]["fatal_warnings"]
+
+
+def test_alarm_response_rejects_dash_bullet_list():
+    text = """🧠 BAĞLAM
+Dört saatlik kırılım kısa yapı ile uyumlu görünüyor.
+- üst zaman dilimi destekliyor
+
+⚠️ İZLENECEK
+Kapanış teyidi zayıflarsa hareketin kapsamı sınırlı kalabilir. Günlük veri belirlenemediği için ek kanıt gerekli."""
+    parsed = parse_alarm_ai_response(text, allowed_levels=[31.80], close_values=[31.50])
+    assert parsed["ok_for_telegram"] is False
+    assert "liste_bicimi" in parsed["validation"]["fatal_warnings"]

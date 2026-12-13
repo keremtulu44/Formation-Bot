@@ -1,0 +1,19 @@
+{
+  "names": [
+    "Method",
+    "DEFAULT_CUTOFF",
+    "AMBIGUITY_MARGIN",
+    "Resolution",
+    "TickerResolver",
+    "_GENERIC",
+    "_SECTOR_WORDS",
+    "_INFLECTION_SUFFIXES",
+    "MIN_SIGNIFICANT_TOKENS",
+    "_significant_tokens",
+    "_token_match",
+    "_paired_matches",
+    "_brands_compatible",
+    "_similarity"
+  ],
+  "ast_sha256": "2993f3bebea7fb8689ab55a2c1f7cbce58e19fc31d25ed07793e38405e66d5ff"
+}

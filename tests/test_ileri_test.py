@@ -148,14 +148,23 @@ def test_defter_dosyaya_yazilir_ve_okunur(tmp_path):
     assert it.defter_yukle(data_dir=str(tmp_path))["kayitlar"] == []
 
 
-def test_defter_tavani_asilmaz(monkeypatch):
+@pytest.mark.parametrize("sonuc", [None, {}, {"yuzde": 1.0}])
+def test_defter_yumusak_tavanda_kayitlari_korur(monkeypatch, caplog, sonuc):
     monkeypatch.setattr(it, "AZAMI_KAYIT", 3)
-    kayitlar = [{"anahtar": f"k{i}", "sonuc": {"yuzde": 1.0},
+    kayitlar = [{"anahtar": f"k{i}", "sonuc": sonuc,
                  "olusturma": f"2026-10-{i+1:02d}"} for i in range(5)]
     kalan = it._kirp(kayitlar)
-    assert len(kalan) == 3
-    # en eski SONUÇLU kayıtlar düşer
-    assert [k["anahtar"] for k in kalan] == ["k2", "k3", "k4"]
+    # Arşiv olmadan sonuçlu, boş sonuçlu veya bekleyen örnek silinmez.
+    assert len(kalan) == 5
+    assert [k["anahtar"] for k in kalan] == [f"k{i}" for i in range(5)]
+    assert "yumuşak eşiği aştı" in caplog.text
+
+
+def test_defter_esikte_uyari_vermez(monkeypatch, caplog):
+    monkeypatch.setattr(it, "AZAMI_KAYIT", 3)
+    kayitlar = [{"anahtar": f"k{i}"} for i in range(3)]
+    assert it._kirp(kayitlar) == kayitlar
+    assert "yumuşak eşiği aştı" not in caplog.text
 
 
 # --- gece işi ---------------------------------------------------------------

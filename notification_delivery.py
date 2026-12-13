@@ -130,7 +130,7 @@ def related(a, b):
 # --- Hikâye kapısı -----------------------------------------------------------
 # Kimlik (formation_id = uuid4) her yeniden tespitte değiştiği için ne DM
 # mührü ne public mührü "aynı hissenin aynı yöndeki hikâyesi" tekrarını
-# kesebiliyor (ölçüm: docs/arastirma/KOVA_FAZI_OLCUMU_2026-10-23.md).
+# kesebiliyor (ölçüm: docs/arastirma/ortak/KOVA_FAZI_OLCUMU_2026-10-23.md).
 # Bu kapı kimliğe değil hisse+yön+durum aşamasına bakar:
 #   * TEYİT (1) -> RETEST (2) ileri gidiş serbest, geri geliş (RETEST'ten
 #     sonra tekrar TEYİT) aynı formasyonda her zaman / farklı formasyonda

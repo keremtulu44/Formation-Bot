@@ -89,6 +89,8 @@ from state import persistence as _state_persistence
 from state import paths as _state_paths
 from transport import telegram as _transport_telegram
 
+from bot import summary_policy as _summary_policy
+
 import main as _pkg  # geç bağlama: yamalı adlar _pkg.X (plan §3)
 
 def _ozet_isaretlerini_yukle() -> tuple:
@@ -257,33 +259,13 @@ def _public_bulten_bosalt(notifier, simdi, digest_saati, son_deneme: float,
 
 
 def _parse_summary_hours() -> List[dt_time]:
-    """SUMMARY_HOURS env'ini İstanbul saatine çevir (09:55,18:45)."""
-    try:
-        saatler = []
-        for ham in _pkg.SUMMARY_HOURS.split(","):
-            ham = ham.strip()
-            if not ham:
-                continue
-            h, m = ham.split(":")
-            saatler.append(dt_time(int(h), int(m)))
-        return saatler or [dt_time(18, 45)]
-    except (AttributeError, TypeError, ValueError, OverflowError):
-        # Bozuk ayar beklenmedik bir sabah özeti üretmesin; kod varsayılanı.
-        return [dt_time(18, 45)]
+    "SUMMARY_HOURS env'ini İstanbul saatine çevir (09:55,18:45)."
+    return _summary_policy._parse_summary_hours(sys.modules[__name__])
 
 
 def _parse_deferred_alert_digest_time() -> dt_time:
-    """Kapanış özeti en erken son otomatik tarama sonrasına (18:45) ayarlanır."""
-    try:
-        h, m = _pkg.DEFERRED_ALERT_DIGEST_TIME.split(":")
-        saat = dt_time(int(h), int(m))
-        if saat < dt_time(18, 45):
-            _pkg.logger.warning("DEFERRED_ALERT_DIGEST_TIME son taramadan önce; 18:45'e alındı")
-            return dt_time(18, 45)
-        return saat
-    except Exception:
-        _pkg.logger.warning("DEFERRED_ALERT_DIGEST_TIME geçersiz; 18:45 kullanılacak")
-        return dt_time(18, 45)
+    'Kapanış özeti en erken son otomatik tarama sonrasına (18:45) ayarlanır.'
+    return _summary_policy._parse_deferred_alert_digest_time(sys.modules[__name__])
 
 
 def _karne_uzak_kaydet(zorla: bool = False) -> bool:
@@ -747,50 +729,13 @@ def _kacirilan_digest_ozeti(notifier, simdiki_zaman) -> str:
 
 
 def _parse_post_close_analysis_time() -> dt_time:
-    """Gün sonu tam tarama saatini İstanbul yerel saati olarak çöz."""
-    try:
-        hour, minute = _pkg.POST_CLOSE_ANALYSIS_TIME.strip().split(":", 1)
-        return dt_time(int(hour), int(minute))
-    except (AttributeError, TypeError, ValueError):
-        _pkg.logger.warning("POST_CLOSE_ANALYSIS_TIME geçersiz; 20:00 kullanılacak")
-        return dt_time(20, 0)
+    'Gün sonu tam tarama saatini İstanbul yerel saati olarak çöz.'
+    return _summary_policy._parse_post_close_analysis_time(sys.modules[__name__])
 
 
 def _format_post_close_diff_report(new_event_keys, active_formations=None) -> str:
-    """V2: 18:45 özeti sonrasında oluşan yeni teyit/geçersizleşmeler için kısa fark raporu."""
-    keys = [str(k) for k in (new_event_keys or []) if k]
-    if not keys:
-        return ""
-    pattern_lookup = {}
-    for item in (active_formations or []):
-        if not isinstance(item, dict):
-            continue
-        st = str(item.get("stock_name") or item.get("stock") or "").strip().upper()
-        tf = str(item.get("timeframe") or "").strip().lower()
-        pat = str(item.get("pattern_name") or "").strip()
-        if st and tf and pat:
-            pattern_lookup[(st, tf)] = pat
-    satirlar = []
-    gorulen = set()
-    for raw_key in sorted(keys):
-        parcalar = raw_key.split("|")
-        if len(parcalar) < 4:
-            continue
-        stock, tf, ident, state_key = parcalar[0], parcalar[1], parcalar[2], parcalar[3]
-        dedup_k = (stock, tf, ident, state_key)
-        if dedup_k in gorulen:
-            continue
-        gorulen.add(dedup_k)
-        etiket = _pkg._POST_CLOSE_DIFF_LABELS.get(state_key, state_key)
-        pat = pattern_lookup.get((stock, tf))
-        orta = f" · {pat}" if pat else ""
-        satirlar.append(f"• {stock} {tf}{orta} · {etiket}")
-    if not satirlar:
-        return ""
-    return (
-        f"🌙 GÜN SONU ANALİZİ · 18:45 Sonrası Fark ({len(satirlar)} gelişme)\n"
-        + "\n".join(satirlar)
-    )
+    'V2: 18:45 özeti sonrasında oluşan yeni teyit/geçersizleşmeler için kısa fark raporu.'
+    return _summary_policy._format_post_close_diff_report(sys.modules[__name__], new_event_keys, active_formations)
 
 
 def _build_active_formations_for_summary(lifecycle_manager, min_quality: float = None) -> List[Dict]:

@@ -1,53 +1,51 @@
-# Araştırma Dizini (`docs/arastirma/`)
+# Araştırma merkezi
 
-> **Güncelleme:** 2026-12-06 — Geçmiş ölçümlerin tamamı [REPLAY_ANA_DERLEMESI.md](REPLAY_ANA_DERLEMESI.md) içinde toplandığı için ara/geçersiz tarihli taslaklar temizlendi; yalnızca aktif referanslar, canlı kodun atıf yaptığı belgeler, Stabil temel belgeleri ve Aralık 2026 hafta sonu araştırma çıktıları korundu.
+**12 Aralık 2026 · Yerleşim: konu → anlatım/yöntem → deney paketi.**
+Bu düzenlemede mevcut 245 araştırma dosyası korunmuş, 244'ü konu klasörlerine
+taşınmıştır. Yeni ölçüm veya içerik silme yapılmadı. Eski al-sat paketleri önceki
+çalışmada ayıklanmıştı; bu taşıma onları geri getirmez.
 
-## Temel Referans Belgeleri
+<a id="konu-merkezleri"></a>
 
-| Belge | İçerik |
-|---|---|
-| [REPLAY_ANA_DERLEMESI.md](REPLAY_ANA_DERLEMESI.md) | Bütün geçmiş replay ölçümleri tek dosyada (ana derleme) |
-| [SON_REPLAY_SONUCLARI.md](SON_REPLAY_SONUCLARI.md) | Replay koşu ve çıktı dosyaları dizini |
-| [ARASTIRMA_HATTI.md](ARASTIRMA_HATTI.md) | Ölçüm hattı, anti-lookahead ve metodoloji |
-| [ARASTIRMA_SONUCLARI.md](ARASTIRMA_SONUCLARI.md) | Temel araştırma sorularının özet cevapları |
-| [ARASTIRMA_BULGULARI.md](ARASTIRMA_BULGULARI.md) | Kapsamlı arşiv araştırma raporu (`ampirik_referans.py` kaynağı) |
-| [FORMASYON_SONUCLARI.md](FORMASYON_SONUCLARI.md) | FRM-01…20 formasyon cevap kartları |
-| [AMPIRIK_REFERANS.md](AMPIRIK_REFERANS.md) | Canlı karta yansıyan ampirik beklenti katmanı |
-| [KOLON_SOZLUGU.md](KOLON_SOZLUGU.md) | Ölçüm hattı ortak kolon sözlüğü (v1) |
-| [PUANLAMA_MIMARISI_2026-10-25.md](PUANLAMA_MIMARISI_2026-10-25.md) | Devamlılık puanı ve `ileri_test.py` §11.4 önceden kayıtlı karar kuralı |
-| [KOVA_FAZI_OLCUMU_2026-10-23.md](KOVA_FAZI_OLCUMU_2026-10-23.md) | 2s/4s kova fazı hizalama ölçümü (`v_f2_faz_kontrol` kaynağı) |
+## Konu merkezleri
 
-## Canlı Alarm Politikası ve AI Prompt
+| Konu / klasör | Önce okuyun | Ayrıntı / kanıt |
+|---|---|---|
+| [Ortak yöntem](ortak/) | [Araştırma hattı](ortak/ARASTIRMA_HATTI.md), [kolon sözlüğü](ortak/KOLON_SOZLUGU.md) | [Replay derlemesi](ortak/REPLAY_ANA_DERLEMESI.md), kova fazı ve baseline |
+| [Domain](domain/) | [Soru cevapları](domain/ARASTIRMA_SONUCLARI.md), [sayısal bulgular](domain/ARASTIRMA_BULGULARI.md) | `sonuclar/`: OB/FVG temas/koridor; [gölgeden kalan dersler](domain/GOLGE_DOMAIN_DERSLERI.md) ve özellik tablosu |
+| [Stabil](stabil/) | [Rehber](stabil/STABIL_REHBERI.md), [davranış modeli](stabil/STABIL_DAVRANIS_MODELI.md) | Ok kuralları, 48-soru/100-sembol, direnç/50-model ve destek–direnç deney paketleri |
+| [Formasyon](formasyon/) | [Cevap kartları](formasyon/FORMASYON_SONUCLARI.md) | `sonuclar/`: kırılım, aday–teyit, teyit nedenleri ve sonrası |
+| [Alarm](alarm/) | [Karar defteri](alarm/ALARM_KARAR_DEFTERI.md), [ampirik katman](alarm/AMPIRIK_REFERANS.md) | Tarihli politika/puanlama, filtre/recall/OB alarm/formasyon tetik ve pilot ölçümleri |
+| [Çapraz piyasa](capraz_piyasa/) | [Uygulama ve STRICT_UNKNOWN](capraz_piyasa/CAPRAZ_PIYASA_UYGULAMA.md) | Deploy piyasa tabloları, XU100–Brent, katı ve keşif paketleri |
+| [Hafta sonu](hafta_sonu/) | [Araştırma dersleri](hafta_sonu/HAFTA_SONU_ARASTIRMA.md), [ürün/açık kapılar](hafta_sonu/HAFTA_SONU_UYGULAMA_PLANI.md) | 47-soru, fiyat/domain/yapı/bölge, 16-olay ve kanıt örnekleri |
+| [AI](ai/) | [Prompt sözleşmesi](ai/AI_PROMPT_DERLEYICI.md) | İki prompt test girdisi ve tarihsel sample paketleri; güncel AI cevabı/teslim değildir |
+| [Hareket ve risk](hareket_risk/) | İlgili `sonuclar/<deney>/` raporu | Hareket kapsamı, kaçırılan olaylar, dip/hacim, stop-sermaye ve kör çalışma; işlem deneyi ile domain replay ayrıdır |
 
-| Belge | İçerik |
-|---|---|
-| [ALARM_POLITIKA_CANLI_2026-11-21.md](ALARM_POLITIKA_CANLI_2026-11-21.md) | Canlıda çalışan P6 alarm politikası (takip: [27 Kasım denetimi](../denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md)) |
-| [ALARM_KARAR_DEFTERI.md](ALARM_KARAR_DEFTERI.md) | Kısa alarm karar tablosu |
-| [GRAFIK_ORNEKLERI.md](GRAFIK_ORNEKLERI.md) | "Alarm tetiklendi — ne okumalıyım?" hızlı rehberi |
-| [AI_PROMPT_DERLEYICI.md](AI_PROMPT_DERLEYICI.md) | Yerel grafik → AI prompt derleyicisi sözleşmesi (`ai_prompt/`) |
-| [CAPRAZ_PIYASA_UYGULAMA.md](CAPRAZ_PIYASA_UYGULAMA.md) | Çapraz piyasa uygulama ve `STRICT_UNKNOWN` kılavuzu (test korumalı) |
+## Dosyayı nasıl bulurum?
 
-## Stabil Çizgisi ve Ok Sistemi
+[YERLESIM.csv](YERLESIM.csv), taşınma öncesindeki **her dosya** için eski/yeni
+konum, konu, rol ve özgün SHA256 kaydını verir. README'ler/raporlar okunacak
+katmandır; CSV/JSON/gzip/TXT/örnekler otomatik olarak günlük okuma listesine girmez.
+Bir deneyin raporu, tablosu ve manifesti aynı paket içinde tutuldu; sırf uzantıya
+göre birbirinden koparılmadı. Farklı evren, tarih ve TF'ler birleştirilmedi.
 
-| Belge | İçerik |
-|---|---|
-| [STABIL_REHBERI.md](STABIL_REHBERI.md) | Stabil kaynak, entegrasyon ve replay ana rehberi |
-| [OK_SISTEMI_2026-11-08.md](OK_SISTEMI_2026-11-08.md) | `▲` / `▼` ok sistemi kural kataloğu ve sembol denetimi |
-| [STABIL_DAVRANIS_MODELI.md](STABIL_DAVRANIS_MODELI.md) | Kullanıcının fiyat/çizgi davranış modeli |
-| [STABIL_DAVRANIS_SORULARI.md](STABIL_DAVRANIS_SORULARI.md) | 48 davranış sorusu sicili |
+## Yeniden üretim ve kaynak izi
 
-## Hafta Sonu Analizi (Aralık 2026)
+- Kod/test/CLI içindeki bilinen depo yolları ve Markdown göreli bağlantıları
+  yeni yerleşime taşındı. Runtime/araştırma algoritmaları bu işte değiştirilmedi.
+- Tarihsel CSV/JSON/gzip/TXT ve arşivlerin **byte içerikleri korunur**. Manifest
+  içindeki eski mutlak yollar, dosya adları ve hashler özgün koşunun kaydıdır;
+  yeni koşu yapılmış gibi değiştirilmez. Yol çözümü için yerleşim CSV'sini kullanın.
+- Markdown ve beş tarihsel Python dosyasında gerekli bağlantı/yol düzeltmeleri
+  yapıldı. Kaynak sürüm Git `cecd534`; tam yerel kopya/manifest Git dışı
+  `var/refactor-backups/research-layout-01/` içindedir. Bu uzak backup değildir.
+- Tarihsel betiklerin harici `/tmp` girdileri veya Git dışı büyük defterleri
+  bu taşıma ile geri gelmez. Statik yol düzeltmesi bütün eski deneylerin yeniden
+  çalıştırıldığı anlamına gelmez; yeni çıktıları önce Git dışı `var/`'a yazın.
 
-| Belge | İçerik |
-|---|---|
-| [HAFTA_SONU_UYGULAMA_PLANI.md](HAFTA_SONU_UYGULAMA_PLANI.md) | Domain destekli hafta sonu analizi uygulama planı |
-| [HAFTA_SONU_47_SORU_SONUC_2026-12-04.md](HAFTA_SONU_47_SORU_SONUC_2026-12-04.md) | 47 sorunun araştırma envanteri ve keşif sonuçları |
-| [HAFTA_SONU_16_OLAY_REPLAY_2026-12-04.md](HAFTA_SONU_16_OLAY_REPLAY_2026-12-04.md) | 16 olay fikri — 5 seans öncesi / 5 seans sonrası replay |
+## Okuma sınırı
 
-## Veri ve Koşu Çıktı Klasörleri
-
-- `ai_prompt_ornekleri/` — Prompt builder regresyon örnekleri (testlerde kullanılır)
-- `hafta_sonu_domain_ornekleri/` — `thy_pgs/kanit.json` (hafta sonu test fixture'ı)
-- `hafta_sonu_*_2026_12_04/` — 4 Aralık 2026 hafta sonu koşu verileri
-- `sonuclar/` — Geçmiş replay CSV.gz / JSON / RAPOR.md çıktıları
-- `stabil_*_2026_11_05/`, `stabil_*_2026_11_06/`, `stabil_100_sonuclar/`, `stabil_soru_seti_v2/` — Stabil replay manifest, hash ve çıktı paketleri
+Bu, dosya bazında yerleşim/bağlantı düzenlemesidir; her araştırma sonucunun
+bilimsel yeniden doğrulaması değildir. Tarihli “canlı” politikalar bugünkü env
+kanıtı; replay de gerçek Telegram teslimi sayılmaz. Eksik/sansürlü veri, native/
+türetilmiş kaynak ve kontrol grubu farkları konu belgelerinde korunur.

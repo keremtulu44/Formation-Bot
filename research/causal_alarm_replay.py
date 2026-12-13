@@ -28,7 +28,7 @@ from domain_engines.order_block import OrderBlockEngine
 from domain_engines.volume_participation import VolumeParticipationEngine
 from patterns import ArgentEngine
 from research.domain_alarm_replay import baglam_satiri
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 
 VERSION = "causal-alarm-channels-v2"
 TIMEFRAMES = ("1h", "2h", "4h", "1d")

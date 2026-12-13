@@ -160,3 +160,18 @@ def ortam(tmp_path, monkeypatch):
     monkeypatch.setattr(config_mod, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(karne_mod, "DATA_DIR", str(tmp_path))
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def isolated_main_runtime_gate(monkeypatch):
+    """Her test ayrı süreç başlangıcını temsil eder; test içi fail-closed sürer.
+
+    Dekoratör singleton'ı import sırasında yakalar; nesneyi değiştirmek yerine
+    yalnız test kapsamında kilit/başarısızlık durumunu yalıtırız. Üretim reset
+    API'si eklenmez; çalışan işçilerin kapatılması ilgili testin sorumluluğudur.
+    """
+    import threading
+    from bot.runtime_lifecycle import MAIN_RUNTIME
+
+    monkeypatch.setattr(MAIN_RUNTIME, "_lock", threading.Lock())
+    monkeypatch.setattr(MAIN_RUNTIME, "_failed", False)

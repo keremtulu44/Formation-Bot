@@ -281,5 +281,5 @@ KAP bölümü düştüğünde sistem yönergesindeki KAP kuralları da düşer. 
 56 derlemede 26 sert hata → **0**; en dar kalan pay **+35** birim.
 
 Ayrıntı ve build/deploy hattının kalanı:
-[`docs/denetim/DEPLOY_DENETIMI_2026-12-09.md`](../denetim/DEPLOY_DENETIMI_2026-12-09.md).
+[Prompt hatasından çıkarılan ders](../denetim/DEPLOY_KARARLARI_VE_KANIT.md#kanit-deploy-denetimi-2026-12-09).
 Kilit test: `tests/test_deploy_prompt_budget_guard.py`.

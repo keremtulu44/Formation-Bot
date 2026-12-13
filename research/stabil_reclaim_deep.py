@@ -369,7 +369,7 @@ def main() -> None:
     questions = evaluate_16_questions(enriched)
     elapsed = round(time.perf_counter() - t0, 2)
 
-    out_dir = Path("docs/arastirma/stabil_100_sonuclar")
+    out_dir = Path("docs/arastirma/stabil/stabil_100_sonuclar")
     out_dir.mkdir(parents=True, exist_ok=True)
     payload = {
         "symbols_count": len(symbols),

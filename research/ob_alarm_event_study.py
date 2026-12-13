@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from bot.domain_alarm_service import _bolge_sebepleri, _kanallar_from_sebepler, _zaten_gonderildi
-from directional_zone_replay import compute_wilder_atr
+from research.directional_zone_replay import compute_wilder_atr
 from research.domain_alarm_replay import baglam_satiri
 from domain_engines.adapter import to_domain_frame
 from domain_engines.order_block import OrderBlockEngine

@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
+    parser.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
     parser.add_argument('--workdir',type=Path,default=ROOT/'var/kirilim_replay/checkpoints')
     args=parser.parse_args(); out=args.input
     meta=json.loads((out/'manifest.json').read_text()); e=pd.read_csv(out/'adaylar.csv.gz')

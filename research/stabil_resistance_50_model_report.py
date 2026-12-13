@@ -17,7 +17,7 @@ from research.stabil_resistance_replay import ROOT, native_mirror, sha, write_cs
 from research.stabil_resistance_report import fmt, pct
 from research.stabil_support_resistance_compare import LEGACY_MANIFEST, native_support_as_reflected_line
 
-OUTPUT = ROOT / "docs/arastirma/stabil_direnc_50_model_testi_2026_11_06"
+OUTPUT = ROOT / "docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06"
 
 
 def select_check(output: Path, manifest: dict[str, Any]) -> list[str]:
@@ -25,7 +25,7 @@ def select_check(output: Path, manifest: dict[str, Any]) -> list[str]:
     legacy_bytes = LEGACY_MANIFEST.read_bytes()
     if hashlib.sha256(legacy_bytes).hexdigest() != sel["universe_source_sha256"]:
         raise AssertionError("old support universe changed")
-    previous = ROOT/"docs/arastirma/stabil_direnc_replay_2026_11_06/manifest.json"
+    previous = ROOT/"docs/arastirma/stabil/stabil_direnc_replay_2026_11_06/manifest.json"
     if sha(previous) != sel["previous_universe_sha256"]:
         raise AssertionError("prior resistance manifest changed")
     population = sorted(set(json.loads(legacy_bytes)["symbols"]) & set(json.loads(previous.read_text())["selected_symbols"]))

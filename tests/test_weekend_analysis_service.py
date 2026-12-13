@@ -13,7 +13,7 @@ class Router:
 
 
 def test_shadow_flow_no_send_and_missing_news(monkeypatch):
-    packet=json.loads(Path('docs/arastirma/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
+    packet=json.loads(Path('docs/arastirma/hafta_sonu/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
     monkeypatch.setattr(service,'select_pairs',lambda *a,**k: {'packets':[packet],'excluded':{},'candidate_count':1})
     out=service.run_shadow({},as_of=datetime(2026,11,6,20,tzinfo=timezone.utc),router=Router(),
                            now=datetime(2026,11,6,20,tzinfo=timezone.utc))

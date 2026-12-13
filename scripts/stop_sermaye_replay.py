@@ -1,7 +1,7 @@
 """Stop ve sermaye koruma replay'i — teyitli kırılım girişlerinde ilk-dokunuş yarışı.
 
 NE YAPAR (salt ölçüm; canlı kararı değiştirmez):
-  * Girdi: docs/arastirma/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz
+  * Girdi: docs/arastirma/formasyon/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz
     (174 hisse × 4 TF; giriş = teyit barının kapanışı, birim = teyit anındaki ATR).
   * Her giriş için teyit barından SONRAKİ kapanmış barların yolu yeniden okunur
     (arşiv backfill_data/; 2h/4h seansa hizalı resample, 1d native).
@@ -18,7 +18,7 @@ YASAKLAR: geleceğe bakma yok (yalnız ileri barlar); sansürlü/eksik pencere
 kazanç/kayb sayılmaz; n < 30 hücre "yetersiz" etiketli raporlanır; bu bir
 kârlılık iddiası değildir (maliyet/kayma modellenmedi).
 
-Çıktılar: docs/arastirma/sonuclar/stop_sermaye/*
+Çıktılar: docs/arastirma/hareket_risk/sonuclar/stop_sermaye/*
 Kullanım: python scripts/stop_sermaye_replay.py
 """
 
@@ -38,8 +38,8 @@ import pandas as pd
 KOK = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(KOK))
 
-GIRDI = KOK / "docs/arastirma/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz"
-CIKTI_KOK = KOK / "docs/arastirma/sonuclar/stop_sermaye"
+GIRDI = KOK / "docs/arastirma/formasyon/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz"
+CIKTI_KOK = KOK / "docs/arastirma/hareket_risk/sonuclar/stop_sermaye"
 
 STOP_KOVALARI = (0.5, 0.75, 1.0, 1.25, 1.5)
 HEDEF_KOVALARI = (1.0, 1.5, 2.0)

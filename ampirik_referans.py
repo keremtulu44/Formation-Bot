@@ -49,13 +49,13 @@ from dataclasses import dataclass
 
 #: Satır bütçesi tek kaynaktan (`telegram_measure`): uzun detay satırı bölünmek
 #: yerine sığan en bilgili hâline kısalır (2026-10-23).
-from telegram_measure import SATIR_BUTCE, genislik  # noqa: E402
+from reporting.telegram_measure import SATIR_BUTCE, genislik  # noqa: E402
 
 _KART_ESIK_PX = float(SATIR_BUTCE) * 0.95 - 6.0
 
 OLCUM_SURUMU = "arsiv-2026-10"
 OLCUM_TABANI = "176 sembol × 4 TF (704 seri)"
-OLCUM_KAYNAGI = "docs/arastirma/ARASTIRMA_BULGULARI.md · FORMASYON_SONUCLARI.md"
+OLCUM_KAYNAGI = "docs/arastirma/domain/ARASTIRMA_BULGULARI.md · FORMASYON_SONUCLARI.md"
 
 KAYNAK_TABLOLARI = {
     "frm_terminal": "FORMASYON_SONUCLARI FRM-15",

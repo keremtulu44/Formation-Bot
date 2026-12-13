@@ -1,7 +1,7 @@
 """Formasyon sorularının cevap kartları — `frm`/`frm_olay` tablolarından.
 
 Girdi: `arastirma_cikti/frm.jsonl` + `frm_olay.jsonl` (koşu çıktısı).
-Çıktı: `docs/arastirma/FORMASYON_SONUCLARI.md` — FRM-01…20 için cevap kartı.
+Çıktı: `docs/arastirma/formasyon/FORMASYON_SONUCLARI.md` — FRM-01…20 için cevap kartı.
 
 Kart biçimi `YASAM_TABLOSU.md` §1'deki sözleşmedir:
     SORU / AŞAMA / ANA ÇİZGİ / ÇIKTI / TABAN / YAN SÜTUN / KARAR
@@ -830,7 +830,7 @@ def rapor_uret(cikti: Path, rapor: Path) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Formasyon cevap kartlarını üretir.")
     ap.add_argument("--cikti", default="arastirma_cikti")
-    ap.add_argument("--rapor", default="docs/arastirma/FORMASYON_SONUCLARI.md")
+    ap.add_argument("--rapor", default="docs/arastirma/formasyon/FORMASYON_SONUCLARI.md")
     args = ap.parse_args(argv)
     metin = rapor_uret(Path(args.cikti), Path(args.rapor))
     print(f"[frm-rapor] yazıldı: {args.rapor} ({len(metin)} karakter)")

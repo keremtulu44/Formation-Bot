@@ -15,7 +15,7 @@ Girdi: `scripts/backfill/arastirma_kosu.py` çıktısındaki `frm.jsonl`
 
 * `frm_yakinlik_ust_fitil_atr` / `frm_yakinlik_alt_fitil_atr` — doğumdan
   kırılıma kadar sınıra **en çok** yaklaşma (ATR). 0 = fitil çizgiye değdi.
-  Bkz. `docs/arastirma/KOLON_SOZLUGU.md` §13.5 (anti-dairesellik: ölçüm
+  Bkz. `docs/arastirma/ortak/KOLON_SOZLUGU.md` §13.5 (anti-dairesellik: ölçüm
   çapaya kadar, sonuç çapadan sonra).
 * `terminal_state` — `FORMASYON_TAMAMLANDI` = "kırılım teyit aldı ve bandın
   içine dönmedi" (**"hedefe ulaştı" DEĞİL**, `patterns/lifecycle.py`).

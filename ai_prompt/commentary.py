@@ -67,7 +67,10 @@ _LITERARY_FLUFF_RE = re.compile(
     r"görünümü\s+bozacak|görünüm\s+bozulur)",
     re.IGNORECASE,
 )
-_PRICE_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:[.,]\d+)?)")
+# Sıra önemli: önce Türkçe binlik grubu (1.234,56), sonra nokta-ondalık (31.80),
+# son olarak düz tam sayı / virgül-ondalık (31,80). İlk alternatif binlik grubu
+# şart koşar (+); aksi halde "31.80" gibi nokta-ondalıklar "31"e kırpılır.
+_PRICE_RE = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+\.\d+|\d+(?:,\d+)?)")
 _CONFIG_WORDS = re.compile(
     r"\b(?:AI_WRAPPER|TELEGRAM_|GEMINI_|\.env|PromptBudget|system prompt)\b", re.IGNORECASE
 )
@@ -222,13 +225,49 @@ def _normalize_decimal(token: str) -> set[Decimal]:
     if not text:
         return set()
     out: set[Decimal] = set()
-    for candidate in {text, text.replace(",", "."), text.replace(".", "").replace(",", ".")}:
+    if "," in text:
+        # Türkçe biçim: nokta binlik, virgül ondalık.
         try:
-            value = Decimal(candidate)
+            value = Decimal(text.replace(".", "").replace(",", "."))
         except InvalidOperation:
-            continue
+            return out
         if value.is_finite():
             out.add(value.normalize())
+        return out
+
+    if "." in text:
+        parts = text.split(".")
+        last = parts[-1]
+        # "1.234" / "12.345.678" gibi 3-haneli binlik grupları belirsizdir.
+        if (
+            len(last) == 3
+            and len(parts) > 1
+            and all(len(p) == 3 for p in parts[1:-1])
+            and 1 <= len(parts[0]) <= 3
+        ):
+            for candidate in (text, text.replace(".", "")):
+                try:
+                    value = Decimal(candidate)
+                except InvalidOperation:
+                    continue
+                if value.is_finite():
+                    out.add(value.normalize())
+            return out
+        # Nokta ondalık: 31.80 / 100.5 / 1234.56
+        try:
+            value = Decimal(text)
+        except InvalidOperation:
+            return out
+        if value.is_finite():
+            out.add(value.normalize())
+        return out
+
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        return out
+    if value.is_finite():
+        out.add(value.normalize())
     return out
 
 
@@ -376,9 +415,15 @@ def validate_ai_commentary(
                             _normalize_decimal(f"{float(item):.2f}")):
                 allowed.update(variant)
         if allowed:
+            by_token: dict[str, list[Decimal]] = {}
+            for token, value in _prices_in(formatted):
+                by_token.setdefault(token, []).append(value)
             unproven = [
-                token for token, value in _prices_in(formatted)
-                if not any(abs(value - known) <= Decimal("0.0051") for known in allowed)
+                token for token, numbers in by_token.items()
+                if not any(
+                    abs(number - known) <= Decimal("0.0051")
+                    for number in numbers for known in allowed
+                )
             ]
             if unproven:
                 warnings.append("uydurulmus_seviye")
@@ -484,7 +529,7 @@ def parse_alarm_ai_response(
     cleaned = (raw_text or "").strip()
     warnings: list[str] = []
     try:
-        formatted = format_alarm_commentary(cleaned)
+        raw_sections = parse_alarm_commentary_sections(cleaned)
     except ValueError as exc:
         return {"visible_text": cleaned, "ok_for_telegram": False,
                 "validation": {"valid_structure": False, "ok_for_telegram": False,
@@ -492,14 +537,18 @@ def parse_alarm_ai_response(
                                "warnings": warnings, "fatal_warnings": ["gecersiz_yapi"],
                                "error": str(exc)}}
 
-    sections = parse_alarm_commentary_sections(formatted)
+    formatted = "\n\n".join(
+        f"{heading}\n{' '.join(line.strip() for line in body.splitlines() if line.strip())}"
+        for heading, body in raw_sections
+    )
+    sections = raw_sections
     words = len(_WORD_RE.findall(formatted))
     if not allow_kap_section and any(heading == "🏢 KAP / MALİ" for heading, _body in sections):
         warnings.append("dogrulanmamis_kap_bolumu")
     if words < _ALARM_MIN_WORDS:
         warnings.append("cok_kisa")
-    for _heading, body in parse_alarm_commentary_sections(formatted):
-        if re.search(r"(?m)^\s*(?:[•●▪·*]|\d+[.)])\s+", body):
+    for _heading, body in raw_sections:
+        if re.search(r"(?m)^\s*(?:[-–—•●▪·*]|\d+[.)])\s+", body):
             warnings.append("liste_bicimi")
             break
     if words > _ALARM_MAX_WORDS:
@@ -526,8 +575,16 @@ def parse_alarm_ai_response(
                 allowed.update(_normalize_decimal(f"{float(value):.2f}"))
             except (TypeError, ValueError, OverflowError):
                 continue
-    unproven = [token for token, number in _prices_in(formatted)
-                if not any(abs(number - known) <= Decimal("0.0051") for known in allowed)]
+    by_token: dict[str, list[Decimal]] = {}
+    for token, number in _prices_in(formatted):
+        by_token.setdefault(token, []).append(number)
+    unproven = [
+        token for token, numbers in by_token.items()
+        if not any(
+            abs(number - known) <= Decimal("0.0051")
+            for number in numbers for known in allowed
+        )
+    ]
     if unproven:
         warnings.append("uydurulmus_seviye")
         warnings.append("uydurulmus_seviye:" + ",".join(sorted(set(unproven))[:5]))

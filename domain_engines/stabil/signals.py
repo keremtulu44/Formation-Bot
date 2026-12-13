@@ -48,7 +48,7 @@ _GUCLU_YUKARI_HACIM_ORAN = 1.10
 _GUCLU_YUKARI_COK_GUCLU_GOVDE_ATR = 0.50
 _GUCLU_YUKARI_COOLDOWN_BAR = 3
 
-# 2026-11-08 ok denetimi (docs/arastirma/OK_SISTEMI_2026-11-08.md):
+# 2026-11-08 ok denetimi (docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md):
 # Ok yalnız çizgiyle GERÇEK ilişkide basılır; art arda ve uzaktan ok basılmaz.
 # Bu üç sabit eşikleri gevşetmez, yalnız yanlış yere basılan oku süzer.
 _OK_MAKS_MESAFE_ATR = 1.80          # ▲: kapanış çizgiden bu kadar ATR uzaktaysa ok yok (M1 sınırıyla aynı)

@@ -196,7 +196,7 @@ def run(output: Path) -> dict[str, Any]:
                                      for side in ("SUPPORT", "RESISTANCE")
                                      for subset, part in (("ALL", current[current.side == side]),
                                                           ("NONOVERLAP_8", nonoverlap[nonoverlap.side == side]))]
-    old_support = pd.read_csv(ROOT/"docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv")
+    old_support = pd.read_csv(ROOT/"docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv")
     historical = old_support[old_support.question_id.isin([f"STB-BHV-{q}" for q in ("A01", "B04", "C02", "F01")]) & (old_support.horizon_4h == 8)]
     historical_rows = json.loads(historical.to_json(orient="records"))
     summary: dict[str, Any] = {"scope": "historical descriptive, pre-explored archive, not blind or causal, not trading performance",
@@ -337,7 +337,7 @@ Aynı-bar ve hiçbiri bu yüzdelerin paydasındadır; bütün kategoriler ve his
     (output/"RAPOR.md").write_text(report, encoding="utf-8")
     analysis_manifest = {"comparison_manifest_sha256": sha(output/"manifest.json"),
                          "summary_script_sha256": sha(Path(__file__)),
-                         "legacy_table_sha256": sha(ROOT/"docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv"),
+                         "legacy_table_sha256": sha(ROOT/"docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv"),
                          "generated_outputs_sha256": {name: sha(output/name) for name in
                              ("summary.json", "RAPOR.md", "toplu_bulgular.md", "matched_support_resistance.csv.gz")}}
     (output/"analysis_manifest.json").write_text(json.dumps(analysis_manifest, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")

@@ -1,29 +1,28 @@
+> **Galeri sadeleştirildi:** Yalnız [10 örneklik ana galeri](../README.md) güncel dosya listesidir. Aşağıdaki sayılar özgün koşuya aittir; bütün PNG dosyaları artık depoda değildir.
+
 # Gerçek veriyle grafik denetimi — 16 Ekim 2026 kesiti
 
-17 sembol için dört zaman diliminde **68 grafik**, ayrıca 1s ve 2s için eski
+**Tarihsel koşu:** 17 sembol için dört zaman diliminde **68 grafik**, ayrıca 1s ve 2s için eski
 çizim politikasıyla **34 karşılaştırma karesi** üretildi. `_once.png` önceki
 Stabil görünümünü açar; diğer dosya aynı veri ve domain çıktısının yeni
 varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat değildir.
 
-| Sembol | 1s | 1s önce | 2s | 2s önce | 4s | 1g |
-|---|---|---|---|---|---|---|
-| AKBNK | [son](AKBNK_1h.png) | [önce](AKBNK_1h_once.png) | [son](AKBNK_2h.png) | [önce](AKBNK_2h_once.png) | [son](AKBNK_4h.png) | [son](AKBNK_1d.png) |
-| ASELS | [son](ASELS_1h.png) | [önce](ASELS_1h_once.png) | [son](ASELS_2h.png) | [önce](ASELS_2h_once.png) | [son](ASELS_4h.png) | [son](ASELS_1d.png) |
-| ASTOR | [son](ASTOR_1h.png) | [önce](ASTOR_1h_once.png) | [son](ASTOR_2h.png) | [önce](ASTOR_2h_once.png) | [son](ASTOR_4h.png) | [son](ASTOR_1d.png) |
-| BIMAS | [son](BIMAS_1h.png) | [önce](BIMAS_1h_once.png) | [son](BIMAS_2h.png) | [önce](BIMAS_2h_once.png) | [son](BIMAS_4h.png) | [son](BIMAS_1d.png) |
-| EREGL | [son](EREGL_1h.png) | [önce](EREGL_1h_once.png) | [son](EREGL_2h.png) | [önce](EREGL_2h_once.png) | [son](EREGL_4h.png) | [son](EREGL_1d.png) |
-| FROTO | [son](FROTO_1h.png) | [önce](FROTO_1h_once.png) | [son](FROTO_2h.png) | [önce](FROTO_2h_once.png) | [son](FROTO_4h.png) | [son](FROTO_1d.png) |
-| GARAN | [son](GARAN_1h.png) | [önce](GARAN_1h_once.png) | [son](GARAN_2h.png) | [önce](GARAN_2h_once.png) | [son](GARAN_4h.png) | [son](GARAN_1d.png) |
-| ISCTR | [son](ISCTR_1h.png) | [önce](ISCTR_1h_once.png) | [son](ISCTR_2h.png) | [önce](ISCTR_2h_once.png) | [son](ISCTR_4h.png) | [son](ISCTR_1d.png) |
-| KCHOL | [son](KCHOL_1h.png) | [önce](KCHOL_1h_once.png) | [son](KCHOL_2h.png) | [önce](KCHOL_2h_once.png) | [son](KCHOL_4h.png) | [son](KCHOL_1d.png) |
-| DOCO | [son](DOCO_1h.png) | [önce](DOCO_1h_once.png) | [son](DOCO_2h.png) | [önce](DOCO_2h_once.png) | [son](DOCO_4h.png) | [son](DOCO_1d.png) |
-| PETKM | [son](PETKM_1h.png) | [önce](PETKM_1h_once.png) | [son](PETKM_2h.png) | [önce](PETKM_2h_once.png) | [son](PETKM_4h.png) | [son](PETKM_1d.png) |
-| SAHOL | [son](SAHOL_1h.png) | [önce](SAHOL_1h_once.png) | [son](SAHOL_2h.png) | [önce](SAHOL_2h_once.png) | [son](SAHOL_4h.png) | [son](SAHOL_1d.png) |
-| SISE | [son](SISE_1h.png) | [önce](SISE_1h_once.png) | [son](SISE_2h.png) | [önce](SISE_2h_once.png) | [son](SISE_4h.png) | [son](SISE_1d.png) |
-| SNGYO | [son](SNGYO_1h.png) | [önce](SNGYO_1h_once.png) | [son](SNGYO_2h.png) | [önce](SNGYO_2h_once.png) | [son](SNGYO_4h.png) | [son](SNGYO_1d.png) |
-| THYAO | [son](THYAO_1h.png) | [önce](THYAO_1h_once.png) | [son](THYAO_2h.png) | [önce](THYAO_2h_once.png) | [son](THYAO_4h.png) | [son](THYAO_1d.png) |
-| TUPRS | [son](TUPRS_1h.png) | [önce](TUPRS_1h_once.png) | [son](TUPRS_2h.png) | [önce](TUPRS_2h_once.png) | [son](TUPRS_4h.png) | [son](TUPRS_1d.png) |
-| YKBNK | [son](YKBNK_1h.png) | [önce](YKBNK_1h_once.png) | [son](YKBNK_2h.png) | [önce](YKBNK_2h_once.png) | [son](YKBNK_4h.png) | [son](YKBNK_1d.png) |
+
+## Arşiv sadeleştirmesi — 12 Aralık 2026
+
+Bu dizin artık tam koşunun bütün PNG arşivi değil, **25 temsilî kare** içerir.
+AKBNK, ASTOR, ASELS ve GARAN için bütün TF ve önce/sonra kareleri korundu;
+bulgu ve sağ-şerit karşılaştırmalarının bağlantıları bunları kullanır. ISCTR 1s
+kopya-olmama/farksızlık kaydı için ortak kare de korundu. Diğer 76 PNG kaldırıldı.
+Yukarıdaki tablo saklanan dört sembolü gösterir; ISCTR ortak kare (tarihsel PNG kaldırıldı; Git `a6c0ebe`) ayrıca durur.
+
+68/68 üretim, 68/68 READY ve 34 karşılaştırma sayıları **özgün koşuya** aittir,
+bugünkü dosya sayısı değildir. `sonuclar.json` ve `kaynak_hashleri.json` tam koşunun
+sayısal/kaynak kaydı olarak değiştirilmedi; içlerindeki her tarihsel dosya adı
+artık diskte bulunmayabilir. Tam PNG setinin son sürümü Git `5fe9bbb`; yerel
+ek kopya/hash listesi `var/refactor-backups/visual-bulk-01/` (uzak yedek değil).
+Kalıcı dersler [grafik tasarımında](../../tasarim/GRAFIK_TASARIM.md#görsel-arşivinden-çıkarılan-dersler).
+Yeni bir görsel inceleme veya performans replay sonucu üretilmedi.
 
 ## Yöntem ve sınırlar
 
@@ -49,17 +48,17 @@ varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat deği
 
 ## Bulgu ve uygulamalar
 
-1. Örneğin [AKBNK 1s önce](AKBNK_1h_once.png) / [sonra](AKBNK_1h.png)
-   ve [ASTOR 2s önce](ASTOR_2h_once.png) / [sonra](ASTOR_2h.png): günlük
+1. Örneğin AKBNK 1s önce (tarihsel PNG kaldırıldı; Git `a6c0ebe`) / sonra (tarihsel PNG kaldırıldı; Git `a6c0ebe`)
+   ve ASTOR 2s önce (tarihsel PNG kaldırıldı; Git `a6c0ebe`) / sonra (tarihsel PNG kaldırıldı; Git `a6c0ebe`): günlük
    Stabil seviyeleri kısa vadeli mumlarla aynı karede ek çizgiler ve sağ
    etiketler oluşturuyor; büyük seviye değişimleri ayrıca kadrajı genişletebiliyor.
    Varsayılan 1s/2s karelerinde Stabil destek ve direnç çizgileri, bunların okları
    ve fiyat etiketleri gizlendi. Bu görsel sadeleştirmedir; motor hesapları,
    bağlam süzgeçleri, kartlar ve alarmlar değiştirilmedi. 4s/1g korunur.
-2. [ASTOR 2s](ASTOR_2h.png): önceki yerleşimde çaba/sonuç `!` işaretleri
+2. ASTOR 2s (tarihsel PNG kaldırıldı; Git `a6c0ebe`): önceki yerleşimde çaba/sonuç `!` işaretleri
    altta tarih eksenine taşıyordu; artık yer darsa mumun üstüne taşınır. Yapı
    olayı bulunmadığında aynı işaretlerin yanlışlıkla çizilmemesi de giderildi.
-3. [ASELS 1g](ASELS_1d.png) ve [GARAN 4s](GARAN_4h.png): destek/direnç,
+3. ASELS 1g (tarihsel PNG kaldırıldı; Git `a6c0ebe`) ve GARAN 4s (tarihsel PNG kaldırıldı; Git `a6c0ebe`): destek/direnç,
    yapı ve bloklar birlikte gösterilir; uzun TF'lerde katmanlar kaldırılmadı.
    Bu tek karelerin okunabilir olması her piyasa durumunu doğrulamaz.
 
@@ -67,3 +66,5 @@ Görseller `python scripts/stabil_grafik_denetim.py --output <ayrı-dizin>
 --kisa-karsilastirma` ile yeniden oluşturulabilir. Tanı amacıyla kullanılan
 `stabil_goster=True` çizim seçeneği yalnız karşılaştırma karelerinde varsayılanı
 geçersiz kılar; canlı veriye veya `bot_data`'ya yazılmaz.
+
+**12 Aralık tekilleştirmesi:** ISCTR 1s önce/sonra PNG içerikleri birebir aynıydı; iki sütun aynı dosyaya bağlanır. Diğer önce/sonra örneklerinin eşit olduğu anlamına gelmez.

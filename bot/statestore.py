@@ -608,7 +608,7 @@ _POST_CLOSE_DIFF_LABELS = {
 # --- İLERİ TEST (gölge defter) ----------------------------------------------
 # 2026-10-25: Ölçümün açık kalan tek sorusu "kama + üst TF aynı yönde" bayrağı
 # örneklem DIŞINDA işe yarıyor mu? Cevap, gönderilen her uyarının 24 bar sonraki
-# sonucunu kaydetmekle verilir (docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md
+# sonucunu kaydetmekle verilir (docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md
 # §11.4). Bu iş mesaj GÖNDERMEZ, eşik DEĞİŞTİRMEZ; yalnız kayıt tutar.
 ILERI_TEST_GECE_SAAT = 19          # BIST kapanışından sonra, gece mesaisi yok
 

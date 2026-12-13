@@ -2,6 +2,8 @@
 
 **Ana adres: `docs/mimari/README.md`** · Durum: Yürürlükte · Alarm/AI/teslim kaynak incelemesi: 7 Aralık 2026; piyasa yorumu web yolu 6 Aralık 2026'da güncellendi. Bu sayfa **kodun nasıl bağlandığını** anlatır. 7 Aralık'ta Supabase'e salt-okunur bakıldı; erişilen mirror kayıtları Ekim/Kasım tarihli olduğundan çalışan deploy ile ilişkilendirilemedi. Üretim ortamı değişkenleri ve güncel Telegram teslimatı doğrulanmadı. Belge yerleşimi için [depo düzenine](../YAPI.md), deploy için [dağıtım haritasına](../kurulum/DEPLOYMENT_PATH.md), hangi kuralın yürürlükte olduğu için [belge dizinine](../README.md) bakın.
 
+**Dosya ve veri nitelendirmesi:** [Envanter ve ilk kritik akış incelemesi](NITELENDIRME.md) — kullanım kanıtı, koruma koşulları ve açık inceleme kuyruğu.
+
 ## İhtiyaca göre giriş
 
 | Sorunuz | Başlangıç noktası | Nasıl okuyacaksınız? |
@@ -19,9 +21,9 @@
 | Veri ve mum kapanışı | [`data/fetch.py`](../../data/fetch.py), [`bot/scan.py::_completed_domain_frames`](../../bot/scan.py#L469) | Sağlayıcıdan gelen veri ile alarm hesabına giren kapanmış mum çerçevesi aynı aşama değildir. |
 | Motor ve durum | [`domain_engines/runner.py`](../../domain_engines/runner.py), [`patterns/lifecycle.py`](../../patterns/lifecycle.py) | İlki domain sonuçlarını, ikincisi formasyon durumunu üretir. İkisi de tek başına gönderim değildir. |
 | Karar ve kart | [`bot/scan.py`](../../bot/scan.py), [`bot/stabil_service.py`](../../bot/stabil_service.py), [`bot/domain_alarm_service.py`](../../bot/domain_alarm_service.py), [`notification_context.py`](../../notification_context.py) | Üç ayrı aday yolu bulunur. Kartta görünen bağlamın kendi başına alarm olması gerekmez. |
-| Kuyruk, teslim ve görsel | [`notifier/api.py`](../../notifier/api.py), [`notification_delivery.py`](../../notification_delivery.py), [`grafik/`](../../grafik/) | Ana formasyon teslimi ve özel alarm kuyrukları farklıdır. Metin ile görselin sonucunu ve DM ile public hedefini ayrı kontrol edin. |
+| Kuyruk, teslim ve görsel | [`notifier/api.py`](../../notifier/api.py), [`notification_delivery.py`](../../notification_delivery.py), [`grafik/`](../../grafik) | Ana formasyon teslimi ve özel alarm kuyrukları farklıdır. Metin ile görselin sonucunu ve DM ile public hedefini ayrı kontrol edin. |
 | Akşam piyasa yorumu | [`bot/app.py`](../../bot/app.py), [`market_commentary/runtime.py`](../../market_commentary/runtime.py), [`market_commentary/news.py`](../../market_commentary/news.py), [`market_commentary/service.py`](../../market_commentary/service.py) | Zamanlanmış worker ve DM `/piyasa` akışı; ApiWrapper web modeli, aday kaynaklar/tarih filtresi, AI sentezi, yerel arşiv ve isteğe bağlı dar Supabase kopyası; arama ve adaylar bağımsız doğrulanmaz. Bu ürün alarm taramasından ayrı çalışır. |
-| Araştırma ve doğrulama | [`research/`](../../research/), [`docs/arastirma/`](../arastirma/), [`test_domain_alarm_service.py`](../../tests/test_domain_alarm_service.py) | Replay bir davranışı ölçer, test bir sözleşmeyi kontrol eder; ikisi de dağıtımdaki botun mesaj gönderdiğini kanıtlamaz. |
+| Araştırma ve doğrulama | [`research/`](../../research), [`docs/arastirma/`](../arastirma), [`test_domain_alarm_service.py`](../../tests/test_domain_alarm_service.py) | Replay bir davranışı ölçer, test bir sözleşmeyi kontrol eder; ikisi de dağıtımdaki botun mesaj gönderdiğini kanıtlamaz. |
 
 ## Alarm akışı
 
@@ -121,7 +123,7 @@ Burada **tetik**, birleşik domain kartına gerekçe olan koşul; **bağlam**, b
 ## Kodda elle izlenen üç kritik bağlantı
 
 1. **Motor → aday:** [`_load_domain_runner`](../../bot/scan.py#L451) `run_domain_engines` fonksiyonunu `_pkg` üzerinde saklar. [`_domain_results_for_notification`](../../bot/scan.py#L595) bunu `runner(...)` olarak çağırır, günlük veri varsa Stabil'i TF sonuçlarına ekler ve sonuçları tarama turunda önbelleğe alır. [Tarama](../../bot/scan.py#L1857) izin varsa `evaluate_stabil_4h_candidate` ve `evaluate_domain_alarm_candidates` çağrılarını ayrı yapar. Yani `_pkg` adı grafikte görünmüyor diye motor kopuk değil.
-2. **Aday → kart:** [`evaluate_domain_alarm_candidates`](../../bot/domain_alarm_service.py#L617) TF/tazelik ve Stabil ön koşullarından sonra BOS, bölge, formasyon, hacim gerekçelerini **VEYA** ile birleştirir; ardından [`_politika_gecer`](../../bot/domain_alarm_service.py#L586) seçili alarm politikasını (varsayılan **P6**: sıkışma ≥1,0 veya 6 bar koşu ≥1,0 ATR) uygular — P0 filtresiz eski davranıştır, `YENI_DOMAIN_ALARM_POLITIKA` ile değiştirilir ([karar belgesi](../arastirma/ALARM_POLITIKA_CANLI_2026-11-21.md)). [`dispatch_domain_alarm_candidates`](../../bot/domain_alarm_service.py#L1158) tekilleştirip puanla sıralar. Varsayılan tekil sınırı 3; aşılırsa ilk iki tekil, kalanlar sayfalı özet. [Tekil kart](../../bot/domain_alarm_service.py#L929) ilk iki gerekçeyi yazıp gerisini sayıyla özetler. **Bir bilgi hesaplanmış ama tam adı mesajda görünmemiş olabilir.** Başlıca ayarlar [`config.py`](../../config.py#L958) içinde; ortam değerleri dağıtımda farklı olabilir.
+2. **Aday → kart:** [`evaluate_domain_alarm_candidates`](../../bot/domain_alarm_service.py#L617) TF/tazelik ve Stabil ön koşullarından sonra BOS, bölge, formasyon, hacim gerekçelerini **VEYA** ile birleştirir; ardından [`_politika_gecer`](../../bot/domain_alarm_service.py#L586) seçili alarm politikasını (varsayılan **P6**: sıkışma ≥1,0 veya 6 bar koşu ≥1,0 ATR) uygular — P0 filtresiz eski davranıştır, `YENI_DOMAIN_ALARM_POLITIKA` ile değiştirilir ([karar belgesi](../arastirma/alarm/ALARM_POLITIKA_CANLI_2026-11-21.md)). [`dispatch_domain_alarm_candidates`](../../bot/domain_alarm_service.py#L1158) tekilleştirip puanla sıralar. Varsayılan tekil sınırı 3; aşılırsa ilk iki tekil, kalanlar sayfalı özet. [Tekil kart](../../bot/domain_alarm_service.py#L929) ilk iki gerekçeyi yazıp gerisini sayıyla özetler. **Bir bilgi hesaplanmış ama tam adı mesajda görünmemiş olabilir.** Başlıca ayarlar [`config.py`](../../config.py#L958) içinde; ortam değerleri dağıtımda farklı olabilir.
 3. **Kart → teslim:** [`_deliver_message`](../../bot/domain_alarm_service.py#L1026) notifier yeteneğine göre yönetilen DM/public kuyruğunu veya doğrudan gönderimi seçer. [`notifier/api.py`](../../notifier/api.py#L803) yönetilen çağrıları iki ayrı `submit` yoluna bağlar. [`PublicAuxOutbox`](../../public_aux_outbox.py#L48) metin, bekleme, belirsiz sonuç ve görsel durumlarını ayırır; [`PrivateAuxOutbox`](../../private_aux_outbox.py#L82) aynı mantığı DM adaptörüyle kullanır. Ana formasyon DM’inin [`DeliveryOutbox`](../../notification_delivery.py#L207) yolu ayrıdır. **Kuyruk kabulü, DM teslimi, public teslimi ve grafik teslimi dört ayrı iddia.**
 
 ## Nereden başlamalı?
@@ -135,3 +137,12 @@ Burada **tetik**, birleşik domain kartına gerekçe olan koşul; **bağlam**, b
 - **GitNexus 1.6.12 referansı:** Önceden kaydedilen indeks bu 7 Aralık denetiminde yeniden üretilmedi; aşağıdaki düğüm/bağ/akış sayıları güncel checkout istatistiği değildir. GitNexus grafiği için ayrıca indeks ve CSV yenilemesi gerekir. “Grafikte yok” ≠ “çalışmıyor”.
 - **Fonksiyon CSV’si:** `ALARM_CAGRILARI.csv` önceki GitNexus sorgusunun dört çağıran dosyaya (`bot/scan.py`, `bot/stabil_service.py`, `bot/domain_alarm_service.py`, `domain_engines/runner.py`) ait statik kesitidir. Bu denetimde CSV yeniden indekslenmedi; dinamik dispatch veya tüm repo çağrıları kapsam iddiası yoktur.
 - **HTML dosya gezgini:** Python standart kütüphanesinin AST çözümlemesi; bu checkout'ta 7 Aralık 2026'da yenilendi: **619 Python dosyası / 2.324 yönlü yerel import bağı** (`python scripts/dosya_haritasi.py`), ardından `--check` başarılı. İki dosya arasındaki birden çok import tek yönlü bağ sayılır ve satırlar kaynakta izlenir. Test, araştırma ve koşullu importlar dahil; dış kütüphane, dinamik import, string konfigürasyon, HTTP çağrısı ve veri dosyası bağı dahil değil. Bu yüzden HTML import bağları ile GitNexus düğüm/bağ sayıları aynı evren değildir.
+
+- [Doctor parçalama: kontrol noktası, sorumluluklar ve uyum testleri](BAKIM.md#parçalama-kararları)
+
+- [AI istemci parçalama: sağlayıcılar, bütçe ve router](BAKIM.md#parçalama-kararları)
+
+- [Komutlar → Grafik → Tarama: uygulama ve davranış doğrulaması](KOMUT_GRAFIK_TARAMA_PARCALAMA.md)
+
+- [Yaşam döngüsü, notifier, R-01…R-05 ve izole restore uygulaması](YASAM_DONGUSU_VE_VERI_GUVENLIGI.md)
+- [21 runtime varlığının üretici/okuyucu kaynak kanıtı](VERI_TUKETIM_KANITI.json)
