@@ -99,3 +99,7 @@ Dosya format/statik taraması, hedefli kontroller ve başlatılmış tam pytest 
 - README + docs Markdown kod blokları dışındaki 631 göreli inline dosya hedefinde 0 kırık bağlantı. Anchor, dış HTTP erişimi ve reference-style/HTML hedefler bu sayıya dahil değil.
 - Hedefli veri/saklama/güvenlik seti 45 geçti (0,47 sn); envanter sözleşmesi 4 geçti (0,18 sn). Ruff, import haritası ve 21 grup lineage check geçti. Format/envanter dosyaları yeniden üretildi; eski replay kesitleri güncel satır haritası sayılmaz.
 - Tam regresyon tamamlandı: **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Log: var/dogrulama/retention-full.log. Bu yerel Python 3.11 sonucu hedef Python 3.12 CI veya canlı sağlayıcı/teslim doğrulaması değildir. Log ve yerel yedekler Git dışıdır, uzak üretim backup kanıtı değildir.
+
+## İkinci sadeleştirme — 12 Aralık 2026
+
+Deploy merkezindeki 1.332 satırlık tarihsel tekrar 94 satırlık karar/ders/uyarı metnine indirildi; eski tam metin Git `917510e` sürümünde. Eski bölüm anchor kimlikleri geçiş için korunuyor. SHA256 eşitliğiyle 13 ek PNG kopyası kaldırıldı; açıkça isimlendirilmiş Python/pano girdileri korundu. Eşlemeler grafik tasarımında, ek kopyalar/hash listesi Git dışı `var/refactor-backups/docs-lean-01/` içinde. JSON sayımları özgün koşu kaydıdır, mevcut PNG sayısı diye sunulmaz. Üretim kodu ve özgün CSV ölçümleri değiştirilmedi. Docs güncel toplamı 583 dosya / 123 Markdown / 154 PNG. Önceki tam regresyon 6.609 geçti / 43 atlandı sonucu bu belge turunda yeni bir tam koşu yapılmış sayılmaz.

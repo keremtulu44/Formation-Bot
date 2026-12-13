@@ -2117,3 +2117,31 @@ isimlendirilmiş girdi/çıktı yolları var. Farklı görsellerin görsel içer
 ve tüm araştırma belgelerinin semantik ayıklaması henüz tamamlanmadı.
 
 **Temsilî görsel setine geçiş:** Gerçek veri denetiminin kalan 101 PNG dosyasından 76 tarihli kare kaldırıldı; AKBNK/ASTOR/ASELS/GARAN dört TF ve önce/sonra örnekleri (24 kare), ayrıca ISCTR ortak karesi kaldı. 68/68 tarihsel ölçüm ve kaynak hashleri korunuyor; görsel sayısı başarı ölçütü değildir. Tam set Git `5fe9bbb` sürümünde bulunur. Derslerin dayandığı örnekler ve sağ şerit karşılaştırma bağlantıları korundu.
+
+## Birebir tekrarların tekilleştirilmesi — 12 Aralık 2026
+
+Aşağıdaki eski PNG kopyaları içerik SHA256 eşitliğiyle kaldırıldı. Kanonik
+kopyalar ve araçlarda açıkça isimlendirilmiş girdiler korundu; benzer görünümlü
+farklı resimler bu işlemle silinmedi. JSON kare sayımları tarihsel çıktıdır;
+içlerindeki eski dosya adları aşağıdaki eşlemeyle okunmalıdır.
+
+Karşılaştırma üreticisini yeniden kullanırken önce `once` ve `sonra`, ardından
+`karsilastir` çalıştırılır; tek başına `karsilastir` için bütün eski PNG adlarının
+mevcut olduğu varsayılmaz. Üretim kodu değiştirilmedi. Tam eski PNG adları Git
+`917510e` sürümünde bulunur; üretici yeniden çalışırsa kopya adları tekrar oluşabilir.
+
+| Kaldırılan yol (`docs/gorseller/` altında) | Aynı içerikli korunan dosya |
+|---|---|
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | [cizgi_once_aefes_uzak_uyari.png](../gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aefes_uzak_uyari.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_agrot_uc_atr.png` | [cizgi_sonra_agrot_uc_atr.png](../gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png) |
+| `ok_duzeltme_2026_11_08/ikikatman_agrot_uc_atr.png` | [cizgi_sonra_agrot_uc_atr.png](../gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_alark_yogun.png` | [ikikatman_alark_bes_bar.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_alark_yogun.png` | [ikikatman_alark_bes_bar.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_once_aefes_uzak_uyari.png` | [ikikatman_aefes_uzak_uyari.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | [ikikatman_aefes_uzak_uyari.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png) |

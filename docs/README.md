@@ -4,7 +4,7 @@
 
 ## Son düzen ve sayım — 12 Aralık 2026
 
-**596 dosya: 123 Markdown, 167 PNG ve 306 diğer dosya.** Sayım Git'te izlenen,
+**583 dosya: 123 Markdown, 154 PNG ve 306 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
@@ -12,7 +12,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | Konu/dizin | Toplam dosya | Markdown | Rol |
 |---|---:|---:|---|
 | `arastirma/` | 354 | 70 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
-| `gorseller/` | 186 | 7 | 167 PNG, 12 JSON ve 7 açıklama; temsilî ve üretici/pano bağlantılı setler |
+| `gorseller/` | 173 | 7 | 154 PNG, 12 JSON ve 7 açıklama; temsilî ve üretici/pano bağlantılı setler |
 | `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
 | `mimari/` | 18 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
 | `denetim/` | 5 | 5 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay ve açık temiz-alarm çalışması |
@@ -20,7 +20,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök | 2 | 2 | Bu giriş ve YAPI.md |
-| **Toplam** | **596** | **123** | |
+| **Toplam** | **583** | **123** | |
 
 **Son yerel doğrulama:** tam pytest 6.609 geçti / 43 atlandı / 0 başarısız (20 dk 27 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
@@ -39,10 +39,10 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 
 - Hafta sonunun iki sonuç raporu bir kısa sonuç/ders + kayıpsız kanıt belgesine indi.
 - Üç tamamlanmış parçalama belgesi ve geniş hedef-ağaç planının kalıcı bilgisi bakım kılavuzuna aktarıldı; dört ayrı belge kaldırıldı.
-- Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün ölçüm/kanıt metinleri kapalı tarihsel eklerde korunuyor. Bu dokuz kaydın tamamı “gereksiz talimat” sayılıp atılmadı.
+- Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
 - Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
-- 77 PNG kaldırıldı: 1 birebir kopya + 76 tarihsel kare. Bulgular, kaynak hashleri ve temsilî karşılaştırmalar korundu.
-- Başlangıç 687 dosyadan **596'ya**: net **91 dosya azalma**, Markdown **137 → 123**, PNG **244 → 167**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+- 90 PNG kaldırıldı: 14 birebir kopya + 76 tarihsel kare. Bulgular, kaynak hashleri ve temsilî karşılaştırmalar korundu.
+- Başlangıç 687 dosyadan **583'e**: net **104 dosya azalma**, Markdown **137 → 123**, PNG **244 → 154**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
 
 **Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
 olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici
@@ -121,7 +121,7 @@ yedeklerin çalıştığı bu belge temizliğiyle kanıtlanmış değildir.
 
 ## 5. Denetim: karar ile tarihli kanıtı ayırın
 
-- [Deploy kararları ve tarihli kanıtlar](denetim/DEPLOY_KARARLARI_VE_KANIT.md): tek giriş, dersler/açık kapılar; eski koşular kapalı eklerde.
+- [Deploy kararları ve tarihli kanıtlar](denetim/DEPLOY_KARARLARI_VE_KANIT.md): tek giriş, dersler/açık kapılar; eski tam raporlar Git geçmişinde.
 - [Alarm dengesi ve replay](denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md): ayrı araştırma/ölçüm kapsamı.
 - [Native veri gelişi](denetim/NATIVE_VERI_GELISI_2026-11-19.md) ve [tutarlılık](denetim/NATIVE_TUTARLILIK.md): ayrı veri yöntemi ve bulguları.
 - [Temiz alarm çalışması](denetim/TEMIZ_ALARM_UCTAN_UCA_UYGULAMA_PLANI_2026-12-07.md): açık kabul kapıları var; tamamlanmış plan sanılıp silinmedi.

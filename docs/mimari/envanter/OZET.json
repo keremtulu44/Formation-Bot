@@ -11,12 +11,12 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 2076,
+  "semantik_onay_bekleyen": 2063,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 2076,
+  "dosya_sayisi": 2063,
   "roller": {
     "arac_betigi": 84,
-    "arastirma_kanit_veya_fixture": 423,
+    "arastirma_kanit_veya_fixture": 410,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
     "belge": 173,
@@ -41,37 +41,6 @@
     [
       "docs/arastirma/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",
       "docs/arastirma/stabil_direnc_50_model_testi_2026_11_06/YOL_PLANI.md"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aefes_uzak_uyari.png",
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aghol_ust_uste.png",
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aghol_ust_uste.png",
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aghol_ust_uste.png",
-      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_agrot_uc_atr.png",
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png",
-      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_agrot_uc_atr.png"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_alark_yogun.png",
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_alark_yogun.png",
-      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_cemas_yogun.png",
-      "docs/gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_cemas_yogun.png",
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_cemas_yogun.png",
-      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png"
-    ],
-    [
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_once_aefes_uzak_uyari.png",
-      "docs/gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png",
-      "docs/gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png"
     ],
     [
       "domain_engines/fvg/models.py",

@@ -34,3 +34,5 @@ PYTHONPATH=. .venv/bin/python research/stabil_cizgi_seyreltme_gorseller.py sonra
 PYTHONPATH=. .venv/bin/python research/stabil_cizgi_seyreltme_gorseller.py karsilastir
 ```
 (`once` = `HEAD` sürümü; bu klasörün kareleri HEAD 20 bar iken üretildi.)
+
+**Tekilleştirme notu:** Aynı içerikli bazı kare adları kaldırıldı; [eski ad → korunan kare eşlemesi](../../tasarim/GRAFIK_TASARIM.md#birebir-tekrarların-tekilleştirilmesi--12-aralık-2026) grafik kılavuzundadır. Pano araçlarının açık girdileri korunur. Tam karşılaştırma üretirken `once` ve `sonra` adımlarını `karsilastir` öncesinde çalıştırın.
