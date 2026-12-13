@@ -14,7 +14,7 @@ varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat deği
 | EREGL | [son](EREGL_1h.png) | [önce](EREGL_1h_once.png) | [son](EREGL_2h.png) | [önce](EREGL_2h_once.png) | [son](EREGL_4h.png) | [son](EREGL_1d.png) |
 | FROTO | [son](FROTO_1h.png) | [önce](FROTO_1h_once.png) | [son](FROTO_2h.png) | [önce](FROTO_2h_once.png) | [son](FROTO_4h.png) | [son](FROTO_1d.png) |
 | GARAN | [son](GARAN_1h.png) | [önce](GARAN_1h_once.png) | [son](GARAN_2h.png) | [önce](GARAN_2h_once.png) | [son](GARAN_4h.png) | [son](GARAN_1d.png) |
-| ISCTR | [son](ISCTR_1h.png) | [önce](ISCTR_1h_once.png) | [son](ISCTR_2h.png) | [önce](ISCTR_2h_once.png) | [son](ISCTR_4h.png) | [son](ISCTR_1d.png) |
+| ISCTR | [son](ISCTR_1h.png) | [önce — aynı görüntü](ISCTR_1h.png) | [son](ISCTR_2h.png) | [önce](ISCTR_2h_once.png) | [son](ISCTR_4h.png) | [son](ISCTR_1d.png) |
 | KCHOL | [son](KCHOL_1h.png) | [önce](KCHOL_1h_once.png) | [son](KCHOL_2h.png) | [önce](KCHOL_2h_once.png) | [son](KCHOL_4h.png) | [son](KCHOL_1d.png) |
 | DOCO | [son](DOCO_1h.png) | [önce](DOCO_1h_once.png) | [son](DOCO_2h.png) | [önce](DOCO_2h_once.png) | [son](DOCO_4h.png) | [son](DOCO_1d.png) |
 | PETKM | [son](PETKM_1h.png) | [önce](PETKM_1h_once.png) | [son](PETKM_2h.png) | [önce](PETKM_2h_once.png) | [son](PETKM_4h.png) | [son](PETKM_1d.png) |
@@ -67,3 +67,5 @@ Görseller `python scripts/stabil_grafik_denetim.py --output <ayrı-dizin>
 --kisa-karsilastirma` ile yeniden oluşturulabilir. Tanı amacıyla kullanılan
 `stabil_goster=True` çizim seçeneği yalnız karşılaştırma karelerinde varsayılanı
 geçersiz kılar; canlı veriye veya `bot_data`'ya yazılmaz.
+
+**12 Aralık tekilleştirmesi:** ISCTR 1s önce/sonra PNG içerikleri birebir aynıydı; iki sütun aynı dosyaya bağlanır. Diğer önce/sonra örneklerinin eşit olduğu anlamına gelmez.

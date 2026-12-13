@@ -5,14 +5,14 @@
 ## Dosya özeti ve okuma düzeni — 12 Aralık 2026
 
 Sayım: Git'te izlenen ve diskte mevcut `docs/` dosyaları; depo geneli veya
-canlı/uzak depolar değil. **686 dosya: 136 Markdown, 550 diğer dosya.**
+canlı/uzak depolar değil. **685 dosya: 136 Markdown, 549 diğer dosya.**
 Diğer dosyaların tamamı gereksiz veya yalnız kanıt değildir: veri, görsel,
 manifest, üretilmiş envanter ve küçük araştırma kodları da bu sayıya dahildir.
 
 | Konu/dizin | Toplam dosya | Markdown | İçerik |
 |---|---:|---:|---|
 | `arastirma/` | 355 | 71 | Replay, Stabil, kırılım/teyit, çapraz piyasa, ampirik bulgular, AI prompt, hafta sonu; ham çıktılar dahil |
-| `gorseller/` | 263 | 7 | 244 PNG, 12 JSON ve 7 açıklama belgesi |
+| `gorseller/` | 262 | 7 | 243 PNG, 12 JSON ve 7 açıklama belgesi |
 | `mimari/` | 22 | 12 | Yapı, parçalama kayıtları, veri güvenliği, nitelendirme ve üretilmiş envanter |
 | `tasarim/` | 20 | 20 | Formasyon/domain, veri, grafik, alarm/teslim, not, AI ve ürün sözleşmeleri |
 | `denetim/` | 13 | 13 | Tarihli deploy, native veri ve alarm/replay denetimleri |
@@ -20,7 +20,7 @@ manifest, üretilmiş envanter ve küçük araştırma kodları da bu sayıya da
 | `operasyon/` | 2 | 2 | Kanal açılışı ve public grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök (`README.md`, `YAPI.md`) | 2 | 2 | Giriş ve depo yapısı |
-| **Toplam** | **686** | **136** | |
+| **Toplam** | **685** | **136** | |
 
 **Son düzenlemede ne değişti?** Hafta sonu konusunun 16-olay ve 47-soru
 raporları [HAFTA_SONU_ARASTIRMA.md](arastirma/HAFTA_SONU_ARASTIRMA.md)
@@ -136,3 +136,5 @@ var; diğer 49 Markdown alt klasörlerdeki rapor ve açıklamalardır.
 - **Örnek görsel galerileri (`docs/gorseller/`):**
   - `docs/gorseller/ornek_kartlar/` — 4 örnek kart PNG'si (eski kök `ornek_gorseller/`)
   - [ornek_galeri](gorseller/ornek_galeri/README.md) · [ok_ozet_2026_11_08](gorseller/ok_ozet_2026_11_08/README.md) · [ok_egitim_lejant_2026_11_08](gorseller/ok_egitim_lejant_2026_11_08/README.md) · [ok_cizgi_ikinci_tur_2026_11_08](gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md) · [sag_serit_2026_11_09](gorseller/sag_serit_2026_11_09/README.md) · [stabil_son_degisim](gorseller/stabil_son_degisim/README.md) · [gercek_veri_denetimi_2026_10_16](gorseller/gercek_veri_denetimi_2026_10_16/README.md)
+
+**Görsel incelemesi:** Yedi görsel açıklaması okundu; dersler [grafik tasarımı](tasarim/GRAFIK_TASARIM.md) içinde toplandı. Birebir aynı ISCTR karşılaştırma PNG kopyası kaldırıldı (686 → 685); diğer görseller topluca ayıklanmış değildir.

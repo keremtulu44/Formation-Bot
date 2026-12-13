@@ -2077,3 +2077,41 @@ yok" idi. Doğrulama: `pytest -q` → **1685 geçti, 43 atlandı**; demo katalo�
 - Doğrulama: `pytest -q` → **3446 geçti, 43 atlandı**; Ruff temiz;
   `deploy_check.py --skip-network` → **29 OK, 6 ortam uyarısı, 0 hata**. Canlı
   Yahoo/Render isteği yapılmadı; manuel Render deploy edilmedi.
+
+
+## Görsel arşivinden çıkarılan dersler — 12 Aralık 2026
+
+Bu bölüm yedi görsel açıklama belgesinin okunmasından çıkarıldı; yeni replay
+veya bugünkü kodun yeniden doğrulanması değildir. Eski kareler güncel canlı
+önizleme veya yatırım performansı kanıtı sayılmaz.
+
+| Kalıcı bilgi / dikkat noktası | Tarihsel dayanak | Koruma kararı |
+|---|---|---|
+| Kısa TF'de çizimi sadeleştirmek motoru/alarmı değiştirmek değildir. 1s/2s Stabil katmanı gizlenmiş; 4s/1g korunmuş. | [Gerçek veri incelemesi](../gorseller/gercek_veri_denetimi_2026_10_16/README.md): 68 kare; 34 eski politika karşılaştırması. | Katman kapsamı ve önce/sonra farkları korunur; 68/68 üretim sinyal kalitesini ölçmez. |
+| Uyarı işareti tarih eksenine taşmamalı; olmayan yapı olayı için işaret çizilmemeli. | Aynı incelemenin ASTOR 2s bulgusu. | Çizim regresyonu için ders; her piyasa durumu doğrulanmış sayılmaz. |
+| Etiketi kaydırmak gerçek fiyat seviyesini değiştirmemeli. Son fiyat sabit; lider çizgisi gerçek seviyeye bağlı kalır. | [Sağ şerit](../gorseller/sag_serit_2026_11_09/README.md): 16 örnekte sıfır yer/kota elemesi. | Yoğun karede yer/kota nedeniyle eleme hâlâ mümkün; bu sınır korunur. |
+| Sentetik görsel performans veya gerçek piyasa kanıtı değildir. | [Örnek galeri](../gorseller/ornek_galeri/README.md), [Stabil örnekleri](../gorseller/stabil_son_degisim/README.md). | Demo etiketi, tohumlu veri, bot_data'ya yazmama ve nedensel kapanış kuralları korunur. |
+| Eğitim ve canlı grafik aynı nedensel direnç köprüsünü kullanmalı; yoğun karede ok sözlüğü kaybolmamalı. | [Eğitim/lejant kaydı](../gorseller/ok_egitim_lejant_2026_11_08/README.md). | Bu belgedeki “50 bar uygulanmadı” kaydı tarihsel ara durumdur; sonraki karar aşağıdadır. |
+| Zayıf ◇ seyrekleşmesi güçlü ok/momentum değişikliği gibi anlatılmamalı. | [İkinci tur](../gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md): 50 sembol/25.051 bar, 486 → 364; dolu ▲ 195, momentum 51 değişmedi. | [OK sistemi §14.6](../arastirma/OK_SISTEMI_2026-11-08.md) sonraki uygulama kararıdır. Tarihsel “ölçüldü” ile “uygulandı” aşamaları karıştırılmaz. |
+
+### Görsel/CSV/Markdown azaltma ölçütü
+
+- Markdown konu başına karar ve dersleri açıklar; eski yapılacaklar ancak özgün
+  kural ve açık işler taşındıktan sonra kaldırılır. Tarih tek başına silme ölçütü değildir.
+- PNG ancak farklı bir durumu/farkı gösteriyorsa kanıt setine değer katar.
+  Aynı byte içeriği tek kopyaya indirilebilir; önce üretici, pano ve bağlantı bağımlılığı kontrol edilir.
+- CSV/JSON sayısal kanıtı, sansürü, kontrol grubunu ve yeniden üretimi taşır.
+  Sırf Markdown/PNG sayısına oranı yüksek diye silinmez; özet tablolar ham kaydın yerine geçmez.
+- Okuma katmanları: bu karar özeti → temsilî görsel/sonuç → ihtiyaç varsa tam
+  ölçüm/manifest. Her dosyayı günlük okuma listesine koymak gerekmez.
+
+### İlk birebir görsel tekilleştirmesi
+
+`gercek_veri_denetimi_2026_10_16/ISCTR_1h_once.png`, aynı klasördeki
+`ISCTR_1h.png` ile SHA256 düzeyinde aynıydı:
+`4eace5e42ca1ba916508338e6700c3a656d0a50d38308089a6efea48782c16f8`.
+Eski kopya kaldırıldı, önce/sonra bağlantısı ortak görüntüye bağlandı; bu örnekte
+piksel farkı yoktur. Önceki dosya Git `5e53c96` sürümünde bulunur.
+Diğer tekrarlar henüz topluca silinmedi: pano ve yeniden üretim araçlarının
+isimlendirilmiş girdi/çıktı yolları var. Farklı görsellerin görsel içerik denetimi
+ve tüm araştırma belgelerinin semantik ayıklaması henüz tamamlanmadı.
