@@ -757,8 +757,8 @@ def build_api_prompt(
     # düşebiliyor ya da tersine sert bütçe hatasına yol açabiliyordu.
     # Aşama 0: tam gövde (küçük bağlam). Aşama ≥1: kırpma başlar. 640/720/560
     # değerleri mevcut sözleşmelerle uyumlu: stage>=6 "kompakt başlık" ve
-    # stage>=7 "720 sınırı" davranışı korunur.
-    _KAP_STAGE_CAPS = (None, 720, 720, 720, 720, 720, 640, 720, 560)
+    # stage>=8 son kırpma sınırı korunur. Kaplar monotonic daralır.
+    _KAP_STAGE_CAPS = (None, 720, 720, 720, 720, 720, 640, 640, 560)
 
     def _extras_for_stage(stage: int) -> list[tuple[str, str]]:
         info = kap_info
@@ -776,9 +776,10 @@ def build_api_prompt(
             return [kap_pair, *[item for item in base_extras if item[0] != kap_pair[0]]]
         return list(base_extras)
 
-    karar_verisi = build_karar_verisi(
-        packet, trigger, kap_state=str((kap_info.get("meta_summary") or {}).get("durum") or "") or None
-    )
+    kap_state = str((kap_info.get("meta_summary") or {}).get("durum") or "") or None
+    if kap_info.get("status") == "beklemede":
+        kap_state = "dogrulanamadi"
+    karar_verisi = build_karar_verisi(packet, trigger, kap_state=kap_state)
     seviye_listesi = sorted({level.price for level in karar_verisi.allowed_levels})
     kapanis_listesi = sorted(
         {value for value in (karar_verisi.close, _num((trigger or {}).get("close")),
@@ -786,9 +787,6 @@ def build_api_prompt(
                              _num((trigger or {}).get("close_price")))
          if value is not None}
     )
-    kap_state = str((kap_info.get("meta_summary") or {}).get("durum") or "")
-    if kap_info.get("status") == "beklemede":
-        kap_state = "dogrulanamadi"
     extras = _extras_for_stage(0)
     used_stage = 0
     user_text = _compose_user_payload(

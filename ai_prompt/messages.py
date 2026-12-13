@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping, Sequence
+
 from .providers.support import API_WRAPPER_MAX_INPUT_CHARS, MAX_CHAT_PROMPT_CHARS, MAX_CHAT_PROMPT_TOKENS
 
 def _chat_content_text(content: Any) -> str:
@@ -129,7 +131,7 @@ def fit_chat_messages(
                 i for i, item in enumerate(normalized)
                 if item["role"] != "system"
             ] or list(range(len(normalized)))
-        target_index = max(candidates, key=lambda i: len(normalized[i]["content"]))
+        target_index = max(candidates, key=lambda i: utf16_len(normalized[i]["content"]))
         target = normalized[target_index]
         total = _char_size(normalized)
         joined = "\n".join(item["content"] for item in normalized)
@@ -144,7 +146,7 @@ def fit_chat_messages(
                 if system_indexes:
                     system_index = max(system_indexes, key=lambda i: utf16_len(normalized[i]["content"]))
                     system_message = normalized[system_index]
-                    system_cap = max(1, char_cap - reserve - len(system_message["role"]) - 4)
+                    system_cap = max(1, char_cap - reserve - utf16_len(system_message["role"]) - 4)
                     if utf16_len(system_message["content"]) > system_cap:
                         system_message["content"] = _shorten_chat_text_to_utf16(
                             system_message["content"], system_cap
@@ -155,7 +157,10 @@ def fit_chat_messages(
             estimated = estimate_tokens(joined)
             if estimated <= token_cap:
                 break
-            keep_units = max(0, utf16_len(target["content"]) - max(1, len(joined) - token_cap * 3))
+            # Token estimate is char-based (len/3.4); reduce proportionally in UTF-16 units.
+            target_units = utf16_len(target["content"])
+            over_ratio = max(0.0, 1.0 - (token_cap / max(1, estimated)))
+            keep_units = max(0, target_units - max(1, math.ceil(target_units * over_ratio)))
             target["content"] = _shorten_chat_text_to_utf16(target["content"], keep_units)
         if not target["content"] and len(normalized) > 1:
             if target["role"] == "system":

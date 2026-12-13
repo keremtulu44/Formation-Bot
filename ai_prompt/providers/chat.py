@@ -284,7 +284,8 @@ class ChatCompletionsClient:
             except ValueError:
                 return _record("invalid_model", "model kimliği geçersiz")
 
-            normalized = fit_chat_messages(messages)
+            # Mesajlar girişte zaten UTF-16 bütçesine göre normalize edildi.
+            normalized = messages
             requested_tokens = (
                 DEFAULT_CHAT_COMPLETION_TOKENS
                 if isinstance(max_tokens, bool)
