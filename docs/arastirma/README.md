@@ -11,46 +11,37 @@
 
 Diğer konuların aynı düzene geçirilmesi henüz tamamlanmadı.
 
-## Temel Referans Belgeleri
+<a id="konu-merkezleri"></a>
 
-| Belge | İçerik |
-|---|---|
-| [REPLAY_ANA_DERLEMESI.md](REPLAY_ANA_DERLEMESI.md) | Bütün geçmiş replay ölçümleri tek dosyada (ana derleme) |
-| [SON_REPLAY_SONUCLARI.md](SON_REPLAY_SONUCLARI.md) | Replay koşu ve çıktı dosyaları dizini |
-| [ARASTIRMA_HATTI.md](ARASTIRMA_HATTI.md) | Ölçüm hattı, anti-lookahead ve metodoloji |
-| [ARASTIRMA_SONUCLARI.md](ARASTIRMA_SONUCLARI.md) | Temel araştırma sorularının özet cevapları |
-| [ARASTIRMA_BULGULARI.md](ARASTIRMA_BULGULARI.md) | Kapsamlı arşiv araştırma raporu (`ampirik_referans.py` kaynağı) |
-| [FORMASYON_SONUCLARI.md](FORMASYON_SONUCLARI.md) | FRM-01…20 formasyon cevap kartları |
-| [AMPIRIK_REFERANS.md](AMPIRIK_REFERANS.md) | Canlı karta yansıyan ampirik beklenti katmanı |
-| [KOLON_SOZLUGU.md](KOLON_SOZLUGU.md) | Ölçüm hattı ortak kolon sözlüğü (v1) |
-| [PUANLAMA_MIMARISI_2026-10-25.md](PUANLAMA_MIMARISI_2026-10-25.md) | Devamlılık puanı ve `ileri_test.py` §11.4 önceden kayıtlı karar kuralı |
-| [KOVA_FAZI_OLCUMU_2026-10-23.md](KOVA_FAZI_OLCUMU_2026-10-23.md) | 2s/4s kova fazı hizalama ölçümü (`v_f2_faz_kontrol` kaynağı) |
+## Konu merkezleri
 
-## Canlı Alarm Politikası ve AI Prompt
+Her satır bir okuma rotasıdır; yeni ölçüm veya canlı uygulama onayı değildir.
+Önce ana cevabı okuyun; yöntem/ayrıntı ve ham dosyaya yalnız gerektiğinde geçin.
 
-| Belge | İçerik |
-|---|---|
-| [ALARM_POLITIKA_CANLI_2026-11-21.md](ALARM_POLITIKA_CANLI_2026-11-21.md) | Canlıda çalışan P6 alarm politikası (takip: [27 Kasım denetimi](../denetim/ALARM_DENGESI_VE_REPLAY_DENETIMI_2026-11-27.md)) |
-| [ALARM_KARAR_DEFTERI.md](ALARM_KARAR_DEFTERI.md) | Kısa alarm karar tablosu |
-| [GRAFIK_ORNEKLERI.md](GRAFIK_ORNEKLERI.md) | "Alarm tetiklendi — ne okumalıyım?" hızlı rehberi |
-| [AI_PROMPT_DERLEYICI.md](AI_PROMPT_DERLEYICI.md) | Yerel grafik → AI prompt derleyicisi sözleşmesi (`ai_prompt/`) |
-| [CAPRAZ_PIYASA_UYGULAMA.md](CAPRAZ_PIYASA_UYGULAMA.md) | Çapraz piyasa uygulama ve `STRICT_UNKNOWN` kılavuzu (test korumalı) |
+| Konu / sorunuz | İlk okunacak yer | Gerektiğinde ayrıntı ve sınır |
+|---|---|---|
+| Stabil/oklar ne anlatıyor? | [Stabil rehberi](STABIL_REHBERI.md) | [Davranış modeli](STABIL_DAVRANIS_MODELI.md), [sorular](STABIL_DAVRANIS_SORULARI.md), [ok kuralları ve tarihsel ölçümler](OK_SISTEMI_2026-11-08.md). Ayrı evren/koşuları toplama. |
+| Formasyon, kırılım ve teyitte ne öğrendik? | [Formasyon cevapları](FORMASYON_SONUCLARI.md) | [Replay karar/ölçüm derlemesi](REPLAY_ANA_DERLEMESI.md); aynı dosyanın kanıt dizini üretim dosyalarını gösterir. Replay gerçek teslim değildir. |
+| OB/FVG/yapı için ölçüm ne söylüyor? | [Soru cevapları](ARASTIRMA_SONUCLARI.md) | [Sayısal bulgular](ARASTIRMA_BULGULARI.md). Çapa/yön/ATR, örneklem ve sansür tanımı olmadan yüzdeyi kullanma. Raporun kaynak rolü var; yalnız fazla uzun diye silinmedi. |
+| Çapraz piyasa bilgisi nasıl kullanılıyor? | [Uygulama ve STRICT_UNKNOWN](CAPRAZ_PIYASA_UYGULAMA.md) | Ham serilerin gerçek kapanış saati ve spot/vadeli ayrımı doğrulanmadan keşif ilişkisi canlı kural sayılmaz. |
+| Alarm seçimi ve ampirik beklenti nedir? | [Karar defteri](ALARM_KARAR_DEFTERI.md) | [Tarihli politika](ALARM_POLITIKA_CANLI_2026-11-21.md), [ampirik katman](AMPIRIK_REFERANS.md), [puanlama](PUANLAMA_MIMARISI_2026-10-25.md). “Canlı” adlı tarihsel belge bugünkü env kanıtı değildir. |
+| Hafta sonu analizi ne öğrendi/ne eksik? | [Tek sonuç ve ders belgesi](HAFTA_SONU_ARASTIRMA.md) | [Ürün sözleşmesi/açık işler](HAFTA_SONU_UYGULAMA_PLANI.md). Açık kapılar nedeniyle plan silinmedi; scheduler/teslim onayı değildir. |
+| AI'a hangi kanıt gidiyor? | [Prompt derleyicisi](AI_PROMPT_DERLEYICI.md) | [Bütçe ve deploy dersleri](../denetim/DEPLOY_KARARLARI_VE_KANIT.md); örnek JSON'lar test/araştırma kanıtıdır. |
 
-## Stabil Çizgisi ve Ok Sistemi
+## Ortak yöntem ve kanıt
 
-| Belge | İçerik |
-|---|---|
-| [STABIL_REHBERI.md](STABIL_REHBERI.md) | Stabil kaynak, entegrasyon ve replay ana rehberi |
-| [OK_SISTEMI_2026-11-08.md](OK_SISTEMI_2026-11-08.md) | `▲` / `▼` ok sistemi kural kataloğu ve sembol denetimi |
-| [STABIL_DAVRANIS_MODELI.md](STABIL_DAVRANIS_MODELI.md) | Kullanıcının fiyat/çizgi davranış modeli |
-| [STABIL_DAVRANIS_SORULARI.md](STABIL_DAVRANIS_SORULARI.md) | 48 davranış sorusu sicili |
+- [Araştırma hattı](ARASTIRMA_HATTI.md): komut, girdi/çıktı, nedensellik ve sansür.
+- [Kolon sözlüğü](KOLON_SOZLUGU.md): sayısal dosyayı yorumlamak için alan tanımları.
+- [Kova fazı ölçümü](KOVA_FAZI_OLCUMU_2026-10-23.md): ayrı yöntem/kaynak bağı.
+- [Grafik okuma örnekleri](GRAFIK_ORNEKLERI.md): kullanıcı sunumu; performans ispatı değil.
+- [Replay kanıt dizini](REPLAY_ANA_DERLEMESI.md#kanit-dizini): ayrı sonuç-indeks dosyası kaldırılıp ana derlemeye alındı.
 
-## Hafta Sonu Analizi (Aralık 2026)
-
-| Belge | İçerik |
-|---|---|
-| [HAFTA_SONU_UYGULAMA_PLANI.md](HAFTA_SONU_UYGULAMA_PLANI.md) | Ürün sözleşmesi, tarihsel uygulama kaydı ve açık üretim kapıları; tamamlandı sayılmaz |
-| [HAFTA_SONU_ARASTIRMA.md](HAFTA_SONU_ARASTIRMA.md) | Önce kısa sonuç ve dersler; sonra 16 olay + 47 sorunun kayıpsız kanıt ekleri |
+**Saklama kararı:** Alt klasörlerdeki soru bazlı yanıtlar, koşu raporları,
+manifestler ve test örnekleri ayrıntılı kanıt katmanında korunur; hepsini ana
+okuma sırasına eklemiyoruz. Dosya türüne göre kota uygulanmadı. CSV/JSON'un
+özgün ölçüm veya fixture rolü varken yalnız sayıyı azaltmak için silinmedi.
+Bu düzenleme bütün araştırma sonuçlarının bilimsel doğruluğunu yeniden ölçmez;
+şüpheli/eksik kaynaklı sonuçlar onaylanmış veya aktif kural sayılmaz.
 
 ## Veri ve Koşu Çıktı Klasörleri
 

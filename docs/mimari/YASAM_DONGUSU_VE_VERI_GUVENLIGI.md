@@ -95,4 +95,4 @@ Yeni `tests/test_runtime_safety_completion.py`: eşzamanlı gate, yarım başlan
 
 ## Saklama testi düzeltmesi ve yeniden koşu — 12 Aralık 2026
 
-Eski sert tavan testi yeni arşivsiz-silmeme sözleşmesine uyarlandı. Sonuçlu, boş sonuçlu ve bekleyen kayıtlar ayrı parametrelerle, eşik aşım uyarısı ve eşikte uyarı verilmemesiyle sınanıyor. Üretim saklama kodu değiştirilmedi. İleri test + güvenlik + veri nitelendirme seti **45 geçti (0,52 sn)**; Ruff temiz. Tam paket yeni izole veri/log dizinleriyle yeniden başlatıldı: `var/dogrulama/retention-full.log`. Henüz nihai sonucu yok; önceki 1 başarısız koşu başarıya dönmüş sayılmaz.
+Eski sert tavan testi yeni arşivsiz-silmeme sözleşmesine uyarlandı. Sonuçlu, boş sonuçlu ve bekleyen kayıtlar ayrı parametrelerle, eşik aşım uyarısı ve eşikte uyarı verilmemesiyle sınanıyor. Üretim saklama kodu değiştirilmedi. İleri test + güvenlik + veri nitelendirme seti **45 geçti (0,52 sn)**; Ruff temiz. Tam paket yeni izole veri/log dizinleriyle tamamlandı: `var/dogrulama/retention-full.log`: **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Önceki başarısız koşu tarihsel olarak korunur.

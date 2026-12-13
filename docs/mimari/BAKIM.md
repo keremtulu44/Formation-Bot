@@ -133,3 +133,38 @@ kopyasında bulunur. Yeni kod taşıması veya üretim davranışı değişikli�
 - `AI_ISTEMCI_PARCALAMA.md`: `78fe879f7a2edcaeeaf4b5510f2bffec5512eec135b8583e5d134442bb171b9a`
 - `DOCTOR_PARCALAMA.md`: `9eda62733f5d327caaac2c84eb8ce2b841a7fc302d0d6dc5e4f45f20da6105b0`
 - `KAYNAK_OKUMA_PLANI.md`: `a60a029b71619c8cfc9c09dc075b29f1481255077367859497c8648b1a00d82d`
+
+## Açık işler ve bu turun sınırı
+
+12 Aralık 2026: geniş hedef-ağaç planı kaldırıldı; önerilen ağaç mevcut ağaç
+sanılmamalı. KAP/Doctor/AI ve komut/grafik/tarama ilk ayrımları uygulandı;
+app/notifier ikinci parçalama turu veya aşağıdaki öneriler bu temizlikte yapılmadı.
+
+| Kalan iş / öneri | Ön koşul / karar |
+|---|---|
+| App/notifier, alarm_context_packet, notification_context, summary, config ve Telegram protokolünün ikinci sorumluluk ayrımı | Önce gerçek state/lock/queue/worker sahipliği, public/DM ve eski patch/CLI sözleşmeleri; ayrı tasarım ve test. Bu temizlik için zorunlu değil. |
+| Kök ölçüm/alarm/Telegram/replay dosyalarını measurements/alarms/telegram_ui/research ailelerine alma | Yalnız gerekçeli bağımlılık yönü, eski import/CLI geçişi ve ölçüm kaynak zinciri korunursa. Yeni src namespace'i veya dev utils/RuntimeContext torbası hedef değil. |
+| Research aileleri ve tests alt grupları | Önce weekend_analysis'in kullandığı araştırma işlevlerinin runtime bağı belirlenmeli; toplama sayısı/CI/fixture/Termux/PowerShell yolları kaybolmamalı. |
+| Gerçek disk/uzak restore | 21 grupta asıl kopya, retention, hassasiyet ve backup kaynağı; üretim mount/yazıcı seçimi ve ayrıca izinli deneme. Altı sentetik grup bunun tamamı değildir. |
+| USDTRY geometri ve kaynak anomalisi | Orijinal seri sessiz düzeltilmez/silinmez; gerekirse sürümlü düzeltme ve karşılaştırma. Bulgular format raporunda açık tutulur. |
+| Sonuçlu history/ileri test büyümesi | Arşivsiz silmeme korundu; segmentli arşiv/disk-bellek gözlemi ayrıca tasarlanmalı. |
+| Büyük native/çapraz piyasa arşivini dış depoya alma | İndirme+hash+restore doğrulanmadan kaynak kopya kaldırılmaz; depo küçültmek tek başına gerekçe değil. |
+| Domain matematiği, özgün TXT, şema ve seed | İlk turda genel konum korunur. bot_data yalnız test fixture sanılıp topluca taşınmaz; çevrimdışı kullanım da var. |
+| Eski facade/shim kaldırma | Statik import yokluğu yetmez: dinamik, CLI, monkeypatch ve dış uyumluluk + geçiş dönemi doğrulaması gerekir. |
+
+**Her partinin kapısı:** tek gerekçe; önce giriş/çıkış/hata sözleşmesi; hedefli
+ve gerekiyorsa tam regresyon; Ruff/harita/envanter/link; test sayısı farkının
+izahı; hassas veri/sır korunması; disk değişiminde sürümlü dual-read/tek-write
+ve restore; teslim değişiminde partial/uncertain ve farklı hedefler. Algoritma,
+kod taşıma ve disk migration aynı değişiklikte karıştırılmaz. Python 3.11 yerel
+sonuç hedef 3.12 CI veya canlı dağıtım yerine geçmez.
+
+Kök build/requirements/şema ve yaygın entrypoint'ler araçların beklediği yerde
+kalır. `requirements.txt` tarihsel ölçüm hash'i taşıyabilir; deploy requirements
+ile kör birleştirilmez. Git dışı var/log/cache temizliği tek kopya veri ve aktif
+iş kontrolü olmadan yapılmaz. Paket cepheleri ve mevcut ağaç esas alınır;
+yeni bir hedef ağacı gerçekleştirmek adına toplu taşıma yapılmaz.
+
+Kaynak: eski `DUZENLEME_PLANI.md` (Git `f53a90d`, yerel
+`var/refactor-backups/docs-final-01/`). Tekrarlayan hedef ağaç ve tamamlanmış
+uygulama talimatları çıkarıldı; bekleyen öneriler yeni iş emri sayılmaz.

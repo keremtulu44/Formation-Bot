@@ -87,3 +87,15 @@ Her dosyanın iş amacının/algoritmasının satır satır semantik incelemesi;
 ## Kapanış durumu
 
 Dosya format/statik taraması, hedefli kontroller ve başlatılmış tam pytest süreci tamamlandı. Tam koşu 6.388 geçti / 43 atlandı ile exit 0 verdi; test çıktısı `var/dogrulama/pytest.log`, JUnit `var/dogrulama/pytest.xml`. Son 15 denetim testi de ayrıca geçti. Python 3.12 CI, gerçek restore ve semantik inceleme açık kapılardır.
+
+## Belge sadeleştirmesi kapanış kontrolleri — 12 Aralık 2026
+
+- Docs girişi 596 dosya / 123 Markdown / 167 PNG / 306 diğer dosyayı ve okuma rotalarını gösterir. Başlangıç 687 dosyaya göre net 91 azalma; Git geçmişi temizlenmedi.
+- Dokuz tarihsel deploy raporu tek karar/kanıt merkezinde; özgün gövdeler (yönlendirilen inline link hedefleri hariç) ve SHA256 izleri karşılaştırıldı. Yeni ana sonuçlar ile tarihli ekler ayrıdır.
+- Geniş eski hedef-ağaç planı kaldırıldı; kalan öneri/uyarılar BAKIM.md açık işler bölümünde. Aktif AI/hafta sonu/temiz-alarm ürün sözleşmeleri açık kapılar taşıdığı için korunur.
+- Araştırma girişi yedi konu rotasıdır. Ayrı replay çıktı dizini ana derlemeye alındı. Alt klasör raporları özgün ölçüm/test kanıtı olarak korunur; bütün araştırma sonuçlarının bilimsel yeniden değerlendirmesi yapılmış sayılmaz.
+- Araştırma CSV/JSON/CSV.gz içerik hash taramasında iki birebir tekrar grubu bulundu: iki koşudaki hacim_0930.json ve gölge zincirde kapi_karari/kapi_karari_faz8.json. Ayrı deney/faz kaynak kimliği nedeniyle silinmedi. Diğer özgün CSV/JSON kaynakları da korunur; dosya türleri için sayısal kota uygulanmaz.
+- Kalan pano/üretici girdi yolları ve açıklamalı örnekler korundu. Görsel çalışma boyunca 77 PNG kaldırıldı; temsilî gerçek veri, önce/sonra ve sentetik örnek ayrımı belgelerde açık.
+- README + docs Markdown kod blokları dışındaki 631 göreli inline dosya hedefinde 0 kırık bağlantı. Anchor, dış HTTP erişimi ve reference-style/HTML hedefler bu sayıya dahil değil.
+- Hedefli veri/saklama/güvenlik seti 45 geçti (0,47 sn); envanter sözleşmesi 4 geçti (0,18 sn). Ruff, import haritası ve 21 grup lineage check geçti. Format/envanter dosyaları yeniden üretildi; eski replay kesitleri güncel satır haritası sayılmaz.
+- Tam regresyon tamamlandı: **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Log: var/dogrulama/retention-full.log. Bu yerel Python 3.11 sonucu hedef Python 3.12 CI veya canlı sağlayıcı/teslim doğrulaması değildir. Log ve yerel yedekler Git dışıdır, uzak üretim backup kanıtı değildir.

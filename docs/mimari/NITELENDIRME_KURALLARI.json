@@ -314,7 +314,7 @@
       "amac": "Alt klasörler bağımsız küme kimliği alır; bulgu/manifest/tüketici bağı küme bazında doğrulanmalı.",
       "kanit": [
         "docs/arastirma/README.md",
-        "docs/arastirma/SON_REPLAY_SONUCLARI.md"
+        "docs/arastirma/REPLAY_ANA_DERLEMESI.md"
       ],
       "koruma": "inceleme_bitmeden_silme_tasima_yok",
       "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"

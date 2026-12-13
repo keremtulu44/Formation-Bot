@@ -4,6 +4,12 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Son kapanış — belge düzeni ve regresyon
+
+12 Aralık 2026: düzeltilmiş saklama sözleşmesiyle tam proje regresyonu **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Log: `var/dogrulama/retention-full.log` (Git dışı). Önceki durdurulan/başarısız koşular tarihsel kayıttır; bu yeni sonuç onların başarıya çevrilmiş yorumu değil, ayrı tamamlanmış koşudur. Kod/test gövdeleri bu koşu sürerken değiştirilmedi; belge bağlantıları/kural hedefi değişiminden sonra 45 veri-güvenlik ve 4 envanter testi ayrıca geçti.
+
+Docs 596 dosya / 123 Markdown / 167 PNG / 306 diğer dosya; girişler konu merkezlerine indirildi. Dokuz deploy raporu tek karar/kanıt merkezinde, ayrı replay dizini ana derlemede, tamamlanmış/geniş eski planların kalıcı kararları BAKIM.md içindedir. Kanıt/fixture ve açık ürün sözleşmeleri korunur. README+docs için 631 göreli inline hedef 0 kırık; tüm depo format taraması 2.076 dosyada 1.843 geçti / 228 uyarı / 5 üretilmiş kayıt, 0 hata. Uyarılar semantik onay sayılmaz. Hedef Python 3.12 CI, canlı deploy/teslim ve uzak üretim restore bu yerel koşunun kapsamı dışındadır.
+
 ## Beş adımlı güvenlik/restore uygulaması (12 Aralık 2026)
 
 [Ayrıntılı sahiplik, politika ve test kaydı](YASAM_DONGUSU_VE_VERI_GUVENLIGI.md) · [21 grup makine-okur tüketim izi](VERI_TUKETIM_KANITI.json).
@@ -147,7 +153,7 @@ HTML geçmiş ve kanıt ayrıştırma, özgün bölüm gövdeleri korunarak `kap
 
 ## Düzenleme ve hedef yerleşim planı
 
-[Parçalama, düzenleme, koruma/silme kararları ve hedef ağaç](DUZENLEME_PLANI.md): tüm dosya aileleri için P0–P11 geçiş sırası, uyumluluk ve rollback kapıları. **Plan öneridir; uygulama taşıma/silme onayı değildir.** Tam test baz çizgisi artık sonuçlandı: 6.388 geçti, 43 atlandı; yeni denetim testleri ayrıca doğrulandı.
+[Parçalama, düzenleme, koruma/silme kararları ve hedef ağaç](BAKIM.md#açık-işler-ve-bu-turun-sınırı): tüm dosya aileleri için P0–P11 geçiş sırası, uyumluluk ve rollback kapıları. **Plan öneridir; uygulama taşıma/silme onayı değildir.** Tam test baz çizgisi artık sonuçlandı: 6.388 geçti, 43 atlandı; yeni denetim testleri ayrıca doğrulandı.
 
 ## Tüm dosyalarda içerik doğrulaması
 
@@ -277,4 +283,4 @@ Aşağıdaki tabloda kanıt, belirtilen dosyadaki fonksiyon/çağrıya dayanır.
 
 ## Saklama testi düzeltmesi ve yeniden koşu — 12 Aralık 2026
 
-Eski sert tavan testi yeni arşivsiz-silmeme sözleşmesine uyarlandı. Sonuçlu, boş sonuçlu ve bekleyen kayıtlar ayrı parametrelerle, eşik aşım uyarısı ve eşikte uyarı verilmemesiyle sınanıyor. Üretim saklama kodu değiştirilmedi. İleri test + güvenlik + veri nitelendirme seti **45 geçti (0,52 sn)**; Ruff temiz. Tam paket yeni izole veri/log dizinleriyle yeniden başlatıldı: `var/dogrulama/retention-full.log`. Henüz nihai sonucu yok; önceki 1 başarısız koşu başarıya dönmüş sayılmaz.
+Eski sert tavan testi yeni arşivsiz-silmeme sözleşmesine uyarlandı. Sonuçlu, boş sonuçlu ve bekleyen kayıtlar ayrı parametrelerle, eşik aşım uyarısı ve eşikte uyarı verilmemesiyle sınanıyor. Üretim saklama kodu değiştirilmedi. İleri test + güvenlik + veri nitelendirme seti **45 geçti (0,52 sn)**; Ruff temiz. Tam paket yeni izole veri/log dizinleriyle tamamlandı: `var/dogrulama/retention-full.log`: **6.609 geçti, 43 atlandı, 0 başarısız; 1.227,92 sn (20 dk 27 sn), exit 0**. Önceki başarısız koşu tarihsel olarak korunur.

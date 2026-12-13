@@ -30,7 +30,7 @@
 | Bu gözlemi sınayacak ayrıntılı sorular | [48 soruluk sicil](STABIL_DAVRANIS_SORULARI.md) |
 | Hangi koşu yapıldığı söylendi, ne sonuç raporlandı? | Çalışma geçmişi ve sonuç kayıtları |
 | Hangi dosya var, hangisi kurtarılmalı? | Dosya/kanıt envanteri |
-| Projenin genel araştırmaları | [Araştırma dizini](README.md) · [tüm replay sonuç dizini](SON_REPLAY_SONUCLARI.md) |
+| Projenin genel araştırmaları | [Araştırma dizini](README.md) · [tüm replay sonuç dizini](REPLAY_ANA_DERLEMESI.md#kanit-dizini) |
 | Projeye/belge haritasına dönüş | [Proje README](../../README.md) · [belge README](../README.md) |
 
 ## Stabil'in rolü

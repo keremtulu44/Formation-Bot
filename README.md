@@ -190,7 +190,7 @@ native replay veriler geldikten sonra ayrı turda koşulacak.
 
 Verilerin hangi amaçlarla kullanılabileceği ve güvenilirlik sınırları: veri envanteri ve kullanım değerlendirmesi.
 
-Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/SON_REPLAY_SONUCLARI.md). Özel karşılaştırmanın okunabilir raporu, [tekli CSV verileri](docs/arastirma/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
+Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/REPLAY_ANA_DERLEMESI.md#kanit-dizini). Özel karşılaştırmanın okunabilir raporu, [tekli CSV verileri](docs/arastirma/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
 
 ## Araştırma ve replay ölçüm hattı
 
