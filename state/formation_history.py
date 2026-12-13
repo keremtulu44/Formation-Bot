@@ -657,13 +657,13 @@ def _retention_temizle(defter: Dict[str, Any]) -> int:
 
     Silme sırası: en düşük değerli (sonucusuz terminal) önce gider; aynı
     grupta en eski `ilk_gorulme` önce silinir. Sonucu bağlı kayıt hiçbir
-    koşulda silinmez.
+    koşulda silinmez. Sonuçlu kayıtlar tavanı aşarsa tavan yumuşaktır.
     """
     kayitlar_map = _kayitlar(defter)
     if len(kayitlar_map) <= MAX_KAYIT:
         return 0
     sirali = sorted(
-        kayitlar_map.values(),
+        (r for r in kayitlar_map.values() if r.get("sonuc") is None),
         key=lambda r: (-_silme_onceligi(r), str(r.get("ilk_gorulme") or "")),
     )
     silinecek = sirali[: len(kayitlar_map) - MAX_KAYIT]

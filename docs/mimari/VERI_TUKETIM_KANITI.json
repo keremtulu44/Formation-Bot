@@ -1,0 +1,386 @@
+{
+  "scope": "21 sicil grubu; referanslar temsilidir, tam çağrı grafiği değildir",
+  "live_observed": false,
+  "remote_backup_verified": false,
+  "unused_classification": "Kaynakta okuyucu bulunması gerçek kullanım sıklığını kanıtlamaz; silme önerilmez",
+  "assets": [
+    {
+      "id": "V01",
+      "record": "karne_defteri.json",
+      "producer": {
+        "path": "karne.py",
+        "symbol": "KarneDefteri.kaydet",
+        "line": 167,
+        "source_sha256": "8fe5a6ea78f8c4ce7c8e6d7716d6bcb5467fa96c49e13ca5c9263cacf3e329b7"
+      },
+      "consumer": {
+        "path": "karne.py",
+        "symbol": "KarneDefteri.yukle",
+        "line": 146,
+        "source_sha256": "8fe5a6ea78f8c4ce7c8e6d7716d6bcb5467fa96c49e13ca5c9263cacf3e329b7"
+      },
+      "output": "karne/haftalık özet",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V02",
+      "record": "ileri_test.json",
+      "producer": {
+        "path": "ileri_test.py",
+        "symbol": "defter_kaydet_durumu",
+        "line": 314,
+        "source_sha256": "f6f79f04d28bee8d39a12a34e9505e35fe6115b8e779cc9ab3b841107e21ac89"
+      },
+      "consumer": {
+        "path": "ileri_test.py",
+        "symbol": "defter_yukle",
+        "line": 284,
+        "source_sha256": "f6f79f04d28bee8d39a12a34e9505e35fe6115b8e779cc9ab3b841107e21ac89"
+      },
+      "output": "ileri test özeti/kontrol grubu",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V03",
+      "record": "formation_history/*.json",
+      "producer": {
+        "path": "state/formation_history.py",
+        "symbol": "kaydet",
+        "line": 182,
+        "source_sha256": "77b19dd501357daca170dad868094b8ef7e058b1cc409215bb9ee95664cd8f51"
+      },
+      "consumer": {
+        "path": "state/formation_history.py",
+        "symbol": "yukle",
+        "line": 154,
+        "source_sha256": "77b19dd501357daca170dad868094b8ef7e058b1cc409215bb9ee95664cd8f51"
+      },
+      "output": "kimlik eşleme/sonuç bağlantısı",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V04",
+      "record": "formation_identity.json",
+      "producer": {
+        "path": "state/formation_identity.py",
+        "symbol": "save_anchor",
+        "line": 65,
+        "source_sha256": "a1cadfe9878404dda5e4ca715f999e34886cd3cef964422050c0c49a558396e2"
+      },
+      "consumer": {
+        "path": "state/formation_identity.py",
+        "symbol": "load_anchor",
+        "line": 60,
+        "source_sha256": "a1cadfe9878404dda5e4ca715f999e34886cd3cef964422050c0c49a558396e2"
+      },
+      "output": "yeniden başlatmada stable_id",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V05",
+      "record": "ai_alarm_kuyrugu.sqlite",
+      "producer": {
+        "path": "ai_prompt/alarm_queue.py",
+        "symbol": "AlarmJobStore.submit",
+        "line": 107,
+        "source_sha256": "4055ef68f14de9c775745c37c2a66b4150f82f3266caaaf95b9ac93858c1124e"
+      },
+      "consumer": {
+        "path": "ai_prompt/alarm_queue.py",
+        "symbol": "AlarmJobStore.ready_jobs",
+        "line": 210,
+        "source_sha256": "4055ef68f14de9c775745c37c2a66b4150f82f3266caaaf95b9ac93858c1124e"
+      },
+      "output": "AI veya düz kart teslim handoff",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V06",
+      "record": "notification_delivery.json",
+      "producer": {
+        "path": "notification_delivery.py",
+        "symbol": "DeliveryOutbox.save",
+        "line": 242,
+        "source_sha256": "dd2773c839b08b245697cec15f86d906cc3c537631ee773fa2095eede291aa77"
+      },
+      "consumer": {
+        "path": "notification_delivery.py",
+        "symbol": "DeliveryOutbox.flush",
+        "line": 652,
+        "source_sha256": "dd2773c839b08b245697cec15f86d906cc3c537631ee773fa2095eede291aa77"
+      },
+      "output": "metin/albüm teslimi ve dedup",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V07",
+      "record": "telegram_public_aux.json",
+      "producer": {
+        "path": "public_aux_outbox.py",
+        "symbol": "PublicAuxOutbox.submit",
+        "line": 114,
+        "source_sha256": "22a59c5633dda70a59c109e6a0eaaf0ce5312a1bfe38e45f5dbb168ccf87765e"
+      },
+      "consumer": {
+        "path": "public_aux_outbox.py",
+        "symbol": "PublicAuxOutbox.flush",
+        "line": 338,
+        "source_sha256": "22a59c5633dda70a59c109e6a0eaaf0ce5312a1bfe38e45f5dbb168ccf87765e"
+      },
+      "output": "public yardımcı kart teslimi",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V08",
+      "record": "telegram_dm_aux.json",
+      "producer": {
+        "path": "private_aux_outbox.py",
+        "symbol": "PrivateAuxOutbox",
+        "line": 82,
+        "source_sha256": "8f472afa6b91ce02f984475f92d383431d8f0aa6ae35b7a03f4495d2fcee2e08"
+      },
+      "consumer": {
+        "path": "public_aux_outbox.py",
+        "symbol": "PublicAuxOutbox.flush",
+        "line": 338,
+        "source_sha256": "22a59c5633dda70a59c109e6a0eaaf0ce5312a1bfe38e45f5dbb168ccf87765e"
+      },
+      "output": "DM yardımcı kart teslimi (miras)",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V09",
+      "record": "beklenti_notlari.json",
+      "producer": {
+        "path": "state/notes.py",
+        "symbol": "NotDefteri.kaydet",
+        "line": 109,
+        "source_sha256": "e9efb55135321fd04bc8fbda1ebcc1153bbf2e884db14d15efcf4cecc0a90512"
+      },
+      "consumer": {
+        "path": "state/notes.py",
+        "symbol": "NotDefteri.getir",
+        "line": 153,
+        "source_sha256": "e9efb55135321fd04bc8fbda1ebcc1153bbf2e884db14d15efcf4cecc0a90512"
+      },
+      "output": "not komutları/hatırlatma",
+      "restore_evidence": "synthetic_local_readers"
+    },
+    {
+      "id": "V10",
+      "record": "son_tarama.json",
+      "producer": {
+        "path": "state/persistence.py",
+        "symbol": "son_tarama_kaydet",
+        "line": 37,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "consumer": {
+        "path": "state/persistence.py",
+        "symbol": "son_tarama_yukle",
+        "line": 79,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "output": "panel/canlı/durum",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V11",
+      "record": "telegram_digest_pending.json",
+      "producer": {
+        "path": "state/persistence.py",
+        "symbol": "digest_tamponu_kaydet",
+        "line": 114,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "consumer": {
+        "path": "state/persistence.py",
+        "symbol": "digest_tamponu_yukle",
+        "line": 143,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "output": "teslim edilmemiş özet",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V12",
+      "record": "gonderim_durumu.json",
+      "producer": {
+        "path": "state/persistence.py",
+        "symbol": "gonderim_durumu_kaydet",
+        "line": 301,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "consumer": {
+        "path": "state/persistence.py",
+        "symbol": "gonderim_durumu_yukle",
+        "line": 269,
+        "source_sha256": "be0cf681d2e59a1d42873a6092995de4a47f1c4d6364e263023da4a96627c45a"
+      },
+      "output": "günlük iş tekrarı kapısı",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V13",
+      "record": "stabil_alarm_state.json + yeni_domain_alarm_state.json",
+      "producer": {
+        "path": "bot/stabil_service.py",
+        "symbol": "_save_alarm_state",
+        "line": 92,
+        "source_sha256": "76a502081a37808c1efe676adb25d006bdd352aabeae25bb69382e5d8af2ecbf"
+      },
+      "consumer": {
+        "path": "bot/stabil_service.py",
+        "symbol": "_load_alarm_state",
+        "line": 79,
+        "source_sha256": "76a502081a37808c1efe676adb25d006bdd352aabeae25bb69382e5d8af2ecbf"
+      },
+      "output": "Stabil/domain ayrı alarm mühürleri; domain kaynağı sicilde",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V14",
+      "record": "kap_arsiv.sqlite",
+      "producer": {
+        "path": "kap/archive_context.py",
+        "symbol": "AlarmArchive",
+        "line": 303,
+        "source_sha256": "b7efa35515ca7e131b381148d274650c1cc2734f77c25e7a6bf5cddf310e3c11"
+      },
+      "consumer": {
+        "path": "kap/archive_context.py",
+        "symbol": "AlarmArchive.alarm_baglami",
+        "line": 928,
+        "source_sha256": "b7efa35515ca7e131b381148d274650c1cc2734f77c25e7a6bf5cddf310e3c11"
+      },
+      "output": "AI/alarma KAP bağlamı",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V15",
+      "record": "market_commentary/daily|weekly",
+      "producer": {
+        "path": "market_commentary/store.py",
+        "symbol": "MarketCommentaryRepository.save_daily",
+        "line": 158,
+        "source_sha256": "3c0578702ff9f0af4994bd870e66b9e872bc02fdb9adc19edfa8cef001ea5189"
+      },
+      "consumer": {
+        "path": "market_commentary/store.py",
+        "symbol": "MarketCommentaryRepository.load_daily",
+        "line": 147,
+        "source_sha256": "3c0578702ff9f0af4994bd870e66b9e872bc02fdb9adc19edfa8cef001ea5189"
+      },
+      "output": "günlük/haftalık piyasa yorumu",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V16",
+      "record": "weekend_decisions",
+      "producer": {
+        "path": "weekend_analysis/followup.py",
+        "symbol": "save_decision",
+        "line": 50,
+        "source_sha256": "36e95a0bfae6e0e3cd9bc040b9c70155dddf5ff17012139f6c6cd9c06451f2f3"
+      },
+      "consumer": {
+        "path": "weekend_analysis/followup.py",
+        "symbol": "load_decision",
+        "line": 64,
+        "source_sha256": "36e95a0bfae6e0e3cd9bc040b9c70155dddf5ff17012139f6c6cd9c06451f2f3"
+      },
+      "output": "hafta sonu karar takibi",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V17",
+      "record": "scan_evidence.json",
+      "producer": {
+        "path": "bot/scan_evidence.py",
+        "symbol": "save_evidence",
+        "line": 43,
+        "source_sha256": "a6de318d9489c681bc55f8e07c538bb176a524503e8e0a278916d9b80c716165"
+      },
+      "consumer": {
+        "path": "bot/scan_evidence.py",
+        "symbol": "command_report",
+        "line": 97,
+        "source_sha256": "a6de318d9489c681bc55f8e07c538bb176a524503e8e0a278916d9b80c716165"
+      },
+      "output": "/akis teşhis çıktısı",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V18",
+      "record": "telegram_public_target_review.json",
+      "producer": {
+        "path": "public_target_review.py",
+        "symbol": "PublicTargetReview.archive",
+        "line": 50,
+        "source_sha256": "1addecbb5058b305eb4ae4af606660964dce4d75c08ac4ce125bc1fd581b206b"
+      },
+      "consumer": {
+        "path": "public_target_review.py",
+        "symbol": "PublicTargetReview.status",
+        "line": 82,
+        "source_sha256": "1addecbb5058b305eb4ae4af606660964dce4d75c08ac4ce125bc1fd581b206b"
+      },
+      "output": "hedef karantina/inceleme durumu",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V19",
+      "record": "telegram_soguma|kap|son_alerts.json",
+      "producer": {
+        "path": "notifier/api.py",
+        "symbol": "TelegramNotifier._son_alert_kaydet",
+        "line": 1641,
+        "source_sha256": "95098fc00fd71850da1b3f3885d38bdab4db1dfc2c30ac9f4203f311d759f378"
+      },
+      "consumer": {
+        "path": "notifier/api.py",
+        "symbol": "TelegramNotifier._son_alert_yukle",
+        "line": 1605,
+        "source_sha256": "95098fc00fd71850da1b3f3885d38bdab4db1dfc2c30ac9f4203f311d759f378"
+      },
+      "output": "cooldown/kota/tek-sefer mühürleri (ayrı roller)",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V20",
+      "record": "telegram_acil_kuyruk.json",
+      "producer": {
+        "path": "notifier/api.py",
+        "symbol": "TelegramNotifier._kuyruk_kaydet",
+        "line": 1740,
+        "source_sha256": "95098fc00fd71850da1b3f3885d38bdab4db1dfc2c30ac9f4203f311d759f378"
+      },
+      "consumer": {
+        "path": "notifier/api.py",
+        "symbol": "TelegramNotifier.kuyrugu_bosalt",
+        "line": 1938,
+        "source_sha256": "95098fc00fd71850da1b3f3885d38bdab4db1dfc2c30ac9f4203f311d759f378"
+      },
+      "output": "ertelenen acil teslim",
+      "restore_evidence": "not_drilled"
+    },
+    {
+      "id": "V21",
+      "record": "OHLCV seed/cache JSON/pickle",
+      "producer": {
+        "path": "data/seed_cache.py",
+        "symbol": "StockDequeManager.save_all",
+        "line": 1031,
+        "source_sha256": "8560f7d72783b68c20b911bc766bbab34c585971836ecad831ee41ed6ee99124"
+      },
+      "consumer": {
+        "path": "data/seed_cache.py",
+        "symbol": "StockDequeManager.to_dataframe",
+        "line": 460,
+        "source_sha256": "8560f7d72783b68c20b911bc766bbab34c585971836ecad831ee41ed6ee99124"
+      },
+      "output": "tarama/grafik/prompt veri girdisi",
+      "restore_evidence": "not_drilled"
+    }
+  ]
+}

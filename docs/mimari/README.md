@@ -143,3 +143,6 @@ Burada **tetik**, birleşik domain kartına gerekçe olan koşul; **bağlam**, b
 - [AI istemci parçalama: sağlayıcılar, bütçe ve router](AI_ISTEMCI_PARCALAMA.md)
 
 - [Komutlar → Grafik → Tarama: uygulama ve davranış doğrulaması](KOMUT_GRAFIK_TARAMA_PARCALAMA.md)
+
+- [Yaşam döngüsü, notifier, R-01…R-05 ve izole restore uygulaması](YASAM_DONGUSU_VE_VERI_GUVENLIGI.md)
+- [21 runtime varlığının üretici/okuyucu kaynak kanıtı](VERI_TUKETIM_KANITI.json)

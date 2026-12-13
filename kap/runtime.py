@@ -270,8 +270,8 @@ class KapBackgroundRunner:
                 self._loop = None
                 self._stop_event = None
 
-    def stop(self, timeout: float = 5.0) -> None:
-        """Arka plan KAP toplayıcısını nazikçe durdurur."""
+    def stop(self, timeout: float = 5.0) -> bool:
+        """Duruşu iste; timeout sonunda işçi bittiyse True, sürüyorsa False."""
         with self._lock:
             loop = self._loop
             stop_event = self._stop_event
@@ -284,8 +284,10 @@ class KapBackgroundRunner:
         if thread is not None and thread.is_alive():
             thread.join(timeout=timeout)
         with self._lock:
-            if self._thread is thread and not thread.is_alive():
+            stopped = thread is None or not thread.is_alive()
+            if self._thread is thread and stopped:
                 self._thread = None
+            return stopped
 
     def status(self) -> Mapping[str, Any]:
         return {

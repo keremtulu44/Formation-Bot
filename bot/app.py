@@ -1,6 +1,7 @@
 """bot/app.py — main.py'den taşındı (modülerleştirme, davranış aynı).
 Yama yüzeyi main.py namespace'inde kalır; okumalar _pkg.X üzerinden."""
 
+from bot.runtime_lifecycle import MAIN_RUNTIME as _runtime_gate
 import os
 import re
 import sys
@@ -264,6 +265,7 @@ class _NightlyRefreshProgress:
         )
 
 
+@_runtime_gate.owns(lambda: _pkg)
 def main_loop():
     """
     Ana döngü:
@@ -1314,7 +1316,9 @@ def main_loop():
     except Exception as e:
         _pkg.logger.warning(f"KAP arka plan toplayıcısı kapatılamadı: {e}")
     finally:
-        setattr(_pkg, "_kap_runner_ref", None)
+        # Timeout ile hâlâ çalışan işçinin sahiplik referansını kaybetme.
+        if _kap_runner is None or not getattr(_kap_runner, "is_running", False):
+            setattr(_pkg, "_kap_runner_ref", None)
     try:
         from bot.ai_alarm_bridge import durdur as ai_alarm_kuyrugunu_durdur
 

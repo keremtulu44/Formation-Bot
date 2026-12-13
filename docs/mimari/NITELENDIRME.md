@@ -4,6 +4,18 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Beş adımlı güvenlik/restore uygulaması (12 Aralık 2026)
+
+[Ayrıntılı sahiplik, politika ve test kaydı](YASAM_DONGUSU_VE_VERI_GUVENLIGI.md) · [21 grup makine-okur tüketim izi](VERI_TUKETIM_KANITI.json).
+
+1. Git dosya/geçmiş tutarsızlığı reset/force-push olmadan kurtarma + normal merge ile giderildi; önceki yayımlanmış geçmiş korundu ve e906184 push edildi.
+2. App süreç-içi tek main-loop gate'i eklendi; yarım başlangıç cleanup + fail-closed restart sınırı, readiness temizliği. KAP hiç başlamadan stop/timeout sahipliği hataları düzeltildi. Genel app gövdesi körlemesine taşınmadı.
+3. Notifier gate/prepare/submit aynı instance'da RLock ile sıralandı. DM/public/daily/card mühürleri, FIFO ve at-least-once/uncertain sınırları ayrı kaldı.
+4. R-01 history sonuçları retention dışında; R-02 anchor bool/fsync; R-03 ileri ölçüm örneklemi arşivsiz silinmez; R-04 ayrı local/remote/restore makbuzu; R-05 mevcut timeout/düz kart yolu korundu.
+5. 21 grup üretici/okuyucu AST referansı ve kaynak hash'i doğrulandı. Altı sentetik JSON/SQLite varlık WAL aktifken snapshot alınıp yeni dizinde gerçek okuyucularla geri yüklendi; bozuk snapshot reddedildi. Diğer 15 grup ve canlı/uzak backup doğrulanmış sayılmaz.
+
+Yerel başlangıç yedeği: var/refactor-backups/safety-01/. Sonuçlu history/ileri test grubunda yumuşak eşik disk/bellek büyümesi riski taşır; ayrı segmentli arşiv/telemetri gereksinimi açıkça kaydedildi. Bu tur veri silinmedi veya buluta yazılmadı. Test/tatbikat çıktıları Git dışı var/dogrulama/safety-* altında. Nihai tam koşu devam ediyor; henüz başarı sonucu yok. İlk koşuda testler arası süreç kilidi sızıntısı görüldü; üretim koruması korunarak test fixture izolasyonu eklendi. Etkilenen app/lifecycle ve güvenlik testleri birlikte **50 geçti**. Önceki tam koşular bu değişikliklerin tam regresyon kanıtı değildir.
+
 ## Komutlar → Grafik → Tarama uygulaması (12 Aralık 2026)
 
 Kaynak planındaki üç hedef kontrollü sırayla uygulandı. [Ayrıntılı sorumluluk/uyum/test kaydı](KOMUT_GRAFIK_TARAMA_PARCALAMA.md).
@@ -168,9 +180,9 @@ Format kontrolü artık Python, CSV/gzip, JSON, PNG, ZIP, PDF, YAML, TOML, INI, 
 
 | Konu | Şimdiki durum | Kapanış kanıtı |
 |---|---|---|
-| R-01 history sonucu koruma | Testle doğrulandı, davranış değiştirilmedi | Mutlak koruma/katı tavan/ön arşiv politikası kullanıcıyla seçilmeli; hedef sözleşme ve regresyon |
-| R-02 anchor yazma dönüşü | Testle doğrulandı, davranış değiştirilmedi | Caller etkisi ve hata sonucu/log sözleşmesi; yazma başarısızlığı regresyonu |
-| R-03 ileri test kırpma | Mevcut davranış belgelendi | Sonuçlu kontrol grubunun arşiv ve rapor dönemi kararı |
+| R-01 history sonucu koruma | Düzeltildi: sonuçlu kayıt aday dışı | Sonuçlu grupta yumuşak tavan; segmentli arşiv/büyüme izlemesi açık |
+| R-02 anchor yazma dönüşü | Düzeltildi: fsync+replace bool sonucu yukarı taşınır | Eski dosya disk hata testinde korunur; caller yazıcı uyarısını alır |
+| R-03 ileri test kırpma | Düzeltildi: arşivsiz örneklem kaybı yok | AZAMI_KAYIT yumuşak uyarı eşiği; büyüme/segmentleme açık |
 | Uzak koruma | Kod koşulları biliniyor, üretim bilinmiyor | Etkin writer + başarılı backup + yeni diskte restore |
 | Aynı içerik grupları | SHA eşitliği; silme onayı yok | Bağlam/fixture/atıf ve tutulacak asıl kaynak kararı |
 | Araştırma deneyleri | Tümü küme kapsamında, tek tek yöntem denetimi açık | Manifest, komut, kaynak veri, sonuç ve tüketici ilişkisi |
@@ -182,7 +194,7 @@ Yeni sınıflandırma kuralı önceliği, deney ayrımı, bilinmeyen dosya ve ek
 
 ## İkinci dilim: runtime kayıtlarının ayrıntılandırılması
 
-[Runtime veri sicili](RUNTIME_VERI_SICILI.md): 14 kayıt/varlık grubu için üretici-tüketici, saklama, uzak koruma ve restore ihtiyacı. Beş yeni izole karakterizasyonla history sonuç koruması, anchor yazma dönüşü, ileri test kırpma/backup ve AI timeout davranışları incelendi. **R-01 ve R-02 somut sözleşme/güvenilirlik açıklarıdır; düzeltme yapılmadı.** Sicil tüm runtime kayıtlarını henüz kapsamıyor.
+[Runtime veri sicili](RUNTIME_VERI_SICILI.md): 14 kayıt/varlık grubu için üretici-tüketici, saklama, uzak koruma ve restore ihtiyacı. Beş yeni izole karakterizasyonla history sonuç koruması, anchor yazma dönüşü, ileri test kırpma/backup ve AI timeout davranışları incelendi. **İlk denetimde R-01/R-02 açıkları saptanmıştı; 12 Aralık güvenlik uygulamasında düzeltildi.** Sicil tüm runtime kayıtlarını henüz kapsamıyor.
 
 ## Envanteri nasıl okuyacağız?
 

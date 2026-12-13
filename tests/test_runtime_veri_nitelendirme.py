@@ -11,26 +11,26 @@ import ileri_test
 from state import formation_history, formation_identity
 
 
-def test_audit_history_all_outcomes_can_still_be_pruned():
-    """R-01: docstring'deki ASLA silinmez mutlak koruma değil, sıralama."""
+def test_history_all_outcomes_are_protected():
+    """R-01: sonuçlu kayıtlar artık tavanın üzerinde de korunur."""
     records = {str(i): {'stable_id': str(i), 'sonuc': {'getiri': 1},
                         'ilk_gorulme': f'{i:04d}'}
                for i in range(formation_history.MAX_KAYIT + 1)}
     ledger = {'kayitlar': records}
-    assert formation_history._retention_temizle(ledger) == 1
-    assert '0' not in ledger['kayitlar']
-    assert len(ledger['kayitlar']) == formation_history.MAX_KAYIT
+    assert formation_history._retention_temizle(ledger) == 0
+    assert '0' in ledger['kayitlar']
+    assert len(ledger['kayitlar']) == formation_history.MAX_KAYIT + 1
 
 
-def test_audit_identity_success_does_not_prove_disk_write(tmp_path, monkeypatch):
-    """R-02: save_anchor alt yazıcının OSError sonucunu taşımıyor."""
+def test_identity_write_failure_returns_false(tmp_path, monkeypatch):
+    """R-02: save_anchor alt yazıcının OSError sonucunu taşır."""
     def fail_replace(*args):
         raise OSError('synthetic disk failure')
 
     monkeypatch.setattr(formation_identity.os, 'replace', fail_replace)
     assert formation_identity.save_anchor(
         {'stock': 'AUDIT', 'timeframe': '1h', 'stable_id': 'audit-id'},
-        data_dir=str(tmp_path)) is True
+        data_dir=str(tmp_path)) is False
     assert formation_identity.load_anchor('AUDIT', '1h', str(tmp_path)) is None
 
 
@@ -39,7 +39,7 @@ def test_audit_forward_limit_preserves_unresolved(monkeypatch):
     unresolved = [{'olusturma': str(i)} for i in range(3)]
     assert len(ileri_test._kirp(unresolved)) == 3
     completed = {'olusturma': '0', 'sonuc': {'getiri': 1}}
-    assert completed not in ileri_test._kirp([completed, *unresolved])
+    assert completed in ileri_test._kirp([completed, *unresolved])
 
 
 def test_audit_forward_local_success_with_failed_remote(tmp_path):

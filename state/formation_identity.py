@@ -15,10 +15,12 @@ barı). Kalite/geometri/anlık fiyat alanları bilinçli olarak persist edilmez.
 import json
 import os
 import threading
+import logging
 from typing import Any, Dict, Optional
 
 _DOSYA = "formation_identity.json"
 _lock = threading.Lock()
+logger = logging.getLogger(__name__)
 
 
 def _yol(data_dir: Optional[str] = None) -> str:
@@ -38,7 +40,7 @@ def _yukle(data_dir: Optional[str] = None) -> Dict[str, Any]:
         return {}
 
 
-def _kaydet(veri: Dict[str, Any], data_dir: Optional[str] = None) -> None:
+def _kaydet(veri: Dict[str, Any], data_dir: Optional[str] = None) -> bool:
     """Atomik yazım (tmp + os.replace); hiçbir I/O hatası yukarı sızmaz."""
     try:
         yol = _yol(data_dir)
@@ -46,9 +48,13 @@ def _kaydet(veri: Dict[str, Any], data_dir: Optional[str] = None) -> None:
         gecici = yol + ".tmp"
         with open(gecici, "w", encoding="utf-8") as f:
             json.dump(veri, f, ensure_ascii=False, indent=2, default=str)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(gecici, yol)
-    except OSError:
-        pass
+        return True
+    except OSError as exc:
+        logger.warning("Formation anchor yazılamadı: %s", type(exc).__name__)
+        return False
 
 
 def load_anchor(stock: str, tf: str, data_dir: Optional[str] = None) -> Optional[dict]:
@@ -63,5 +69,4 @@ def save_anchor(anchor: dict, data_dir: Optional[str] = None) -> bool:
     with _lock:
         veri = _yukle(data_dir)
         veri[f"{anchor['stock']}|{anchor['timeframe']}"] = anchor
-        _kaydet(veri, data_dir)
-    return True
+        return _kaydet(veri, data_dir)
