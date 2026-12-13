@@ -1,15 +1,11 @@
+> **Galeri sadeleştirildi:** Yalnız [10 örneklik ana galeri](../README.md) güncel dosya listesidir. Aşağıdaki sayılar özgün koşuya aittir; bütün PNG dosyaları artık depoda değildir.
+
 # Sağ fiyat şeridi — gerçek veriyle önce / sonra
 
 Bu örnekler `backfill_data` arşivinin **16 Ekim 2026** kesitidir; canlı fiyat
 değildir. Dört sembol × dört TF, üretim grafik sistemiyle yeniden çizildi.
 Önceki grafiğe ve yeni grafiğe aynı satırdan bakabilirsiniz:
 
-| Sembol | 1s önce → sonra | 2s önce → sonra | 4s önce → sonra | 1g önce → sonra |
-|---|---|---|---|---|
-| AKBNK | [önce](../gercek_veri_denetimi_2026_10_16/AKBNK_1h.png) → [sonra](AKBNK_1h.png) | [önce](../gercek_veri_denetimi_2026_10_16/AKBNK_2h.png) → [sonra](AKBNK_2h.png) | [önce](../gercek_veri_denetimi_2026_10_16/AKBNK_4h.png) → [sonra](AKBNK_4h.png) | [önce](../gercek_veri_denetimi_2026_10_16/AKBNK_1d.png) → [sonra](AKBNK_1d.png) |
-| ASTOR | [önce](../gercek_veri_denetimi_2026_10_16/ASTOR_1h.png) → [sonra](ASTOR_1h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASTOR_2h.png) → [sonra](ASTOR_2h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASTOR_4h.png) → [sonra](ASTOR_4h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASTOR_1d.png) → [sonra](ASTOR_1d.png) |
-| ASELS | [önce](../gercek_veri_denetimi_2026_10_16/ASELS_1h.png) → [sonra](ASELS_1h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASELS_2h.png) → [sonra](ASELS_2h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASELS_4h.png) → [sonra](ASELS_4h.png) | [önce](../gercek_veri_denetimi_2026_10_16/ASELS_1d.png) → [sonra](ASELS_1d.png) |
-| GARAN | [önce](../gercek_veri_denetimi_2026_10_16/GARAN_1h.png) → [sonra](GARAN_1h.png) | [önce](../gercek_veri_denetimi_2026_10_16/GARAN_2h.png) → [sonra](GARAN_2h.png) | [önce](../gercek_veri_denetimi_2026_10_16/GARAN_4h.png) → [sonra](GARAN_4h.png) | [önce](../gercek_veri_denetimi_2026_10_16/GARAN_1d.png) → [sonra](GARAN_1d.png) |
 
 ## Yapılanlar
 

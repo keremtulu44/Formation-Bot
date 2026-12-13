@@ -2132,16 +2132,16 @@ mevcut olduğu varsayılmaz. Üretim kodu değiştirilmedi. Tam eski PNG adları
 
 | Kaldırılan yol (`docs/gorseller/` altında) | Aynı içerikli korunan dosya |
 |---|---|
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | [cizgi_once_aefes_uzak_uyari.png](../gorseller/ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aefes_uzak_uyari.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
-| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | [ikikatman_aghol_ust_uste.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aghol_ust_uste.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_agrot_uc_atr.png` | [cizgi_sonra_agrot_uc_atr.png](../gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png) |
-| `ok_duzeltme_2026_11_08/ikikatman_agrot_uc_atr.png` | [cizgi_sonra_agrot_uc_atr.png](../gorseller/ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_agrot_uc_atr.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_alark_yogun.png` | [ikikatman_alark_bes_bar.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png) |
-| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_alark_yogun.png` | [ikikatman_alark_bes_bar.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_alark_bes_bar.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
-| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
-| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_cemas_yogun.png` | [ikikatman_cemas_yogun.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_cemas_yogun.png) |
-| `ok_cizgi_seyreltme_2026_11_08/cizgi_once_aefes_uzak_uyari.png` | [ikikatman_aefes_uzak_uyari.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png) |
-| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | [ikikatman_aefes_uzak_uyari.png](../gorseller/ok_duzeltme_2026_11_08/ikikatman_aefes_uzak_uyari.png) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | cizgi_once_aefes_uzak_uyari.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_aghol_ust_uste.png` | ikikatman_aghol_ust_uste.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | ikikatman_aghol_ust_uste.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aghol_ust_uste.png` | ikikatman_aghol_ust_uste.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_agrot_uc_atr.png` | cizgi_sonra_agrot_uc_atr.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_duzeltme_2026_11_08/ikikatman_agrot_uc_atr.png` | cizgi_sonra_agrot_uc_atr.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_alark_yogun.png` | ikikatman_alark_bes_bar.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_alark_yogun.png` | ikikatman_alark_bes_bar.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_once_cemas_yogun.png` | ikikatman_cemas_yogun.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_ikinci_tur_2026_11_08/cizgi_sonra_cemas_yogun.png` | ikikatman_cemas_yogun.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_cemas_yogun.png` | ikikatman_cemas_yogun.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_once_aefes_uzak_uyari.png` | ikikatman_aefes_uzak_uyari.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |
+| `ok_cizgi_seyreltme_2026_11_08/cizgi_sonra_aefes_uzak_uyari.png` | ikikatman_aefes_uzak_uyari.png (tarihsel PNG kaldırıldı; Git `a6c0ebe`) |

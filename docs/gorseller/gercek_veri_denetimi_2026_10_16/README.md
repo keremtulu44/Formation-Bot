@@ -1,3 +1,5 @@
+> **Galeri sadeleştirildi:** Yalnız [10 örneklik ana galeri](../README.md) güncel dosya listesidir. Aşağıdaki sayılar özgün koşuya aittir; bütün PNG dosyaları artık depoda değildir.
+
 # Gerçek veriyle grafik denetimi — 16 Ekim 2026 kesiti
 
 **Tarihsel koşu:** 17 sembol için dört zaman diliminde **68 grafik**, ayrıca 1s ve 2s için eski
@@ -5,12 +7,6 @@
 Stabil görünümünü açar; diğer dosya aynı veri ve domain çıktısının yeni
 varsayılan çizimidir. Kayıtlı arşiv verileridir, güncel canlı fiyat değildir.
 
-| Sembol | 1s | 1s önce | 2s | 2s önce | 4s | 1g |
-|---|---|---|---|---|---|---|
-| AKBNK | [son](AKBNK_1h.png) | [önce](AKBNK_1h_once.png) | [son](AKBNK_2h.png) | [önce](AKBNK_2h_once.png) | [son](AKBNK_4h.png) | [son](AKBNK_1d.png) |
-| ASELS | [son](ASELS_1h.png) | [önce](ASELS_1h_once.png) | [son](ASELS_2h.png) | [önce](ASELS_2h_once.png) | [son](ASELS_4h.png) | [son](ASELS_1d.png) |
-| ASTOR | [son](ASTOR_1h.png) | [önce](ASTOR_1h_once.png) | [son](ASTOR_2h.png) | [önce](ASTOR_2h_once.png) | [son](ASTOR_4h.png) | [son](ASTOR_1d.png) |
-| GARAN | [son](GARAN_1h.png) | [önce](GARAN_1h_once.png) | [son](GARAN_2h.png) | [önce](GARAN_2h_once.png) | [son](GARAN_4h.png) | [son](GARAN_1d.png) |
 
 ## Arşiv sadeleştirmesi — 12 Aralık 2026
 
@@ -18,7 +14,7 @@ Bu dizin artık tam koşunun bütün PNG arşivi değil, **25 temsilî kare** i�
 AKBNK, ASTOR, ASELS ve GARAN için bütün TF ve önce/sonra kareleri korundu;
 bulgu ve sağ-şerit karşılaştırmalarının bağlantıları bunları kullanır. ISCTR 1s
 kopya-olmama/farksızlık kaydı için ortak kare de korundu. Diğer 76 PNG kaldırıldı.
-Yukarıdaki tablo saklanan dört sembolü gösterir; [ISCTR ortak kare](ISCTR_1h.png) ayrıca durur.
+Yukarıdaki tablo saklanan dört sembolü gösterir; ISCTR ortak kare (tarihsel PNG kaldırıldı; Git `a6c0ebe`) ayrıca durur.
 
 68/68 üretim, 68/68 READY ve 34 karşılaştırma sayıları **özgün koşuya** aittir,
 bugünkü dosya sayısı değildir. `sonuclar.json` ve `kaynak_hashleri.json` tam koşunun
@@ -52,17 +48,17 @@ Yeni bir görsel inceleme veya performans replay sonucu üretilmedi.
 
 ## Bulgu ve uygulamalar
 
-1. Örneğin [AKBNK 1s önce](AKBNK_1h_once.png) / [sonra](AKBNK_1h.png)
-   ve [ASTOR 2s önce](ASTOR_2h_once.png) / [sonra](ASTOR_2h.png): günlük
+1. Örneğin AKBNK 1s önce (tarihsel PNG kaldırıldı; Git `a6c0ebe`) / sonra (tarihsel PNG kaldırıldı; Git `a6c0ebe`)
+   ve ASTOR 2s önce (tarihsel PNG kaldırıldı; Git `a6c0ebe`) / sonra (tarihsel PNG kaldırıldı; Git `a6c0ebe`): günlük
    Stabil seviyeleri kısa vadeli mumlarla aynı karede ek çizgiler ve sağ
    etiketler oluşturuyor; büyük seviye değişimleri ayrıca kadrajı genişletebiliyor.
    Varsayılan 1s/2s karelerinde Stabil destek ve direnç çizgileri, bunların okları
    ve fiyat etiketleri gizlendi. Bu görsel sadeleştirmedir; motor hesapları,
    bağlam süzgeçleri, kartlar ve alarmlar değiştirilmedi. 4s/1g korunur.
-2. [ASTOR 2s](ASTOR_2h.png): önceki yerleşimde çaba/sonuç `!` işaretleri
+2. ASTOR 2s (tarihsel PNG kaldırıldı; Git `a6c0ebe`): önceki yerleşimde çaba/sonuç `!` işaretleri
    altta tarih eksenine taşıyordu; artık yer darsa mumun üstüne taşınır. Yapı
    olayı bulunmadığında aynı işaretlerin yanlışlıkla çizilmemesi de giderildi.
-3. [ASELS 1g](ASELS_1d.png) ve [GARAN 4s](GARAN_4h.png): destek/direnç,
+3. ASELS 1g (tarihsel PNG kaldırıldı; Git `a6c0ebe`) ve GARAN 4s (tarihsel PNG kaldırıldı; Git `a6c0ebe`): destek/direnç,
    yapı ve bloklar birlikte gösterilir; uzun TF'lerde katmanlar kaldırılmadı.
    Bu tek karelerin okunabilir olması her piyasa durumunu doğrulamaz.
 
