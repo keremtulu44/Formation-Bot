@@ -1,5 +1,6 @@
 """KAP-01/02: yalnız yerleşim değişti; parser gövdeleri ve eski nesne adları korunur."""
 import ast
+from ast_compat import stable_ast_dump
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
@@ -20,7 +21,7 @@ def test_original_parser_ast_and_all_aliases_preserved(name):
     module = importlib.import_module('kap.parsing.' + name)
     tree = ast.parse(Path(module.__file__).read_text())
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
     for symbol in BASELINE[name]['names']:
         assert getattr(baglam, symbol) is getattr(module, symbol), symbol
     # Yaprak modül facade, arşiv, runtime veya collector'a geri bağlanmamalı.

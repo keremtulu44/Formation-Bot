@@ -1,5 +1,6 @@
 """KAP-03: modeller ve routing taşınır; gövde, kimlik ve davranış korunur."""
 import ast
+from ast_compat import stable_ast_dump
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
@@ -24,7 +25,7 @@ def test_original_ast_aliases_and_import_direction(name):
     imports = [n.module or '' for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
     assert not any(any(part in m for part in ['baglam', 'runtime', 'collector']) for m in imports)
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
     for symbol in BASELINE[name]['names']:
         assert getattr(baglam, symbol) is getattr(module, symbol), symbol
     assert baglam.__all__ == BASELINE['baglam_all']

@@ -1,5 +1,6 @@
 """Doctor çıkarımı: gövde, geç bağlama, tek sayaç ve güvenli CLI sözleşmesi."""
 import ast
+from ast_compat import stable_ast_dump
 import hashlib
 import importlib
 import json
@@ -33,10 +34,10 @@ def test_original_bodies_and_cli_signatures_preserved(name):
     if name != 'main':
         node.args.args.pop(0)
         node = UndoContext().visit(node)
-    assert hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(node, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
     facade = ast.parse(Path(doctor.__file__).read_text())
     wrapper = next(n for n in facade.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    assert ast.dump(wrapper.args, include_attributes=False) == BASELINE[name]['args']
+    assert stable_ast_dump(wrapper.args, include_attributes=False) == BASELINE[name]['args']
 
 
 def test_reports_have_independent_counts_and_original_output(capsys):

@@ -11,9 +11,9 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 1834,
+  "semantik_onay_bekleyen": 1836,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 1834,
+  "dosya_sayisi": 1836,
   "roller": {
     "arac_betigi": 85,
     "arastirma_kanit_veya_fixture": 205,
@@ -22,7 +22,7 @@
     "belge": 129,
     "seed_veri": 28,
     "tarihsel_veri": 723,
-    "test": 293,
+    "test": 295,
     "uygulama_kodu_adayi": 247
   },
   "ayni_icerik_gruplari": [

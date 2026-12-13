@@ -1,5 +1,6 @@
 """Whole-module relocation: body equivalence, module identity and import boundaries."""
 import ast
+from ast_compat import stable_ast_dump
 import hashlib
 import importlib
 import json
@@ -30,7 +31,7 @@ def test_definition_bodies_and_signatures_are_preserved(old):
     entry = BASELINE[old]
     tree = OriginalImports().visit(ast.parse((ROOT / entry['target']).read_text()))
     actual = {
-        n.name: hashlib.sha256(ast.dump(n, include_attributes=False).encode()).hexdigest()
+        n.name: hashlib.sha256(stable_ast_dump(n, include_attributes=False).encode()).hexdigest()
         for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     }
     assert actual == entry['definitions']
@@ -92,7 +93,7 @@ def test_complete_module_including_constants_is_preserved(old):
                  and isinstance(n.func, ast.Attribute) and n.func.attr == 'getLogger']
         assert len(calls) == 1 and calls[0].args[0].value == old
         calls[0].args[0] = ast.Name(id='__name__', ctx=ast.Load())
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == entry['module_ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == entry['module_ast_sha256']
 
 
 def test_root_qualification_matches_current_files():

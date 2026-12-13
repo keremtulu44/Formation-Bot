@@ -1,5 +1,6 @@
 """AI çıkarımı: özgün gövdeler, alias kimlikleri ve çevrimsiz sahiplik."""
 import ast
+from ast_compat import stable_ast_dump
 import hashlib
 import importlib
 import importlib.util
@@ -29,7 +30,7 @@ def test_original_bodies_and_every_alias(name):
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
     if name.startswith('providers.'):
         tree = OriginalRelativeImports().visit(tree)
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
     for symbol in BASELINE[name]['names']:
         assert getattr(client, symbol) is getattr(module, symbol), symbol
 

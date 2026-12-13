@@ -1,5 +1,6 @@
 """KAP-05/06: katman gövdeleri, alias ve enjekte istemci sözleşmesi."""
 import ast
+from ast_compat import stable_ast_dump
 import asyncio
 import hashlib
 import importlib
@@ -24,7 +25,7 @@ def test_layer_ast_and_aliases(name):
     if name == 'archive_context':
         assert not any('collector' in (n.module or '') for n in ast.walk(tree) if isinstance(n, ast.ImportFrom))
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom, ast.Try))]
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == BASELINE[name]['ast_sha256']
     for symbol in BASELINE[name]['names']:
         assert getattr(baglam, symbol) is getattr(module, symbol), symbol
     assert not any('baglam' in (n.module or '') for n in ast.walk(tree) if isinstance(n, ast.ImportFrom))

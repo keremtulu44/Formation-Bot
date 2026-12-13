@@ -5,6 +5,71 @@
 uygulanan yamalar gerektiğinde Git geçmişinden sorgulanır. Dokuz ayrı
 raporun yerine tek giriş vardır; yeni dış servis sorgusu veya deploy yapılmadı.
 
+## Son deploy zinciri denetimi — kaynak `fd9bd7e`
+
+**Karar: yerel build/start sözleşmesi geçti; üretime hazır / canlı deploy edildi
+onayı verilmedi.** Bu denetimde deploy hook'u, workflow dispatch, merge, Telegram
+mesajı, sağlayıcı veya bulut veri yazımı yapılmadı.
+
+| Aşama | Gözlem / kanıt | Sonuç |
+|---|---|---|
+| Kaynak → üretim dalı | GitHub API `main` SHA `95aa107c0bca188edf1d2c2fdce2dd231d943fdf`; aktif dal `arena/dedc5204-formation-bot`, HEAD `fd9bd7e`; açık head PR listesi boş | Son düzenlemeler main'de değil. Render'ın gerçekte hangi dalı izlediği ayrıca kontrol edilmeli. |
+| Ortam ve build | `.python-version` 3.12; Blueprint ve CI aynı `install_deploy_dependencies.sh`; betik pip 26.2/setuptools 84.1.0 + deploy requirements + pip check | Kaynak sözleşmesi tutarlı. Yerel Python 3.11.2 pip check temiz; hedef Python kurulumu yerine geçmez. |
+| Önceki CI | Run `49120368515` (`c5403d1`) ve `49116191317` (`72d4fdc`) unit-test adımında failure; ilkinde build/Ruff/harita/envanter success | Doktor, bağımsız regresyon ve HTTP smoke sonraki adımlar oldukları için eski başarısız koşuda atlanmış. |
+| Son kaynak CI | Run `49124554158`, SHA `fd9bd7e`, son sorguda unit-test in_progress | Sonuç alınmadan yeşil kabul edilmedi. |
+| Yerel deploy kontrolleri | 266 hedefli deploy/health/webhook/shutdown/keepalive/grafik testi geçti | Canlı servis veya hedef Python başarısı değil. |
+| CI adımlarının yerel tekrarı | Mevcut workflow'daki doktor+grafik, zamanlama, bağımsız formasyon scriptleri, gerçek `python main.py` HTTP smoke bash gövdeleri aynen çalıştırıldı; dördü exit 0 | Python 3.11.2, izole DATA_DIR/loglar, boş credential alanları ve dotenv kapalı. |
+| Smoke kapsamı | Smoke-only entrypoint: health 200, ready 503, commit alanı, query-string, kapalı test/webhook; tarama döngüsü kapalı | Liveness ve guard doğrulandı; gerçek tarama/readiness/teslim değil. |
+| Deploy tetikleme | Manuel workflow yalnız main + exact-SHA başarılı CI + main SHA eşliği sonrası hook; 200/201/202 kabulü tamamlanma sayılmıyor | Kaynak kapıları doğru yönde. Hook sonrası main yarış penceresi sürüyor. |
+| Dashboard | Blueprint mevcut Dashboard servisine otomatik uygulanmaz | Branch, build/start, autoDeploy checksPass, shutdown 120, instance sayısı ve mount doğrulanamadı. Yeni Blueprint servisi açılmadı. |
+| Kalıcılık | Free/geçici DATA_DIR; AI SQLite ve çeşitli defterler yerel, teslim/piyasa aynaları opt-in | Restart/redeploy/host kaybında tam kurtarma kanıtı yok; dosya yolu ayarlamak kalıcı mount kanıtı değildir. |
+| Gözlem | Keepalive saat penceresi dışını ping atılmadan yeşil geçirebilir; health yalnız liveness | Uptime/SLA veya başarılı alarm kanıtı değil. |
+
+### Bulunan ve dar kapsamda düzeltilen test taşınabilirliği
+
+AST hash baseline'ları yerel Python 3.11 ile üretilmiş. Python 3.12,
+FunctionDef/AsyncFunctionDef/ClassDef şemasına boş `type_params=[]` ekler;
+ham `ast.dump` hash'i kod aynıyken değişebilir. Bu CI hedefiyle somut bir
+uyumsuzluktur. `tests/ast_compat.py` yalnız **boş** bu alanı kopya AST üzerinden
+normalize eder. Dolu generic parametreler, imzalar, sabitler ve gövdeler silinmez;
+özgün baseline hashleri değiştirilmedi. Yedi hash kullanan test modülü ortak
+normalizasyona alındı; üretim algoritması değiştirilmedi.
+
+Düzeltme doğrulaması: **173 geçti / 1 atlandı** (4,99 sn); atlanan test native
+3.12 generic sözdizimidir, hedef CI'da çalışır. Yerelde eklenmiş 3.12-şema alanıyla
+normalizasyon, dolu parametrenin görünür kalması, gövde/imza farkları ve kaynak
+AST'nin değişmemesi ayrıca test edildi. Bu sentetik şema testi gerçek Python 3.12
+koşusu diye sunulmaz. Eski CI log gövdeleri erişilemediğinden bu kusur eski
+failure'ların tek/kesin nedeni ilan edilmedi; yeni hedef CI sonucu gereklidir.
+
+### Erişim ve doğrulama sınırları
+
+- GitHub run/job/step API okundu. Log indirme `results-receiver.actions.githubusercontent.com`
+  yönlendirmesinde EOF verdi; ortamın ağ izinleri bu hostu kapsamıyor. Annotation
+  yalnız exit-code 1 içeriyor, başarısız test isimleri elde edilemedi.
+- Branch protection, Actions secret **isimleri** ve variable **isimleri** API'leri
+  integration için HTTP 403 döndürdü. Varlık/yokluk veya branch koruması varsayılmadı;
+  secret değerleri istenmedi/okunmadı. Bu yetki sınırı, git kimlik doğrulama hatası değil.
+- Render Dashboard/API ve canlı onrender health/ready/logları bu ortamdan okunmadı;
+  outbound host listesi canlı servisleri kapsamıyor. Supabase/Telegram canlı durumu
+  yerel testlerden türetilmedi. Transitif bağımlılıklar tam lock değil; bu denetim
+  bağımsız bir güncel zafiyet taraması değildir.
+
+### Sonraki kabul kapıları — sıralı
+
+1. Bu test taşınabilirliği düzeltmesinin **Python 3.12 CI** sonucunu doğrula;
+   varsa kalan başarısız testleri gerçek loglardan incele. Yerel son tam suite
+   `fd9bd7e` üzerinde 6.911 geçti / 43 atlandı; bu test düzeltmesinden önceydi.
+2. Onaylı PR/merge ile main'e al; aynı main SHA için CI yeşili olmadan deploy etme.
+3. Mevcut tek Render servisinde ayar/mount/secret varlığı ve başarılı deploy SHA'sını
+   salt-okunur gözlemle; health commit + ready + heartbeat ile eşle.
+4. Kalıcı depolama ve izinli gerçek restart/restore deneyi; ardından ayrıca izinli
+   sağlayıcı ve DM/public teslim gözlemi. `/test` veya menü eşitleme yazma/gönderme
+   yan etkisi taşıyabilir; bu audit'te çalıştırılmadı.
+
+Yerel loglar Git dışı `var/dogrulama/deploy-audit-{target,ast}.log` ve
+`var/dogrulama/deploy-audit-local/{0,1,2,3}.log`; uzak yedek değildir.
+
 ## Kalıcı kararlar ve öğrenilen dersler
 
 | Konu | Sonuç / dikkat noktası | Kanıt bölümü |

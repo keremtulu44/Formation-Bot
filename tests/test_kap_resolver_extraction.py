@@ -1,5 +1,6 @@
 """KAP-04: unvan/kod resolver yerleşimi ve eşleşme korumaları."""
 import ast
+from ast_compat import stable_ast_dump
 import hashlib
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ def test_original_ast_aliases_and_import_direction():
     imports = [n.module or '' for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)]
     assert not any(any(s in m for s in ['baglam', 'runtime', 'collector']) for m in imports)
     tree.body = [n for n in tree.body if not isinstance(n, (ast.Import, ast.ImportFrom))]
-    assert hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest() == baseline['ast_sha256']
+    assert hashlib.sha256(stable_ast_dump(tree, include_attributes=False).encode()).hexdigest() == baseline['ast_sha256']
     for symbol in baseline['names']:
         assert getattr(baglam, symbol) is getattr(resolver, symbol), symbol
     assert kap.TickerResolver is kap_baglam.TickerResolver is resolver.TickerResolver
