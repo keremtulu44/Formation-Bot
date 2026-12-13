@@ -1,5 +1,5 @@
 {
-  "kume_sayisi": 79,
+  "kume_sayisi": 87,
   "eslesmeyen_dosyalar": [],
   "kok_inceleme_kuyrugu": [
     "operations/__init__.py",
@@ -11,28 +11,28 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 1811,
+  "semantik_onay_bekleyen": 1813,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 1811,
+  "dosya_sayisi": 1813,
   "roller": {
     "arac_betigi": 84,
-    "arastirma_kanit_veya_fixture": 202,
+    "arastirma_kanit_veya_fixture": 203,
     "arastirma_kodu": 89,
     "ayar_kaynak_veya_diger": 33,
     "belge": 129,
     "seed_veri": 28,
     "tarihsel_veri": 723,
-    "test": 288,
+    "test": 289,
     "uygulama_kodu_adayi": 235
   },
   "ayni_icerik_gruplari": [
     [
-      "docs/arastirma/hafta_sonu_47_soru_2026_12_04/hacim_0930.json",
-      "docs/arastirma/hafta_sonu_domain_ilk_kosu/hacim_0930.json"
+      "docs/arastirma/hafta_sonu/hafta_sonu_47_soru_2026_12_04/hacim_0930.json",
+      "docs/arastirma/hafta_sonu/hafta_sonu_domain_ilk_kosu/hacim_0930.json"
     ],
     [
-      "docs/arastirma/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",
-      "docs/arastirma/stabil_direnc_50_model_testi_2026_11_06/YOL_PLANI.md"
+      "docs/arastirma/stabil/stabil_destek_direnc_karsilastirma_2026_11_06/YOL_PLANI.md",
+      "docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06/YOL_PLANI.md"
     ],
     [
       "domain_engines/fvg/models.py",

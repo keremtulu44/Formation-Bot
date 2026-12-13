@@ -242,7 +242,7 @@ def run_live_universe_validation(
 
 if __name__ == "__main__":
     summary = run_live_universe_validation()
-    out_path = Path("docs/arastirma/stabil_live_systematic_results.json")
+    out_path = Path("docs/arastirma/stabil/stabil_live_systematic_results.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))

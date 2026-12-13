@@ -2,8 +2,8 @@
 
 > **Durum:** Yürürlükte · **Tarih:** 2026-10-22 · **Kod:** `ampirik_referans.py`
 > **Test:** `test_ampirik_referans.py` (45 kontrol)
-> **Kaynak tablolar:** [ARASTIRMA_BULGULARI.md](ARASTIRMA_BULGULARI.md) ·
-> [FORMASYON_SONUCLARI.md](FORMASYON_SONUCLARI.md)
+> **Kaynak tablolar:** [ARASTIRMA_BULGULARI.md](../domain/ARASTIRMA_BULGULARI.md) ·
+> [FORMASYON_SONUCLARI.md](../formasyon/FORMASYON_SONUCLARI.md)
 
 ## 1. Neden var
 

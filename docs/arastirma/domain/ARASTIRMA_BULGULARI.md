@@ -1,6 +1,6 @@
 # Formation-Bot Arşiv Araştırma Raporu
 > Bu dosya tablo ekidir: ham aggregatlar soru başına bölümlenir.
-> Okunabilir özet ve yorum: `docs/arastirma/ARASTIRMA_SONUCLARI.md`.
+> Okunabilir özet ve yorum: `docs/arastirma/domain/ARASTIRMA_SONUCLARI.md`.
 > Yalnız karar için okuyan, aşağıdaki tablolara inmeden özetle yetinebilir.
 Kaynak: `backfill_data/` (365 gün derin çekim) · Sembol: 176 · Havuz dışı: BRENT
 

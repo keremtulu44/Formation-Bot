@@ -227,8 +227,8 @@ def run(output: Path, workers: int) -> dict[str, Any]:
         if sha(output/name) != digest:
             raise AssertionError(f"comparison output differs: {name}")
     archive = arsiv_koku()
-    previous = validate_previous_inputs(archive, ROOT/"docs/arastirma/stabil_direnc_replay_2026_11_06")
-    if sha(ROOT/"docs/arastirma/stabil_direnc_replay_2026_11_06/manifest.json") != manifest["prior_resistance_manifest_sha256"]:
+    previous = validate_previous_inputs(archive, ROOT/"docs/arastirma/stabil/stabil_direnc_replay_2026_11_06")
+    if sha(ROOT/"docs/arastirma/stabil/stabil_direnc_replay_2026_11_06/manifest.json") != manifest["prior_resistance_manifest_sha256"]:
         raise AssertionError("prior resistance manifest differs")
     events = pd.read_csv(output/"events_4h.csv.gz", low_memory=False)
     breaks = events[events.event == "BREAK_TO_ADVERSE_SIDE"].copy()

@@ -18,7 +18,7 @@ Kullanım:
     .venv/bin/python -m research.soru_kapisi \\
         --cikti arastirma_cikti_p1 arastirma_cikti_p2 \\
         --sonuc arastirma_cikti/soru_seti_sonuclari.json \\
-        --kova docs/arastirma/SORU_KOVA_BASELINE_2026-10-29.json
+        --kova docs/arastirma/ortak/SORU_KOVA_BASELINE_2026-10-29.json
 
 İlk üretim (baseline yazmak): `--kova-yaz`. Çıkış kodu 0 = kapı açık.
 """
@@ -180,7 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                    default=["arastirma_cikti_p1", "arastirma_cikti_p2"],
                    help="replay çıktı dizinleri")
     p.add_argument("--sonuc", default="arastirma_cikti/soru_seti_sonuclari.json")
-    p.add_argument("--kova", default="docs/arastirma/SORU_KOVA_BASELINE_2026-10-29.json")
+    p.add_argument("--kova", default="docs/arastirma/ortak/SORU_KOVA_BASELINE_2026-10-29.json")
     p.add_argument("--kova-yaz", action="store_true",
                    help="mevcut sonucu baseline olarak yaz (ilk üretim)")
     p.add_argument("--seri", type=int, default=708,

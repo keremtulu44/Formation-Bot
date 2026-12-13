@@ -10,7 +10,7 @@ from research.arsiv import tf_frame
 from research.fvg_temas_davranisi import bariyer
 from research.stabil_replay import select_bist_equity_universe
 
-OUT = Path('docs/arastirma/sonuclar/dip_geri_alim_hacmi')
+OUT = Path('docs/arastirma/hareket_risk/sonuclar/dip_geri_alim_hacmi')
 
 
 def ozellikler(f, slots):

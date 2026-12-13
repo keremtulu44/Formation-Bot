@@ -26,7 +26,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: n=3.387 seçilmiş 4h dış BOS olayı.
   Yöntem: Ölçüm çapası confirmed event_bar'dır; candidate_bar değildir. Sonraki 12 native mumdaki sonuçlar ATR ile normalize edilmiştir.
   Sınır: Bu hücre yalnız 4h dış BOS'tur; iç yapı, CHOCH, sweep ve diğer TF'ler farklıdır. Direction alignment ile forward CALISTI ayrı ölçülerdir; biri diğerinin garantisi değildir. BIST havuzundaki geçmiş olaylar mevcut sembolün başarı olasılığı değildir. İşlem maliyeti, emir gerçekleşmesi veya portföy getirisi ölçülmedi.
-  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §8; docs/arastirma/ARASTIRMA_HATTI.md §'Ölçüm sözleşmesi'
+  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §8; docs/arastirma/ortak/ARASTIRMA_HATTI.md §'Ölçüm sözleşmesi'
 ## Hacim / katılım · 4h
 Veri/çıktı durumu: PARTICIPATION_UP_BREAK_SUPPORTED
 durum: PARTICIPATION_UP_BREAK_SUPPORTED
@@ -50,7 +50,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: 4h zone-temas: Q1 n=6.740, Q4 n=11.928; 4h MS-event: Q1 n=5.233, Q4 n=8.248. Kohortlar ayrı ve toplanamaz.
   Yöntem: RVOL çeyrekleri olay ailesine göre ayrı hesaplanmıştır. Zone-temas tepkisi ve MS-olayı devamı farklı kohort ve farklı ölçüm sorularıdır.
   Sınır: Bu iki karşıt sonuç tek bir 'yüksek hacim iyi/kötü' kuralına indirgenemez. Q1/Q4 arşiv kovalarıdır; canlı RVOL eşlemesi yaklaşık olabilir. MS-event n'si ile zone-touch n'si aynı birim değildir ve toplanamaz. Hacim verisinin bazı sembol/etiket kalitesi ayrıca sınırlıdır. 2026-10-28 tarihli 177 sembol/708 seri DZ yenilemesi ayrı bir popülasyondur; bu bulgu onunla birleştirilmemiştir.
-  Kaynak: docs/arastirma/ARASTIRMA_BULGULARI.md §'Hacim — koşullandırma değişkeni'; docs/arastirma/ARASTIRMA_SONUCLARI.md §'Hacim'; docs/arastirma/AMPIRIK_REFERANS.md §'RVOL çeyreği yaklaşıktır'
+  Kaynak: docs/arastirma/domain/ARASTIRMA_BULGULARI.md §'Hacim — koşullandırma değişkeni'; docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §'Hacim'; docs/arastirma/alarm/AMPIRIK_REFERANS.md §'RVOL çeyreği yaklaşıktır'
 ## Order Block · 4h
 Veri/çıktı durumu: OK
 Kayıt: 26; aktif kayıt: 25.
@@ -68,7 +68,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: n=240.484 temas epizodu; OB ve FVG birlikte.
   Yöntem: Temas epizodu başına, çapadan sonraki native mumların fiyat yolu ATR ile ölçüldü; CALISTI eşiği beklenen yönde >=1 ATR uzanımdır.
   Sınır: Sonuç OB ve FVG temaslarını birlikte özetler; aileye özel oran değildir. Zaman dilimleri arası aralık tek bir sabit oran değildir. Havuz düzeyindeki tarihsel sıklık bu sembolün olasılığı değildir. Maliyet, pozisyon, emir gerçekleşmesi veya kârlılık ölçülmedi.
-  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §3; docs/arastirma/ARASTIRMA_HATTI.md
+  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §3; docs/arastirma/ortak/ARASTIRMA_HATTI.md
 - Order Block temas ve yaşam döngüsü: 131.901 OB zone'un %10,7–%13,3'ü TF'ye göre en az üç temas epizodu gördü; zone düzeyinde fiyat ihlali oranı %85,4–%93,6 aralığındaydı.
   Kapsam: 176 sembol / 704 seri; TF=1h, 2h, 4h, 1d; dönem=2025-05-07 .. 2026-10-19; birim=OB zone; temas ayrıca epizot olarak sayılır; zone n=131901; temas epizodu n=197521; run_id=replay-2026-10-21.
   Zaman: kayıt=2026-10-21; veri sonu=2026-10-19; SONRAKİ ARAŞTIRMA; tarihsel kesitte bilinmiyordu. Bu araştırma kaydı/veri dönemi snapshot as_of tarihinden sonradır; 2026-10-16 tarihli tarihsel kesitte o anda biliniyormuş gibi kullanılamaz.
@@ -76,7 +76,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: n=131.901 OB zone; ayrıca n=197.521 temas epizodu.
   Yöntem: OB zone yaşam döngüsü native bar bar izlendi; terminal fiyat ihlali ölçüldü. OB için native_full_fill alanı yapısal olarak False olduğundan geçilme metriği native_price_violation'dır.
   Sınır: TF aralıkları birbirinden ayrı hücrelerdir; toplam oran diye okunmamalı. Fiyat ihlali, kalıcı bariyer olmadığını anlatır; tek temas tepkisini silmez. Bunlar geçmiş BIST havuzunun betimsel sayımlarıdır, ASTOR/SNGYO'ya özel değildir.
-  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §2–4; docs/arastirma/ARASTIRMA_SONUCLARI.md §1–2; docs/arastirma/ARASTIRMA_HATTI.md §'Bulunan iki survivorship tuzağı'
+  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §2–4; docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §1–2; docs/arastirma/ortak/ARASTIRMA_HATTI.md §'Bulunan iki survivorship tuzağı'
 ## FVG · 4h
 Veri/çıktı durumu: OK
 Geçmiş formasyon kaydı: 179.
@@ -90,7 +90,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: n=240.484 temas epizodu; OB ve FVG birlikte.
   Yöntem: Temas epizodu başına, çapadan sonraki native mumların fiyat yolu ATR ile ölçüldü; CALISTI eşiği beklenen yönde >=1 ATR uzanımdır.
   Sınır: Sonuç OB ve FVG temaslarını birlikte özetler; aileye özel oran değildir. Zaman dilimleri arası aralık tek bir sabit oran değildir. Havuz düzeyindeki tarihsel sıklık bu sembolün olasılığı değildir. Maliyet, pozisyon, emir gerçekleşmesi veya kârlılık ölçülmedi.
-  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §3; docs/arastirma/ARASTIRMA_HATTI.md
+  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §3; docs/arastirma/ortak/ARASTIRMA_HATTI.md
 - FVG temas sıklığı: 55.145 FVG zone'un 12.680'i (%23,0) gözlenen arşivde hiç temas almadı; 3+ temas yalnız 4 zone'da (%0,007) görüldü.
   Kapsam: 176 sembol / 704 seri; TF=2h, 4h, 1d; dönem=2025-05-07 .. 2026-10-19; birim=FVG zone; temas ayrıca epizot olarak sayılır; zone n=55145; temas epizodu n=42963; hariç=1h (bu replay hattı 1h FVG üretmiyor); run_id=replay-2026-10-21.
   Zaman: kayıt=2026-10-21; veri sonu=2026-10-19; SONRAKİ ARAŞTIRMA; tarihsel kesitte bilinmiyordu. Bu araştırma kaydı/veri dönemi snapshot as_of tarihinden sonradır; 2026-10-16 tarihli tarihsel kesitte o anda biliniyormuş gibi kullanılamaz.
@@ -98,7 +98,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: n=55.145 FVG zone; temas ölçümünde 42.963 epizot; 3+ temaslı 4 zone.
   Yöntem: FVG zone'ları native lifecycle boyunca, temas epizodu sayısıyla izlendi. FVG tekrar temas oranları zone düzeyinde; temas tepkisi ortak OB+FVG temas tablosundan ayrı tutulur.
   Sınır: FVG replay kapsamı 2h/4h/1d'dir; 1h için sonuç yoktur. Arşiv penceresinde hiç temas almamak gelecekte de temas olmayacağı demek değildir. Bir sembolün mevcut FVG'si için olay-bağımsız olasılık üretmez.
-  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §2, §4; docs/arastirma/ARASTIRMA_SONUCLARI.md §1
+  Kaynak: docs/arastirma/REPLAY_OZET_2026-10-21.md §2, §4; docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §1
 ## Stabil · 4h
 Veri/çıktı durumu: OK
 Son kapanış 183,20; destek ilişkisi=destek üstünde.
@@ -114,7 +114,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: Toplam n=1.976; tam 8×4h ufuk n=1.943; sansürlü n=33; ilk/ikinci/3+ gruplar n=1.773/137/33.
   Yöntem: Arşiv Stabil davranış replay'i tamamlanmış 4h kesitleri, nedensel günlük/haftalık girdiler, girişte sabitlenen günlük ATR ve açık sağ-sansürleme kullanır. C02, aralarında en az 0,35 günlük ATR bulunan bağımsız temasları sayar.
   Sınır: 3+ temas kovası n=33 ve tek sembol payı %81,8; genellenebilir sonuç gibi okunmamalı. İlk arşiv epizodunun temas yaşı bilinmeyebilir; unknown başlangıçlar dışlanır. Bu 100-sembol davranış araştırmasıdır; anlık alarmın ya da canlı bildirimin kaydı değildir. Aday dikey/yatay rejim kullanan B01–B06 bölümleri kullanıcı teyidi bekler; bu pakette kural gibi sunulmaz. Manifest kaynak/veri hashlerini, kesin veri kesim zamanını ve tam native checkpoint paketini içermiyor.
-  Kaynak: docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md §STB-BHV-C02; docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json; research/stabil_replay.py; research/stabil_bhv48.py
+  Kaynak: docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md §STB-BHV-C02; docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json; research/stabil_replay.py; research/stabil_bhv48.py
 - Stabil canlı-evren geri-alım systematic arşiv testi: Arşivde bulunan 50/53 canlı non-macro sembolde 284 sinyal / 75,9 hafta: sonraki 4h kapanışta destek üstünde kalma %91,5; 8×4h medyan kapanış değişimi +0,262 ATR idi.
   Kapsam: 50 sembol / 50 seri; TF=4h; dönem=2025-05-07 .. 2026-10-19; birim=6 bar cooldown sonrası Stabil geri-alım olayı; rapor tablosunda run_id kaydedilmemiş.
   Zaman: kayıt=tarih yok; veri sonu=2026-10-19; SONRAKİ ARAŞTIRMA; tarihsel kesitte bilinmiyordu. Bu araştırma kaydı/veri dönemi snapshot as_of tarihinden sonradır; 2026-10-16 tarihli tarihsel kesitte o anda biliniyormuş gibi kullanılamaz.
@@ -122,7 +122,7 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: Toplam sinyal n=284; getirilerin her ufkundaki geçerli alt-n aggregate JSON'da ayrıca yayımlanmamıştır.
   Yöntem: Tarihsel arşiv çalışması tamamlanmış 4h mumlarda Stabil geri-alım davranışını ölçer; sinyaller arasında 6 mum cooldown uygulanır. Sonraki-mumda tutunma, bir sonraki 4h kapanışının sinyal destek seviyesine göre kontrolüdür; 8×4h kapanış değişimi giriş ATR'siyle ölçülür.
   Sınır: 53 canlı non-macro sembolün yalnız 50'si arşivdeydi; XU50, XBANK ve XUSIN yoktur. Sonraki mum destek tutunması ve ATR-normalize kapanış değişimi betimsel fiyat yolu ölçüleridir; gerçekleşmiş işlem/kârlılık değildir. Erken/geç yarı medyanları (+0,426 ve +0,020 ATR) farklıdır; toplu değeri sabit kabul etmeyin. Bu systematic çalışma 100-sembol/48-soru davranış replay'inden ayrıdır ve onunla birleştirilemez. Aggregate JSON'da kesin koşu tarihi, kaynak hashleri, sinyal bazlı native paket, emir/dolum/maliyet verisi yoktur.
-  Kaynak: docs/arastirma/stabil_live_systematic_results.json; research/stabil_live_systematic.py; domain_engines/stabil/signals.py
+  Kaynak: docs/arastirma/stabil/stabil_live_systematic_results.json; research/stabil_live_systematic.py; domain_engines/stabil/signals.py
 ## Formasyon alarmına ilişkin arşiv bağlamı
 - Formasyon kırılımında zone ve MS-rol eşleşmeleri: FRM-19'da kırılımda zone bulunan grup %75,9, zone bulunmayan %77,0 tamamlandı (-1,1 puan; ayrı örneklem). FRM-20'de rol uyumlu grup %79,6, uyumsuz %73,2 idi.
   Kapsam: 176 sembol / 704 seri; birim=formasyon/kırılım kohortu; FRM-19 ve FRM-20 alt grupları farklıdır; formasyon n=33964; sağdan sansürlü/açık=171; rapor tablosunda run_id kaydedilmemiş.
@@ -131,6 +131,6 @@ Replay bağlamı (bu sembolün olasılığı değildir):
   Örneklem: Toplam 33.964 formasyon; FRM-19: zone var n=11.905 / yok n=20.232; FRM-20: rol uyumlu n=17.103 / uyumsuz n=14.857. Alt gruplar ayrı kohorttur.
   Yöntem: Raporun tanımladığı formasyon kohortları ve güven aralıkları kullanılmıştır; iki karşılaştırmanın paydaları farklıdır ve toplanamaz.
   Sınır: Kohort ilişkisi canlı bir nedeni veya gelecek sonucu göstermez. FRM-19 zone-var/yok karşılaştırmasının olay birimi OB/FVG temas replay'iyle aynı değildir. FRM-20, rapordaki en yakın rol uyumu karşılaştırmasıdır; tek başına MS olay replay'i değildir.
-  Kaynak: docs/arastirma/FORMASYON_SONUCLARI.md §FRM-19–20; docs/arastirma/KOLON_SOZLUGU.md §13
+  Kaynak: docs/arastirma/formasyon/FORMASYON_SONUCLARI.md §FRM-19–20; docs/arastirma/ortak/KOLON_SOZLUGU.md §13
 
 Bu paket açıklayıcı bağlamdır; al/sat, pozisyon, fiyat hedefi veya işlem tavsiyesi üretmez. Canlı alarm kararı ve domain motorlarını değiştirmez.

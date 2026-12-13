@@ -5,7 +5,7 @@ from weekend_analysis.plan import reviewed_decision, watch_plan
 
 
 def packet():
-    return json.loads(Path('docs/arastirma/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
+    return json.loads(Path('docs/arastirma/hafta_sonu/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
 
 
 def test_plan_uses_prior_ob_and_freezes_exact_values():

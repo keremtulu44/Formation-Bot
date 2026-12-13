@@ -80,9 +80,9 @@ plan/kod/girdi/çıktı hash'lerini taşır. İnsan okunur [odak raporu](RAPOR_5
 Depo kökünde bağımlılıklar kurulduktan ve aynı hash'li arşivler mevcutken:
 
 ```bash
-.venv/bin/python -m research.stabil_support_resistance_verify --output docs/arastirma/stabil_direnc_50_model_testi_2026_11_06
-.venv/bin/python -m research.stabil_support_resistance_path_verify --output docs/arastirma/stabil_direnc_50_model_testi_2026_11_06
-.venv/bin/python -m research.stabil_resistance_50_verify --output docs/arastirma/stabil_direnc_50_model_testi_2026_11_06
+.venv/bin/python -m research.stabil_support_resistance_verify --output docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06
+.venv/bin/python -m research.stabil_support_resistance_path_verify --output docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06
+.venv/bin/python -m research.stabil_resistance_50_verify --output docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06
 .venv/bin/python -m pytest -q test_stabil_*.py --disable-warnings --maxfail=1
 ```
 

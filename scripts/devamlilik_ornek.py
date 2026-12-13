@@ -12,7 +12,7 @@ Yani görselde gördüğün satırlar canlıda çıkacak satırlardır; elle yaz
 
 NEDEN BU DOSYA VAR
 ------------------
-2026-10-25 ölçümü (docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md §11–§12):
+2026-10-25 ölçümü (docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md §11–§12):
 0–100 devamlılık puanı tek bir bayrağa ("kama & üst TF aynı yönde") indirgeniyor,
 ondan türeyen yüksek/normal/zayıf etiketi ise ölçümün taşımadığı bir hüküm
 veriyordu. Kartta ne sayı ne etiket kaldı. Kalan tek bilgi — üst zaman dilimi
@@ -245,7 +245,7 @@ def main() -> int:
     md = ["# Puan karttan kalktı — örnek kart metinleri\n",
           "Üretim kodu (`notifier.format_message`) ile üretildi; elle yazılmadı.\n",
           "Kartta ne 0–100 sayı ne yüksek/normal/zayıf etiketi var. Ölçüm "
-          "(`docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md` §11): puan tek bir "
+          "(`docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md` §11): puan tek bir "
           "bayrağa indirgeniyordu (aynı kapsamda fark ≤0,1); etiket ise örneklem "
           "dışı sınanmamış bir kalite hükmüydü. Kalan tek bilgi — üst zaman dilimi "
           "aynı yönde mi — kartın kendi üst-TF satırında olgu olarak yazılıyor.\n"]

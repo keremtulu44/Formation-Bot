@@ -38,7 +38,7 @@ from research.arsiv import arsiv_koku, manifest_oku, tf_frame
 from research.stabil_replay import select_bist_equity_universe
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs/arastirma/stabil_ok_replay_2026_11_05"
+OUT = ROOT / "docs/arastirma/stabil/stabil_ok_replay_2026_11_05"
 CACHE = Path.home() / "formation-stabil-arrow-replay"
 HORIZONS = (4, 8, 16)
 # Version this string when changing measurement or checkpoint schema.

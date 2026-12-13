@@ -9,7 +9,7 @@ from weekend_analysis.review import followup_report, record_reviewed
 
 
 def test_reviewed_card_stored_and_followed_independently():
-    packet=json.loads(Path('docs/arastirma/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
+    packet=json.loads(Path('docs/arastirma/hafta_sonu/hafta_sonu_domain_ornekleri/thy_pgs/kanit.json').read_text())
     store=WeekendDecisionStore(Store())
     with pytest.raises(ValueError): record_reviewed(packet,'taslak',reviewed=False,store=store)
     record=record_reviewed(packet,'onaylı kart',reviewed=True,store=store)

@@ -1,6 +1,6 @@
 # ◇ ikinci tur — 20 → 50 bar (8 Kasım 2026)
 
-`docs/arastirma/OK_SISTEMI_2026-11-08.md` **§14.3 (ölçüm)** ve **§14.6 (uygulama)**'nın kanıtı.
+`docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md` **§14.3 (ölçüm)** ve **§14.6 (uygulama)**'nın kanıtı.
 
 Karar: zayıf ◇ soğuması **20 → 50 bar**. Yalnız `weak_reclaim` / `touch_from_below` denemelerine
 uygulanır; güçlü ◇, ▲ okları ve momentum **değişmedi**.

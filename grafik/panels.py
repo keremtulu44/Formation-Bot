@@ -787,7 +787,7 @@ def _lejant(goruntu: Mapping[str, Any], yalnizca_mumlar: bool,
     # DİRENÇ (turuncu). Lejant bütçesi sınırlı olduğu için her ok türü ayrı madde
     # yazılmaz (bütçe aşılınca en uzun maddeler düşerdi); katman başlıkları +
     # TEK ok sözlüğü cümlesi çizilen her şeyi anlatır ve ölçümü yansıtır:
-    # ▲ "yapı", ▼ "sinyal" (docs/arastirma/OK_SISTEMI_2026-11-08.md §12–§13).
+    # ▲ "yapı", ▼ "sinyal" (docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md §12–§13).
     _cizgiler = (meta or {}).get("cizgiler") or {}
     _ok_sayaclari = (("stabil", "reclaim_isaret", ("reclaim_barlar", "momentum_barlar")),
                      ("stabil_direnc", "donus_isaret", ("donus_barlar", "momentum_barlar")))

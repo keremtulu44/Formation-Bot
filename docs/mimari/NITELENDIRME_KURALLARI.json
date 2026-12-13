@@ -286,7 +286,7 @@
       "rol": "tarihsel_veri",
       "amac": "Makro/çapraz piyasa tarihsel seri; seans ve provider sınırları korunmalı.",
       "kanit": [
-        "docs/arastirma/CAPRAZ_PIYASA_UYGULAMA.md"
+        "docs/arastirma/capraz_piyasa/CAPRAZ_PIYASA_UYGULAMA.md"
       ],
       "koruma": "inceleme_bitmeden_silme_tasima_yok",
       "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"
@@ -314,7 +314,7 @@
       "amac": "Alt klasörler bağımsız küme kimliği alır; bulgu/manifest/tüketici bağı küme bazında doğrulanmalı.",
       "kanit": [
         "docs/arastirma/README.md",
-        "docs/arastirma/REPLAY_ANA_DERLEMESI.md"
+        "docs/arastirma/ortak/REPLAY_ANA_DERLEMESI.md"
       ],
       "koruma": "inceleme_bitmeden_silme_tasima_yok",
       "inceleme": "kume_duzeyi_kaynak_incelemesi; dosya_icerikleri_tek_tek_onaylanmadi"

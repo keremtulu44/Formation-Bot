@@ -2092,7 +2092,7 @@ veya bugünkü kodun yeniden doğrulanması değildir. Eski kareler güncel canl
 | Etiketi kaydırmak gerçek fiyat seviyesini değiştirmemeli. Son fiyat sabit; lider çizgisi gerçek seviyeye bağlı kalır. | [Sağ şerit](../gorseller/sag_serit_2026_11_09/README.md): 16 örnekte sıfır yer/kota elemesi. | Yoğun karede yer/kota nedeniyle eleme hâlâ mümkün; bu sınır korunur. |
 | Sentetik görsel performans veya gerçek piyasa kanıtı değildir. | [Örnek galeri](../gorseller/ornek_galeri/README.md), [Stabil örnekleri](../gorseller/stabil_son_degisim/README.md). | Demo etiketi, tohumlu veri, bot_data'ya yazmama ve nedensel kapanış kuralları korunur. |
 | Eğitim ve canlı grafik aynı nedensel direnç köprüsünü kullanmalı; yoğun karede ok sözlüğü kaybolmamalı. | [Eğitim/lejant kaydı](../gorseller/ok_egitim_lejant_2026_11_08/README.md). | Bu belgedeki “50 bar uygulanmadı” kaydı tarihsel ara durumdur; sonraki karar aşağıdadır. |
-| Zayıf ◇ seyrekleşmesi güçlü ok/momentum değişikliği gibi anlatılmamalı. | [İkinci tur](../gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md): 50 sembol/25.051 bar, 486 → 364; dolu ▲ 195, momentum 51 değişmedi. | [OK sistemi §14.6](../arastirma/OK_SISTEMI_2026-11-08.md) sonraki uygulama kararıdır. Tarihsel “ölçüldü” ile “uygulandı” aşamaları karıştırılmaz. |
+| Zayıf ◇ seyrekleşmesi güçlü ok/momentum değişikliği gibi anlatılmamalı. | [İkinci tur](../gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md): 50 sembol/25.051 bar, 486 → 364; dolu ▲ 195, momentum 51 değişmedi. | [OK sistemi §14.6](../arastirma/stabil/OK_SISTEMI_2026-11-08.md) sonraki uygulama kararıdır. Tarihsel “ölçüldü” ile “uygulandı” aşamaları karıştırılmaz. |
 
 ### Görsel/CSV/Markdown azaltma ölçütü
 

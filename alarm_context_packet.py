@@ -77,7 +77,7 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
         ],
         "sources": [
             "docs/arastirma/REPLAY_OZET_2026-10-21.md §3",
-            "docs/arastirma/ARASTIRMA_HATTI.md",
+            "docs/arastirma/ortak/ARASTIRMA_HATTI.md",
         ],
     },
     {
@@ -122,8 +122,8 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
         ],
         "sources": [
             "docs/arastirma/REPLAY_OZET_2026-10-21.md §2–4",
-            "docs/arastirma/ARASTIRMA_SONUCLARI.md §1–2",
-            "docs/arastirma/ARASTIRMA_HATTI.md §'Bulunan iki survivorship tuzağı'",
+            "docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §1–2",
+            "docs/arastirma/ortak/ARASTIRMA_HATTI.md §'Bulunan iki survivorship tuzağı'",
         ],
     },
     {
@@ -167,7 +167,7 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
         ],
         "sources": [
             "docs/arastirma/REPLAY_OZET_2026-10-21.md §2, §4",
-            "docs/arastirma/ARASTIRMA_SONUCLARI.md §1",
+            "docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §1",
         ],
     },
     {
@@ -212,7 +212,7 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
         ],
         "sources": [
             "docs/arastirma/REPLAY_OZET_2026-10-21.md §8",
-            "docs/arastirma/ARASTIRMA_HATTI.md §'Ölçüm sözleşmesi'",
+            "docs/arastirma/ortak/ARASTIRMA_HATTI.md §'Ölçüm sözleşmesi'",
         ],
     },
     {
@@ -261,9 +261,9 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
             "2026-10-28 tarihli 177 sembol/708 seri DZ yenilemesi ayrı bir popülasyondur; bu bulgu onunla birleştirilmemiştir.",
         ],
         "sources": [
-            "docs/arastirma/ARASTIRMA_BULGULARI.md §'Hacim — koşullandırma değişkeni'",
-            "docs/arastirma/ARASTIRMA_SONUCLARI.md §'Hacim'",
-            "docs/arastirma/AMPIRIK_REFERANS.md §'RVOL çeyreği yaklaşıktır'",
+            "docs/arastirma/domain/ARASTIRMA_BULGULARI.md §'Hacim — koşullandırma değişkeni'",
+            "docs/arastirma/domain/ARASTIRMA_SONUCLARI.md §'Hacim'",
+            "docs/arastirma/alarm/AMPIRIK_REFERANS.md §'RVOL çeyreği yaklaşıktır'",
         ],
     },
     {
@@ -316,8 +316,8 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
             "Manifest kaynak/veri hashlerini, kesin veri kesim zamanını ve tam native checkpoint paketini içermiyor.",
         ],
         "sources": [
-            "docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md §STB-BHV-C02",
-            "docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json",
+            "docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md §STB-BHV-C02",
+            "docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json",
             "research/stabil_replay.py",
             "research/stabil_bhv48.py",
         ],
@@ -373,7 +373,7 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
             "Aggregate JSON'da kesin koşu tarihi, kaynak hashleri, sinyal bazlı native paket, emir/dolum/maliyet verisi yoktur.",
         ],
         "sources": [
-            "docs/arastirma/stabil_live_systematic_results.json",
+            "docs/arastirma/stabil/stabil_live_systematic_results.json",
             "research/stabil_live_systematic.py",
             "domain_engines/stabil/signals.py",
         ],
@@ -425,8 +425,8 @@ REPLAY_FINDINGS: tuple[dict[str, Any], ...] = (
             "FRM-20, rapordaki en yakın rol uyumu karşılaştırmasıdır; tek başına MS olay replay'i değildir.",
         ],
         "sources": [
-            "docs/arastirma/FORMASYON_SONUCLARI.md §FRM-19–20",
-            "docs/arastirma/KOLON_SOZLUGU.md §13",
+            "docs/arastirma/formasyon/FORMASYON_SONUCLARI.md §FRM-19–20",
+            "docs/arastirma/ortak/KOLON_SOZLUGU.md §13",
         ],
     },
 )

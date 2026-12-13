@@ -635,7 +635,7 @@ def test_compact_test_drafts_preserve_visible_graph_and_replay(symbol, bimas):
     from ai_prompt.builder import _fmt
     packet = (bimas if symbol == "BIMAS" else
               build_from_local_cache(symbol, as_of=CUT, research_mode="retrospective"))
-    text = (ROOT / "docs" / "arastirma" / "ai_prompt_ornekleri" /
+    text = (ROOT / "docs" / "arastirma" / "ai" / "ai_prompt_ornekleri" /
             f"{symbol}_2026-09-25_denge_v3.txt").read_text(encoding="utf-8")
     instructions = (ROOT / "ai_prompt" / "talimat.txt").read_text(encoding="utf-8").strip()
     assert text.startswith(instructions) and len(text) <= 4000

@@ -8,7 +8,7 @@
 
 ---
 
-> **12 Aralık okuma notu:** Bu tarihsel derlemenin “bütün” kapsamı kendi sürümüne aittir; sonradan eklenen [hafta sonu bulguları](HAFTA_SONU_ARASTIRMA.md) ve [konu merkezleri](README.md#konu-merkezleri) ayrıca okunur. Yeni ölçüm yapılmadı.
+> **12 Aralık okuma notu:** Bu tarihsel derlemenin “bütün” kapsamı kendi sürümüne aittir; sonradan eklenen [hafta sonu bulguları](../hafta_sonu/HAFTA_SONU_ARASTIRMA.md) ve [konu merkezleri](../README.md#konu-merkezleri) ayrıca okunur. Yeni ölçüm yapılmadı.
 
 ## 0 · Nasıl okunur
 
@@ -165,7 +165,7 @@ sonuçları **günlük** çizgi davranışına dayanır ve o taraf native'dir.
 ayırt eder, hacim ters çalışır) native veride de kalması **beklenir ama
 kanıtlanmadı**; doğrulama koşusu bu turda başlatıldı.
 
-**KAYNAK** [`ARASTIRMA_SONUCLARI.md`](ARASTIRMA_SONUCLARI.md) · [`ARASTIRMA_BULGULARI.md`](ARASTIRMA_BULGULARI.md) · [`ARASTIRMA_HATTI.md`](ARASTIRMA_HATTI.md)
+**KAYNAK** [`ARASTIRMA_SONUCLARI.md`](../domain/ARASTIRMA_SONUCLARI.md) · [`ARASTIRMA_BULGULARI.md`](../domain/ARASTIRMA_BULGULARI.md) · [`ARASTIRMA_HATTI.md`](ARASTIRMA_HATTI.md)
 
 ---
 
@@ -248,7 +248,7 @@ native 2h/4h'ye geçiş bunu kökten çözdü.
 "tamamlandı" motorun kendi tanımı, kâr değil. Kalite puanının 80–86 bandında
 sıkışması, onu ayırt edici olmaktan çıkarıyor (R06 ve R08 bunu ayrıca doğruluyor).
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** [`FORMASYON_SONUCLARI.md`](FORMASYON_SONUCLARI.md)
+**KAYNAK** [`FORMASYON_SONUCLARI.md`](../formasyon/FORMASYON_SONUCLARI.md)
 
 ---
 
@@ -292,7 +292,7 @@ naif trend takibine **+1,0 pp** ekliyor (kısa tarafta **−0,9**).
 ayrılıyorsa, o olayı sıralayacak hiçbir puan öngörücü olamaz." Ön-kayıt disiplini
 de burada: sonuç görülmeden eşik yazılmış.
 **DURUM** `VERİ DEĞİŞTİ`
-**KAYNAK** `PUAN_DOGRULAMA_RAPORU_2026-10-24.md` · [`PUANLAMA_MIMARISI_2026-10-25.md`](PUANLAMA_MIMARISI_2026-10-25.md)
+**KAYNAK** `PUAN_DOGRULAMA_RAPORU_2026-10-24.md` · [`PUANLAMA_MIMARISI_2026-10-25.md`](../alarm/PUANLAMA_MIMARISI_2026-10-25.md)
 
 ---
 
@@ -518,7 +518,7 @@ burasıdır ve bu iyi bir uygulamadır.
 maliyeti, pozisyon ve çıkış kuralı yok. Ve **2. temas iyi / 3.+ temas kötü**
 bulgusu, R14'ün "erken giriş" teşhisiyle aynı ailede: tekrar eden temas = tükenme.
 **DURUM** `GEÇERLİ*` (günlük native; 4h türetim)
-**KAYNAK** `STABIL_100_HISSE_ANALIZ_SENTEZI.md` · [`stabil_100_sonuclar/`](stabil_100_sonuclar/) · [`STABIL_DAVRANIS_MODELI.md`](STABIL_DAVRANIS_MODELI.md)
+**KAYNAK** `STABIL_100_HISSE_ANALIZ_SENTEZI.md` · [`stabil_100_sonuclar/`](../stabil/stabil_100_sonuclar) · [`STABIL_DAVRANIS_MODELI.md`](../stabil/STABIL_DAVRANIS_MODELI.md)
 
 ---
 
@@ -531,7 +531,7 @@ açıklamıyor.
 **YORUM** "Ok var ama tepki yok" şikâyetinin arşiv karşılığı. Buradaki asıl değer
 **yöntem**: ok sonrası ölçüm sinyal kapanışından başlar, ATR donar, sansür açık.
 **DURUM** `GEÇERLİ*`
-**KAYNAK** [`stabil_ok_replay_2026_11_05/RAPOR.md`](stabil_ok_replay_2026_11_05/RAPOR.md)
+**KAYNAK** [`stabil_ok_replay_2026_11_05/RAPOR.md`](../stabil/stabil_ok_replay_2026_11_05/RAPOR.md)
 
 ---
 
@@ -547,7 +547,7 @@ açıklamıyor.
 sinyal değil, aynı ▼ yapı uyarısının tekrarı**. Düzeltme eşikleri gevşetmeden
 yalnız mesafe + soğuma + görsel ayrım ekledi ve ▲ tarafına **dokunmadı**.
 **DURUM** `GEÇERLİ*`
-**KAYNAK** [`OK_SISTEMI_2026-11-08.md`](OK_SISTEMI_2026-11-08.md)
+**KAYNAK** [`OK_SISTEMI_2026-11-08.md`](../stabil/OK_SISTEMI_2026-11-08.md)
 
 ---
 
@@ -564,7 +564,7 @@ tepki yönü önce gelme yarışı ~%41–42, ters yön ~%51. Yani çizgi temas�
 sonra **ters tarafa gitme olasılığı daha yüksek** — bu, "destek tutar" sezgisinin
 tersi.
 **DURUM** `GEÇERLİ*`
-**KAYNAK** [`stabil_direnc_replay_2026_11_06/RAPOR.md`](stabil_direnc_replay_2026_11_06/RAPOR.md) · [`stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md`](stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md)
+**KAYNAK** [`stabil_direnc_replay_2026_11_06/RAPOR.md`](../stabil/stabil_direnc_replay_2026_11_06/RAPOR.md) · [`stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md`](../stabil/stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md)
 
 ---
 
@@ -579,7 +579,7 @@ tersi.
 ediyor, uzun vadede dirençte fiyat dönüşü öne geçiyor. Fark küçük ve GA geniş;
 **"direnç desteğin aynasıdır"** demek için yeterli değil, "benziyor" demek için yeterli.
 **DURUM** `GEÇERLİ*`
-**KAYNAK** [`stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md`](stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md)
+**KAYNAK** [`stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md`](../stabil/stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md)
 
 ---
 
@@ -592,7 +592,7 @@ destek **%63,3** · direnç **%69,4**. Çizgi ters yönde taşındı: **%16,1 / 
 **azınlık** senaryo.
 **DURUM** `GEÇERLİ*` — not: bu analiz ana sonuçlar görüldükten **sonra** planlandı
 (belgede açıkça yazılı), keşifseldir.
-**KAYNAK** [`stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md`](stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md)
+**KAYNAK** [`stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md`](../stabil/stabil_destek_direnc_karsilastirma_2026_11_06/SONUC.md)
 
 ---
 
@@ -603,7 +603,7 @@ destek **%63,3** · direnç **%69,4**. Çizgi ters yönde taşındı: **%16,1 / 
 **YORUM** R19'un soru setini senaryo biçimine çeviren **sicil** çalışması; ayrı
 bir bulgu iddiası yok. Sayı gerektiğinde R19'a, yöntem için buraya bakılır.
 **DURUM** `SİCİL`
-**KAYNAK** [`stabil_soru_seti_v2/`](stabil_soru_seti_v2/) · `STABIL_SORU_SETI_V2_2026-11-08.md`
+**KAYNAK** [`stabil_soru_seti_v2/`](../stabil/stabil_soru_seti_v2) · `STABIL_SORU_SETI_V2_2026-11-08.md`
 
 ---
 
@@ -633,7 +633,7 @@ doğrulanmış bulgu değil. USDTRY'de **31 bozuk mum**.
 çapraz piyasa etkisi **ölçülemedi**. Buradan "endeks hisseyi sürüklüyor" sonucu
 çıkarılamaz.
 **DURUM** `GEÇERLİ` (keşif; `UNADJUSTED_EXPLORATORY`)
-**KAYNAK** [`CAPRAZ_PIYASA_UYGULAMA.md`](CAPRAZ_PIYASA_UYGULAMA.md) · `CAPRAZ_PIYASA_REPLAY_TASLAGI.md`
+**KAYNAK** [`CAPRAZ_PIYASA_UYGULAMA.md`](../capraz_piyasa/CAPRAZ_PIYASA_UYGULAMA.md) · `CAPRAZ_PIYASA_REPLAY_TASLAGI.md`
 
 ---
 
@@ -645,7 +645,7 @@ Ayrıntı `DEPLOY_PIYASA_PILOTU.md`.
 yapılmış ve çoklu test düzeltmesi yapılmamış. "Şu endeks şu hisseyi şu kadar
 sürükler" cümlesi buradan **kurulamaz**; yalnız hücre taraması olarak okunur.
 **DURUM** `GEÇERLİ` (keşif)
-**KAYNAK** `DEPLOY_PIYASA_PILOTU.md` · [`DEPLOY_TEKLI_PIYASA_HUCRELERI.csv`](DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
+**KAYNAK** `DEPLOY_PIYASA_PILOTU.md` · [`DEPLOY_TEKLI_PIYASA_HUCRELERI.csv`](../capraz_piyasa/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
 
 ---
 
@@ -669,7 +669,7 @@ sözlüğünde yazılı. Varsayılan **kapalı**.
 veriyle** üretilmiş sayılara dayanıyor; native koşu bitince bu sözlüğün
 güncellenmesi gerekir — yoksa kart doğru sayıyı **yanlış tabandan** basar.
 **DURUM** `VERİ DEĞİŞTİ` (kaynak tablolar yenilenmeli)
-**KAYNAK** [`AMPIRIK_REFERANS.md`](AMPIRIK_REFERANS.md) · [`ampirik_referans.py`](../../ampirik_referans.py)
+**KAYNAK** [`AMPIRIK_REFERANS.md`](../alarm/AMPIRIK_REFERANS.md) · [`ampirik_referans.py`](../../../ampirik_referans.py)
 
 ---
 
@@ -685,7 +685,7 @@ sınırındaki sinyalleri düzenli olarak çevirir → **5 pp altı farklar gür
 altında kalabilir.** Ayrıca 1h dosyasında her gün 09:30'da hacmi 0 olan bir bar
 var (%10,6); fiyatı gerçek, hacmi yok → RVOL/kuruma bağlamı orada bozuluyor.
 **DURUM** `GEÇERLİ` (ölçüm bu veri seti için geçerli; veri yenilenirse tekrar koş)
-**KAYNAK** [`NATIVE_TUTARLILIK.md`](../denetim/NATIVE_TUTARLILIK.md) · [`native_tutarlilik.py`](../../research/native_tutarlilik.py)
+**KAYNAK** [`NATIVE_TUTARLILIK.md`](../../denetim/NATIVE_TUTARLILIK.md) · [`native_tutarlilik.py`](../../../research/native_tutarlilik.py)
 
 ---
 
@@ -726,12 +726,12 @@ canlı 6 bar cooldown · tetik anındaki 6 bağlam özelliği
 **DURUM** `GEÇERLİ` — tam arşiv (704/704 seri), hata 0. 44 sembollük ara koşuyla
 aynı yönde (HACIM +8,4 → +7,3; BOS −1,6 → −2,0): örneklem büyüdükçe farklar
 **küçüldü ama sıralama değişmedi**.
-**KAYNAK** `DOMAIN_ALARM_REPLAY.md` · [`domain_alarm_replay.py`](../../research/domain_alarm_replay.py) · [`test_domain_alarm_replay.py`](../../tests/test_domain_alarm_replay.py) (38 test)
+**KAYNAK** `DOMAIN_ALARM_REPLAY.md` · [`domain_alarm_replay.py`](../../../research/domain_alarm_replay.py) · [`test_domain_alarm_replay.py`](../../../tests/test_domain_alarm_replay.py) (38 test)
 ---
 
 ### R33 · Telegram DM replay eğitimi · R34 · Alarm context prototipi
 **R33** kullanıcıya soru-cevap soran **ürün**; ölçüm koşusu değil.
-[`TELEGRAM_DM_REPLAY_EGITIM_MODU.md`](../tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md)
+[`TELEGRAM_DM_REPLAY_EGITIM_MODU.md`](../../tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md)
 **R34** 10 sembol için no-lookahead JSON bağlam paketi prototipi; canlı davranışı
 değiştirmez. `ALARM_CONTEXT_API_PLANI.md`
 **DURUM** `GEÇERLİ`
@@ -902,8 +902,8 @@ karşılaştırması: sol taraf eski (2h/4h **türetilmiş**), sağ taraf bu tur
   altındaki iyileşmeler bu gürültüyle ayrıştırılamaz. Buradaki farklar (26 pp,
   +9,6 pp, +6,2 pp) gürültünün **çok üstünde**.
 
-**KAYNAK** [`ARASTIRMA_BULGULARI.md`](ARASTIRMA_BULGULARI.md) (ham tablolar) ·
-[`FORMASYON_SONUCLARI.md`](FORMASYON_SONUCLARI.md) (FRM-01…20)
+**KAYNAK** [`ARASTIRMA_BULGULARI.md`](../domain/ARASTIRMA_BULGULARI.md) (ham tablolar) ·
+[`FORMASYON_SONUCLARI.md`](../formasyon/FORMASYON_SONUCLARI.md) (FRM-01…20)
 
 ---
 
@@ -1063,14 +1063,14 @@ yeni veriyle anlam kazanmaz), R29 (düzeltildi, konu kapandı), R32/R31 (sicil).
 | Ne arıyorsun | Nereye bak |
 |---|---|
 | Ham ölçüm çıktıları (JSONL) | `arastirma_cikti/` (git dışı) |
-| Üretilen rapor | [`ARASTIRMA_BULGULARI.md`](ARASTIRMA_BULGULARI.md) |
-| Soruların cevapları | [`ARASTIRMA_SONUCLARI.md`](ARASTIRMA_SONUCLARI.md) |
+| Üretilen rapor | [`ARASTIRMA_BULGULARI.md`](../domain/ARASTIRMA_BULGULARI.md) |
+| Soruların cevapları | [`ARASTIRMA_SONUCLARI.md`](../domain/ARASTIRMA_SONUCLARI.md) |
 | Yöntem ve anti-lookahead | [`ARASTIRMA_HATTI.md`](ARASTIRMA_HATTI.md) |
 | S01–S32 sözleşmesi / cevapları | `REPLAY_SORU_SETI_2026-10-29.md` · `REPLAY_SORU_YANITLARI_2026-10-29.md` |
-| Formasyon kartları | [`FORMASYON_SONUCLARI.md`](FORMASYON_SONUCLARI.md) |
-| Senaryo/gölge sonuçları | [`sonuclar/golge_zincir/`](GOLGE_DOMAIN_DERSLERI.md) · [`sonuclar/golge_v2/`](GOLGE_DOMAIN_DERSLERI.md) · `golge_zincir_*` belgeleri |
-| Kırılım/teyit | `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md` · [`sonuclar/kirilim_replay/`](sonuclar/kirilim_replay/) |
-| Stabil | [`STABIL_REHBERI.md`](STABIL_REHBERI.md) · `STABIL_REPLAY_HATLARI.md` · `stabil_*/` dizinleri |
+| Formasyon kartları | [`FORMASYON_SONUCLARI.md`](../formasyon/FORMASYON_SONUCLARI.md) |
+| Senaryo/gölge sonuçları | [`sonuclar/golge_zincir/`](../domain/GOLGE_DOMAIN_DERSLERI.md) · [`sonuclar/golge_v2/`](../domain/GOLGE_DOMAIN_DERSLERI.md) · `golge_zincir_*` belgeleri |
+| Kırılım/teyit | `KIRILIM_TEYIT_REPLAY_AYRINTILI_DOSYA_2026-10-30.md` · [`sonuclar/kirilim_replay/`](../formasyon/sonuclar/kirilim_replay) |
+| Stabil | [`STABIL_REHBERI.md`](../stabil/STABIL_REHBERI.md) · `STABIL_REPLAY_HATLARI.md` · `stabil_*/` dizinleri |
 | Kolon/terminoloji | [`KOLON_SOZLUGU.md`](KOLON_SOZLUGU.md) · `YASAM_TABLOSU.md` |
 | Veri güvenilirliği | `VERI_KULLANIM_VE_GUVENILIRLIK_2026-10-30.md` |
 | Bu derlemenin alarm tarafı | `DOMAIN_ALARM_REPLAY.md` · üretici: `research/domain_alarm_replay.py` |
@@ -1157,8 +1157,8 @@ sayılmaz. Eski ayrı sonuç dizini burada korundu; tek giriş noktası bu dosya
 
 ## Stabil — kaynak, entegrasyon ve iki ayrı araştırma
 
-**[Stabil ana rehberi](STABIL_REHBERI.md)** · Replay yöntemleri ·
-[Davranış modeli](STABIL_DAVRANIS_MODELI.md) · [48 soru](STABIL_DAVRANIS_SORULARI.md) ·
+**[Stabil ana rehberi](../stabil/STABIL_REHBERI.md)** · Replay yöntemleri ·
+[Davranış modeli](../stabil/STABIL_DAVRANIS_MODELI.md) · [48 soru](../stabil/STABIL_DAVRANIS_SORULARI.md) ·
 Çalışma geçmişi · Dosya durumu.
 
 **2026-11-04 checkout durumu:** Stabil runtime, `research/stabil_replay.py`,
@@ -1175,18 +1175,18 @@ Makro kaynakların gerçek kapanış saatleri doğrulanmadı: varsayımlı sonu�
 bulgu olarak kullanılmamalıdır. Gram/TL OHLC bulunmadığından gram sonuçları yoktur.
 
 **İç alarm/istek bağlamı prototipi:** API ve yorumlama planı ·
-[ASTOR no-lookahead sample](samples/ALARM_CONTEXT_ASTOR_2026-10-16.md) ·
-[10 sembolün yorum raporu](samples/ALARM_CONTEXT_10_SEMBOL_INCELEME_2026-10-16.md) ·
-[10 tam JSON çıktısı (ZIP)](samples/ALARM_CONTEXT_10_SEMBOL_2026-10-16.zip). Bu belgeleme
+[ASTOR no-lookahead sample](../ai/samples/ALARM_CONTEXT_ASTOR_2026-10-16.md) ·
+[10 sembolün yorum raporu](../ai/samples/ALARM_CONTEXT_10_SEMBOL_INCELEME_2026-10-16.md) ·
+[10 tam JSON çıktısı (ZIP)](../ai/samples/ALARM_CONTEXT_10_SEMBOL_2026-10-16.zip). Bu belgeleme
 mevcut live alarm davranışını, depolamayı veya Supabase'i değiştirmez.
 
 ## Stabil — birbirinden ayrı replay/araştırma popülasyonları (2026-11-04)
 
 | Çalışma | Kaydedilmiş kapsam | Checkout çıktısı | Durum / sınır |
 |---|---|---|---|
-| 48 davranış sorusu | 100 hisse; 107.441 H4 checkpoint; 10.417 ilk-görülen destek olayı; 48 soru; 642 tablo satırı; manifest 2026-11-01 | [Manifest](stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json), [sonuç JSON](stabil_100_sonuclar/STABIL_DAVRANIS_48_SONUCLAR.json), [CSV](stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv), [yanıt raporu](stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md) | Aggregate çıktılar mevcut; tam native checkpoint arşivi, kaynak SHA/hash ve manifestte kesin veri kesim zamanı yok. Aday rejim eşlemesi kullanıcı teyitli değil. |
+| 48 davranış sorusu | 100 hisse; 107.441 H4 checkpoint; 10.417 ilk-görülen destek olayı; 48 soru; 642 tablo satırı; manifest 2026-11-01 | [Manifest](../stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json), [sonuç JSON](../stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_SONUCLAR.json), [CSV](../stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_TABLO.csv), [yanıt raporu](../stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_YANITLARI.md) | Aggregate çıktılar mevcut; tam native checkpoint arşivi, kaynak SHA/hash ve manifestte kesin veri kesim zamanı yok. Aday rejim eşlemesi kullanıcı teyitli değil. |
 | İlk 100 sembol / 27 soru | Önceki oturumda tamamlandığı raporlandı | Özgün tam çıktı/native paket bu checkout'ta bulunamadı; envanter | Sayılar tarihsel konuşma kaydıdır; 48-soru mevcut dosyalarıyla birleştirilmez. |
-| Canlı evren sistematik değerlendirmesi | 53 canlı non-macro sembolden 50 arşivde; 2025-05-07 .. 2026-10-19; 284 sinyal | [Sonuç JSON](stabil_live_systematic_results.json), [üretici](../../research/stabil_live_systematic.py) | 50/53 popülasyonu ve sinyal ölçümü; 100-sembol/48-soru davranış replay'inden ayrıdır. |
+| Canlı evren sistematik değerlendirmesi | 53 canlı non-macro sembolden 50 arşivde; 2025-05-07 .. 2026-10-19; 284 sinyal | [Sonuç JSON](../stabil/stabil_live_systematic_results.json), [üretici](../../../research/stabil_live_systematic.py) | 50/53 popülasyonu ve sinyal ölçümü; 100-sembol/48-soru davranış replay'inden ayrıdır. |
 
 2026-11-04 incelemesinde ASTOR 4h için tek sembol/48-soru spot-check de yapıldı;
 bu 100-sembollük tam replay'in yeniden koşusu değildir. Mevcut manifest sayımları
@@ -1199,8 +1199,8 @@ Ayrı araştırma: arşivdeki 174 hisse × 1 saat/2 saat/4 saat/günlük = 696 s
 
 - **Ayrıntılı ana dosya: bütün sonuçlar, yöntem, tablolar ve tekrar üretim**
 - İlk kırılım ve teyit raporu · Teyit sonrası hareket raporu.
-- [Adaylar](sonuclar/kirilim_replay/adaylar.csv.gz) · [teyit kontrolleri](sonuclar/kirilim_replay/teyit_kontrolleri.csv.gz) · [teyit nedenleri özeti](sonuclar/teyit_nedenleri/ozet.csv) · [teyit sonrası olaylar](sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz).
-- [Aynı olaylarda aday–teyit karşılaştırması](sonuclar/aday_teyit_karsilastirma/olaylar.csv.gz) · [grup özeti](sonuclar/aday_teyit_karsilastirma/ozet.csv) · [hisse/TF özeti](sonuclar/aday_teyit_karsilastirma/hisse_tf_ozet.csv) · [manifest](sonuclar/aday_teyit_karsilastirma/manifest.json).
+- [Adaylar](../formasyon/sonuclar/kirilim_replay/adaylar.csv.gz) · [teyit kontrolleri](../formasyon/sonuclar/kirilim_replay/teyit_kontrolleri.csv.gz) · [teyit nedenleri özeti](../formasyon/sonuclar/teyit_nedenleri/ozet.csv) · [teyit sonrası olaylar](../formasyon/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz).
+- [Aynı olaylarda aday–teyit karşılaştırması](../formasyon/sonuclar/aday_teyit_karsilastirma/olaylar.csv.gz) · [grup özeti](../formasyon/sonuclar/aday_teyit_karsilastirma/ozet.csv) · [hisse/TF özeti](../formasyon/sonuclar/aday_teyit_karsilastirma/hisse_tf_ozet.csv) · [manifest](../formasyon/sonuclar/aday_teyit_karsilastirma/manifest.json).
 
 ## Deploy hisseleri ve piyasa karşılaştırmaları
 
@@ -1209,27 +1209,27 @@ Varsayılan deploy listesindeki 48 hisse ile endeks, ons altın/gümüş, Brent 
 yoktur. Keşif/ileri dönem, eşikler ve kısıtlar raporda açıklanır.
 
 - Okunabilir sonuçlar ve yöntem
-- [Tekli karşılaştırmalar — CSV](DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
-- [Tekli ve ikili hücrelerin tamamı — sıkıştırılmış CSV](DEPLOY_PIYASA_PILOT.csv.gz)
-- [Veri kapsamı ve kaynak kontrolleri — JSON](DEPLOY_PIYASA_PILOT_META.json)
+- [Tekli karşılaştırmalar — CSV](../capraz_piyasa/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv)
+- [Tekli ve ikili hücrelerin tamamı — sıkıştırılmış CSV](../capraz_piyasa/DEPLOY_PIYASA_PILOT.csv.gz)
+- [Veri kapsamı ve kaynak kontrolleri — JSON](../capraz_piyasa/DEPLOY_PIYASA_PILOT_META.json)
 - Yeniden üretim: `python scripts/deploy_piyasa_pilotu.py` (çıktı `var/`;
   tek hisse örneği: `python scripts/deploy_piyasa_pilotu.py ASTOR`).
 
 ## Genel çapraz piyasa ve XU100 + Brent
 
-- [Çapraz piyasa araştırma hattı, yöntem ve ASTOR/THYAO pilotu](CAPRAZ_PIYASA_UYGULAMA.md)
-- [Katı UNKNOWN pilot hücreleri](sonuclar/capraz_kati/cells.csv) · [kaynak ve kapsam](sonuclar/capraz_kati/summary.json)
-- [İki gün gecikme varsayımlı pilot hücreleri](sonuclar/capraz_kesif/cells.csv) · [keşif adayları](sonuclar/capraz_kesif/selected.csv) · [kapsam](sonuclar/capraz_kesif/summary.json)
-- 174 arşiv hissesiyle XU100 + Brent özel pilotu · [tüm hisse sonuçları](XU100_BRENT_PILOT_HISSELER.csv). Bu eski/geniş pilot, yukarıdaki 48 hisse pilotuyla karıştırılmamalıdır. Yeniden üretim: `python scripts/xu100_brent_pilotu.py`.
-- [Ham 12 seri ve kaynak manifesti](../../capraz_piyasa_data/manifest.json) · [Termux veri çekme kılavuzu](../kurulum/TERMUX_CAPRAZ_PIYASA.md).
+- [Çapraz piyasa araştırma hattı, yöntem ve ASTOR/THYAO pilotu](../capraz_piyasa/CAPRAZ_PIYASA_UYGULAMA.md)
+- [Katı UNKNOWN pilot hücreleri](../capraz_piyasa/sonuclar/capraz_kati/cells.csv) · [kaynak ve kapsam](../capraz_piyasa/sonuclar/capraz_kati/summary.json)
+- [İki gün gecikme varsayımlı pilot hücreleri](../capraz_piyasa/sonuclar/capraz_kesif/cells.csv) · [keşif adayları](../capraz_piyasa/sonuclar/capraz_kesif/selected.csv) · [kapsam](../capraz_piyasa/sonuclar/capraz_kesif/summary.json)
+- 174 arşiv hissesiyle XU100 + Brent özel pilotu · [tüm hisse sonuçları](../capraz_piyasa/XU100_BRENT_PILOT_HISSELER.csv). Bu eski/geniş pilot, yukarıdaki 48 hisse pilotuyla karıştırılmamalıdır. Yeniden üretim: `python scripts/xu100_brent_pilotu.py`.
+- [Ham 12 seri ve kaynak manifesti](../../../capraz_piyasa_data/manifest.json) · [Termux veri çekme kılavuzu](../../kurulum/TERMUX_CAPRAZ_PIYASA.md).
 
 ## Kaçırılan hareketler, DM ve diğer araştırmalar
 
-- Yükseliş/düşüş ayrı: gerçek Replay pilotu, alternatifler ve sistem şeması · [özet](sonuclar/kacirilan_pilot/summary.csv) · [pencereler](sonuclar/kacirilan_pilot/windows.csv) · [kaynak özeti](sonuclar/kacirilan_pilot/metadata.json).
-- [Telegram DM eğitim modu, davranış ve sınırlamalar](../tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md).
+- Yükseliş/düşüş ayrı: gerçek Replay pilotu, alternatifler ve sistem şeması · [özet](../hareket_risk/sonuclar/kacirilan_pilot/summary.csv) · [pencereler](../hareket_risk/sonuclar/kacirilan_pilot/windows.csv) · [kaynak özeti](../hareket_risk/sonuclar/kacirilan_pilot/metadata.json).
+- [Telegram DM eğitim modu, davranış ve sınırlamalar](../../tasarim/TELEGRAM_DM_REPLAY_EGITIM_MODU.md).
 - Kod/Supabase denetimi ve Replay önerileri.
 - DZ Replay: 177 sembol × 4 zaman dilimi · S01–S32 soru seti · yanıtları.
-- [Diğer araştırmaların dizini](README.md).
+- [Diğer araştırmaların dizini](../README.md).
 
 
 </details>

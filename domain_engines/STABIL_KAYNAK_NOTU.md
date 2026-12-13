@@ -1,6 +1,6 @@
 # Stabil native kaynak ve entegrasyon durumu
 
-**Kayıt:** 2026-11-01 · [Ana rehber](../docs/arastirma/STABIL_REHBERI.md).
+**Kayıt:** 2026-11-01 · [Ana rehber](../docs/arastirma/stabil/STABIL_REHBERI.md).
 
 ## Kurtarılan özgün dosya
 

@@ -16,7 +16,7 @@ from research.stabil_resistance_replay import ROOT, native_mirror, project_daily
 from research.stabil_resistance_report import fmt, pct
 from research.stabil_support_resistance_compare import native_support_as_reflected_line
 
-OUTPUT = ROOT/"docs/arastirma/stabil_direnc_50_model_testi_2026_11_06"
+OUTPUT = ROOT/"docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06"
 FIRST = ("PRICE_CROSSES_FIRST", "LINE_CHANGED_FIRST", "AMBIGUOUS_SAME_BAR", "LEVEL_UNAVAILABLE", "NEITHER", "NO_REMAINING")
 
 

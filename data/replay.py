@@ -369,7 +369,7 @@ def _istanbul_zaman(ts):
 # etiketi. Çapa SABİTTİR ve İstanbul saatinde uygulanır; pencerenin ilk
 # barından TÜRETİLMEZ. Türetilirse kayan 360 barlık pencerenin başı her
 # saat döndükçe faz döner ve bütün 2H/4H tarihi yeniden yazılır
-# (ölçüm: docs/arastirma/KOVA_FAZI_OLCUMU_2026-10-23.md — 4H senaryolarin
+# (ölçüm: docs/arastirma/ortak/KOVA_FAZI_OLCUMU_2026-10-23.md — 4H senaryolarin
 # yalnız %33'ü doğru fazdaydı, motorun nihai durumu %33 değişiyordu).
 _SEANS_CAPASI = "9h30min"
 
@@ -466,7 +466,7 @@ def resample_ohlcv(df_1h: pd.DataFrame, timeframe: str) -> pd.DataFrame:
     -> 2H/4H formasyonlar TradingView'dekiyle aynı pivotları üretmiyordu.
     B1 çapayı "verinin ilk bari"ndan alıyordu; ilk bar her zaman seans başı
     OLMADIĞI için (kayan deque!) faz saatten saate dönüyordu. Çapa artık
-    sabittir; ayrıntı ve ölçüm: docs/arastirma/KOVA_FAZI_OLCUMU_2026-10-23.md
+    sabittir; ayrıntı ve ölçüm: docs/arastirma/ortak/KOVA_FAZI_OLCUMU_2026-10-23.md
     """
     if df_1h is None or len(df_1h) == 0:
         return pd.DataFrame()

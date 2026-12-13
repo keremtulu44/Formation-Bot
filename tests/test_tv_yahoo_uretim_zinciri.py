@@ -593,7 +593,7 @@ def test_ikisi_de_yokken_veri_yok_modu_kapisi_acik_kalir(monkeypatch):
 
 
 def test_strict_unknown_kilavuzu_hala_gecerli():
-    metin = (KOK / "docs/arastirma/CAPRAZ_PIYASA_UYGULAMA.md").read_text(
+    metin = (KOK / "docs/arastirma/capraz_piyasa/CAPRAZ_PIYASA_UYGULAMA.md").read_text(
         encoding="utf-8")
     assert "STRICT_UNKNOWN" in metin
     assert "--availability" in metin

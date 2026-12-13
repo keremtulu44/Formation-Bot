@@ -93,5 +93,5 @@ python -m research.grafik_alarm --sembol KONTR --tf 4h --bar 61 \
 `--yon`: `1` yukarı, `-1` aşağı. Bar indeksi `var/replay/da_pol/tetikler.jsonl`
 içinde (`symbol`, `timeframe`, `bar_index`).
 
-Kod: [`research/grafik_alarm.py`](../../research/grafik_alarm.py).
+Kod: [`research/grafik_alarm.py`](../../../research/grafik_alarm.py).
 Canlı çizim hattı (`grafik/render.py`) değişmedi.

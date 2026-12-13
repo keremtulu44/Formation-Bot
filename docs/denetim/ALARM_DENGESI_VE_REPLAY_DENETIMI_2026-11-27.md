@@ -208,9 +208,9 @@ Mevcut veriden söyleyebildiğim: hem piyasa/rejim hem filtreler büyük günlü
 
 ## 9. Çıktılar, tekrar koşusu ve testler
 
-- [Özet + manifest + kaynak hash'leri](../arastirma/sonuclar/alarm_filter_audit_2026_11_27/summary.json)
-- [22 seansın günlük politika sayıları](../arastirma/sonuclar/alarm_filter_audit_2026_11_27/daily.csv)
-- [Prefix/yön/karışık-kart kanıtları ve kayıtlı replay kontrolleri](../arastirma/sonuclar/alarm_filter_audit_2026_11_27/replay_contracts.json)
+- [Özet + manifest + kaynak hash'leri](../arastirma/alarm/sonuclar/alarm_filter_audit_2026_11_27/summary.json)
+- [22 seansın günlük politika sayıları](../arastirma/alarm/sonuclar/alarm_filter_audit_2026_11_27/daily.csv)
+- [Prefix/yön/karışık-kart kanıtları ve kayıtlı replay kontrolleri](../arastirma/alarm/sonuclar/alarm_filter_audit_2026_11_27/replay_contracts.json)
 - Yeni çevrimdışı araç: `research/alarm_filter_audit.py`; sözleşme probu: `scripts/diagnostics/alarm_replay_contract_audit.py`.
 
 ```bash

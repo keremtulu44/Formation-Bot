@@ -45,16 +45,16 @@ yarım kalmış bir birleştirmeden kalmıştır. Bu betik o durumu temizler.
 
 ### Stabil — analitik domain, grafik entegrasyonu ve araştırma
 
-**[Stabil ana rehberi](docs/arastirma/STABIL_REHBERI.md)** →
+**[Stabil ana rehberi](docs/arastirma/stabil/STABIL_REHBERI.md)** →
 [özgün Python TXT](domain_engines/05_stabil.txt) ·
 [native kaynak notu](domain_engines/STABIL_KAYNAK_NOTU.md) ·
 kullanılan replay hatları ·
-[direnç/destek araştırması](docs/arastirma/stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md) ·
+[direnç/destek araştırması](docs/arastirma/stabil/stabil_direnc_50_model_testi_2026_11_06/RAPOR_50.md) ·
 yerel direnç grafik/teslim denetimi ·
 2026-11-07 genel kontrol ·
-[önceki davranış modeli](docs/arastirma/STABIL_DAVRANIS_MODELI.md) ·
+[önceki davranış modeli](docs/arastirma/stabil/STABIL_DAVRANIS_MODELI.md) ·
 yeni destek sonrası soru taslağı ·
-[48 soru](docs/arastirma/STABIL_DAVRANIS_SORULARI.md) ·
+[48 soru](docs/arastirma/stabil/STABIL_DAVRANIS_SORULARI.md) ·
 dosya/kurtarma envanteri.
 
 **Mevcut durum (2026-11-07):** Stabil native runtime ve günlük destek/trend
@@ -190,7 +190,7 @@ native replay veriler geldikten sonra ayrı turda koşulacak.
 
 Verilerin hangi amaçlarla kullanılabileceği ve güvenilirlik sınırları: veri envanteri ve kullanım değerlendirmesi.
 
-Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/REPLAY_ANA_DERLEMESI.md#kanit-dizini). Özel karşılaştırmanın okunabilir raporu, [tekli CSV verileri](docs/arastirma/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
+Tüm genel araştırmalar, kaçırılan hareket pilotu ve **deploy hisseleri × endeks/altın/gümüş** özel sonuçları: [sonuç ve veri dizini](docs/arastirma/ortak/REPLAY_ANA_DERLEMESI.md#kanit-dizini). Özel karşılaştırmanın okunabilir raporu, [tekli CSV verileri](docs/arastirma/capraz_piyasa/DEPLOY_TEKLI_PIYASA_HUCRELERI.csv) ve [tekli/ikili sıkıştırılmış verileri](docs/arastirma/capraz_piyasa/DEPLOY_PIYASA_PILOT.csv.gz) ayrı saklanır. Veriler araştırma amaçlıdır; makro kapanış saatleri doğrulanmamıştır.
 
 ## Araştırma ve replay ölçüm hattı
 
@@ -209,7 +209,7 @@ sonuçları soru–cevap + kapı kararı biçiminde belgeler. Üç katman:
    REPLAY_SORU_YANITLARI_2026-10-29.md'ye
    yazar. Karar eşiği (§0): **<5 puan RED · 5–12 yalnız kart metni · ≥12 kural/rozet**;
    sonuç JSON'u kova bazeline
-   ([SORU_KOVA_BASELINE_2026-10-29.json](docs/arastirma/SORU_KOVA_BASELINE_2026-10-29.json))
+   ([SORU_KOVA_BASELINE_2026-10-29.json](docs/arastirma/ortak/SORU_KOVA_BASELINE_2026-10-29.json))
    göre `python -m research.soru_kapisi` ile denetlenir — altın toplam/kova farkı
    varsa yayın durur.
 3. **Kart yorumu** — kapıdan geçen satırlar `notifier/kart_yorum.py`'deki **32 kapılı**
@@ -225,7 +225,7 @@ DENETIM_VE_REPLAY_ONERILERI_2026-10-29.md.
 
 Belge zinciri: [docs/README.md](docs/README.md) (harita) →
 [docs/arastirma/README.md](docs/arastirma/README.md) (ölçüm özeti) →
-[KOLON_SOZLUGU.md](docs/arastirma/KOLON_SOZLUGU.md) §18 (yayın kanunları).
+[KOLON_SOZLUGU.md](docs/arastirma/ortak/KOLON_SOZLUGU.md) §18 (yayın kanunları).
 
 ## Render ve Supabase dağıtımı
 
@@ -535,7 +535,7 @@ Telegram teslimatı kullanıcı hesabındaki Render/Telegram ortamında
   uyarısıdır; kesin düşüş/satış tahmini değildir. Proxy görsel çizginin kesin
   geometrisi olarak doğrulanmış değildir; yatay `▲` kuralları korunur. Detay:
   STABIL_DIKEY_UYARI_2026-11-05.md.
-  Kapanmış arşiv mumlarıyla ok/hacim/OB/FVG araştırması: [Stabil replay raporu](docs/arastirma/stabil_ok_replay_2026_11_05/RAPOR.md).
+  Kapanmış arşiv mumlarıyla ok/hacim/OB/FVG araştırması: [Stabil replay raporu](docs/arastirma/stabil/stabil_ok_replay_2026_11_05/RAPOR.md).
 - `/health` liveness ve komut modunu bildirir; veri tazeliği, Telegram mesajının
   kullanıcıya ulaştığı veya taramanın yatırım sonucu verdiği garantisi değildir.
 - Replay/ölçüm sonuçları geçmiş veriyi betimler; canlı performans ya da yatırım

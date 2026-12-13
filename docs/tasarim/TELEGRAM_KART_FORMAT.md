@@ -45,7 +45,7 @@ yeniden üretilebilir ölçüm sonuçlarıyla. Amaç formatı beğenmek/beğenme
    yapılan düzeltme klasik biçime uygulanmaz.
 9. **`◇` satırı ölçümdür, tahmin değil.** Kart, aynı kurulumun arşivdeki
    sonucunu en çok **3** satırda basar — grup mesajı da aynı 3 satırı basar (koşul + n görünür, kaynak
-   [arastirma/AMPIRIK_REFERANS.md](../arastirma/AMPIRIK_REFERANS.md)). Sayı
+   [arastirma/AMPIRIK_REFERANS.md](../arastirma/alarm/AMPIRIK_REFERANS.md)). Sayı
    biçimleyicide hesaplanmaz; `ampirik_referans` tablolarından gelir. Koşul
    sağlanmıyorsa satır basılmaz. Yatırım tavsiyesi dili testle yasak
    (`test_ampirik_referans.py`).

@@ -7,7 +7,7 @@ NEDEN VAR
 bayrağa indirgeniyordu (kama + üst zaman dilimi aynı yönde) ve bu **örneklem
 dışında hiç sınanmadı**. Arşivdeki her sayı örneklem İÇİ ölçümdü; "taze" denen
 50 sembollük koşu ise arşivin %100 alt kümesiydi. Yani elimizde iddia vardı,
-kanıt yoktu (`docs/arastirma/PUANLAMA_MIMARISI_2026-10-25.md` §11).
+kanıt yoktu (`docs/arastirma/alarm/PUANLAMA_MIMARISI_2026-10-25.md` §11).
 
 Bu modül o boşluğu kapatır: **gönderilen her uyarıyı** kaydeder, 24 bar sonra
 sonucunu arşivden hesaplar. Kimseye mesaj atmaz, hiçbir parametreyi değiştirmez,

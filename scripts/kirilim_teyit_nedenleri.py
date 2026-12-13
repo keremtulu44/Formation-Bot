@@ -29,8 +29,8 @@ def classify(candidates, checks):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
-    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/sonuclar/teyit_nedenleri')
+    p.add_argument('--input',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
+    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/teyit_nedenleri')
     args=p.parse_args();a=args.input/'adaylar.csv.gz';c=args.input/'teyit_kontrolleri.csv.gz'
     data=classify(pd.read_csv(a),pd.read_csv(c));args.output.mkdir(parents=True,exist_ok=True)
     columns=KEYS+['period','direction','anchor','time','age','reason','outside','strength_pass','retest','strength','threshold']

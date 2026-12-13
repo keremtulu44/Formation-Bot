@@ -11,7 +11,7 @@ from research.bes_alarm_pilotu import PILOT
 from patterns.lifecycle import ArgentEngine
 from patterns.constants import ST_BREAK_CONFIRMED
 
-OUT = Path('docs/arastirma/sonuclar/hareket_kapsam')
+OUT = Path('docs/arastirma/hareket_risk/sonuclar/hareket_kapsam')
 
 
 class Teyit(ArgentEngine):

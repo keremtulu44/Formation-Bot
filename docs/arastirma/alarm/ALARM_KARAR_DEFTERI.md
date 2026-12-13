@@ -33,8 +33,8 @@
 
 **Önerilen kart metni:** “4s: Önceki 20 mumun dibi geri alındı. Aynı saate göre hacim 1,54×. Kısa tepki adayı.” İlk kullanım dışarıya bildirim değil: kuralları sabitle, ilk yeni 100 yüksek hacimli olay ile aynı dönemin düşük hacimli geri alımlarını biriktir; sonuçları hem sinyal hem ayrı işlem günü bazında karşılaştır. Bu öneri izleme altyapısının kurulduğu anlamına gelmez.
 
-[Yeni olaylar, tarih ve fiyatlar](sonuclar/dip_geri_alim_hacmi/OLAYLAR.csv.gz) · [dönem/periyot/hacim kırılımı](sonuclar/dip_geri_alim_hacmi/OZET.csv). Yeniden üretim: `python -m research.dip_geri_alim_hacmi`.
+[Yeni olaylar, tarih ve fiyatlar](../hareket_risk/sonuclar/dip_geri_alim_hacmi/OLAYLAR.csv.gz) · [dönem/periyot/hacim kırılımı](../hareket_risk/sonuclar/dip_geri_alim_hacmi/OZET.csv). Yeniden üretim: `python -m research.dip_geri_alim_hacmi`.
 
 ## Kapsam kontrolü
 
-[Hareket haritası 1](sonuclar/hareket_kapsam/RAPOR.md): aynı 985 kartta hacim sırası kart hedefini 283’ten 295’e taşıdı, ayrı hareketlerde erken yakalama ise 116’dan 114’e indi. Genel hacim filtresi açılmadı.
+[Hareket haritası 1](../hareket_risk/sonuclar/hareket_kapsam/RAPOR.md): aynı 985 kartta hacim sırası kart hedefini 283’ten 295’e taşıdı, ayrı hareketlerde erken yakalama ise 116’dan 114’e indi. Genel hacim filtresi açılmadı.

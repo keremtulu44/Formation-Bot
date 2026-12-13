@@ -74,9 +74,9 @@ def summarize(data: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--candidates',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay/adaylar.csv.gz')
-    parser.add_argument('--confirmations',type=Path,default=ROOT/'docs/arastirma/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz')
-    parser.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/sonuclar/aday_teyit_karsilastirma')
+    parser.add_argument('--candidates',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay/adaylar.csv.gz')
+    parser.add_argument('--confirmations',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/teyit_sonrasi/teyit_sonrasi_olaylar.csv.gz')
+    parser.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/aday_teyit_karsilastirma')
     args=parser.parse_args()
     data=build_comparison(pd.read_csv(args.candidates),pd.read_csv(args.confirmations))
     args.output.mkdir(parents=True,exist_ok=True)

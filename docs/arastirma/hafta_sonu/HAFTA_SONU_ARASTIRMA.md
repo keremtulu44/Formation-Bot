@@ -213,7 +213,7 @@ Testler: `python -m pytest -q test_hafta_sonu_olay_replay.py test_hafta_sonu_rep
 
 ## Dosyalar ve tekrarlanabilirlik
 
-[Ölçümler ve karar/sonuç dosyaları](hafta_sonu_47_soru_2026_12_04/) içinde 58 kategori, fiyat karar ve sonuçları, yapı ve bölge kararları, manifest/hashler ve 09.30 incelemesi var. Domain karar/sonuçları ve ham kaynak hashleri [önceki günlük domain koşusunda](hafta_sonu_domain_ilk_kosu/) bulunur. Yapı ve bölge köprülerinde 48/48 sembol seçili önek testinden geçti; bu canlı kayan pencere paritesi değildir. Yeni ve boş çıktı dizinlerine sırasıyla `research.hafta_sonu_fiyat_sorulari`, `research.hafta_sonu_yapi_kopru`, `research.hafta_sonu_bolge_kopru` ve `research.hafta_sonu_soru_ozet` çalıştırılır; modüllerin `--help` çıktıları parametreleri gösterir. Kaynak sürümler/üretilen dosya SHA-256 değerleri manifestte.
+[Ölçümler ve karar/sonuç dosyaları](hafta_sonu_47_soru_2026_12_04) içinde 58 kategori, fiyat karar ve sonuçları, yapı ve bölge kararları, manifest/hashler ve 09.30 incelemesi var. Domain karar/sonuçları ve ham kaynak hashleri [önceki günlük domain koşusunda](hafta_sonu_domain_ilk_kosu) bulunur. Yapı ve bölge köprülerinde 48/48 sembol seçili önek testinden geçti; bu canlı kayan pencere paritesi değildir. Yeni ve boş çıktı dizinlerine sırasıyla `research.hafta_sonu_fiyat_sorulari`, `research.hafta_sonu_yapi_kopru`, `research.hafta_sonu_bolge_kopru` ve `research.hafta_sonu_soru_ozet` çalıştırılır; modüllerin `--help` çıktıları parametreleri gösterir. Kaynak sürümler/üretilen dosya SHA-256 değerleri manifestte.
 
 Test: hafta sonu araştırmaları ve nedensel/domain/OB testleri 78 geçti; ilgili Ruff temiz. Canlı veri, sağlayıcı doğruluğu, 3.12 ve canlı dağıtım bu testin kapsamı değil.
 

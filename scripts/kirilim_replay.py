@@ -105,7 +105,7 @@ def main():
     p.add_argument('--symbols',help='Virgülle hisse; varsayılan tüm arşiv hisseleri')
     p.add_argument('--workers',type=int,default=2)
     p.add_argument('--workdir',type=Path,default=ROOT/'var/kirilim_replay')
-    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/sonuclar/kirilim_replay')
+    p.add_argument('--output',type=Path,default=ROOT/'docs/arastirma/formasyon/sonuclar/kirilim_replay')
     args=p.parse_args()
     universe=[s for s in arsiv_sembolleri() if sembol_turu(s)=='hisse']
     symbols=universe if not args.symbols else [s.strip().upper() for s in args.symbols.split(',') if s.strip()]

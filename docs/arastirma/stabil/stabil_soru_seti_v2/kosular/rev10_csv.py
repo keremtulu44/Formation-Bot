@@ -107,7 +107,7 @@ for sp in ["kesif", "dogrulama"]:
         add("A5 kontrol (yanlis kullanim)", label, sp, n, p, l, z, "filtre tek basina sinyal uretmiyor")
 
 out = pd.DataFrame(rows)
-path = "docs/arastirma/stabil_soru_seti_v2/genel_okuma_2026_11_08.csv"
+path = "docs/arastirma/stabil/stabil_soru_seti_v2/genel_okuma_2026_11_08.csv"
 out.to_csv(path, index=False)
 print(out.to_string(index=False))
 print("\nyazildi:", path, len(out), "satir")

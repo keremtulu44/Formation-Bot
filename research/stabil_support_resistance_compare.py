@@ -46,8 +46,8 @@ from research.stabil_resistance_replay import (
     write_csv_gz,
 )
 
-OUTPUT = ROOT / "docs/arastirma/stabil_destek_direnc_karsilastirma_2026_11_06"
-LEGACY_MANIFEST = ROOT / "docs/arastirma/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json"
+OUTPUT = ROOT / "docs/arastirma/stabil/stabil_destek_direnc_karsilastirma_2026_11_06"
+LEGACY_MANIFEST = ROOT / "docs/arastirma/stabil/stabil_100_sonuclar/STABIL_DAVRANIS_48_MANIFEST.json"
 REFLECTION = 100_000.0
 NATIVE_NAMES = {
     "RESISTANCE_CONFIRMED": "CONFIRMED",

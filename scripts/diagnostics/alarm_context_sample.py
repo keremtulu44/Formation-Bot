@@ -22,7 +22,7 @@ SYMBOL = "ASTOR"
 TIMEFRAME = "4h"
 AS_OF = pd.Timestamp("2026-10-16T13:30:00+03:00")
 GENERATED_AT = pd.Timestamp("2026-11-04T10:00:00+03:00")
-CANDIDATE_FILE = ROOT / "docs/arastirma/sonuclar/kirilim_replay/adaylar.csv.gz"
+CANDIDATE_FILE = ROOT / "docs/arastirma/formasyon/sonuclar/kirilim_replay/adaylar.csv.gz"
 
 
 def build_sample() -> tuple[dict, str]:

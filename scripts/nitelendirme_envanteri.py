@@ -73,7 +73,16 @@ def qualify(name, rules):
             parts = Path(name).parts
             if group == 'arastirma_kumeleri':
                 # sonuclar/<koşu> ile doğrudan araştırma klasörleri ayrı tutulur.
-                if len(parts) > 3 and parts[2] == 'sonuclar':
+                if len(parts) > 3 and parts[2] in {
+                        'ortak', 'domain', 'stabil', 'formasyon', 'alarm',
+                        'capraz_piyasa', 'hafta_sonu', 'ai', 'hareket_risk'}:
+                    if len(parts) > 5 and parts[3] == 'sonuclar':
+                        group += '/' + '/'.join(parts[2:5])
+                    elif len(parts) > 4:
+                        group += '/' + '/'.join(parts[2:4])
+                    else:
+                        group += '/' + parts[2] + '/referans_belgeler'
+                elif len(parts) > 3 and parts[2] == 'sonuclar':
                     group += '/' + '/'.join(parts[2:4])
                 elif len(parts) > 3:
                     group += '/' + parts[2]

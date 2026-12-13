@@ -4,14 +4,14 @@
 
 ## Son düzen ve sayım — 12 Aralık 2026
 
-**331 dosya: 114 Markdown, 10 PNG ve 207 diğer dosya.** Sayım Git'te izlenen,
+**332 dosya: 114 Markdown, 10 PNG ve 208 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
 
 | Konu/dizin | Toplam dosya | Markdown | Rol |
 |---|---:|---:|---|
-| `arastirma/` | 245 | 60 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
+| `arastirma/` | 246 | 60 | Yedi konu rotası, ortak yöntemler ve ayrıntılı araştırma/fixture kanıtları |
 | `gorseller/` | 30 | 8 | 10 PNG, 12 JSON ve 8 açıklama; tek ana galeri |
 | `tasarim/` | 20 | 20 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
 | `mimari/` | 18 | 8 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
@@ -20,7 +20,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | `operasyon/` | 2 | 2 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | Proje tanıtımı ve çalışma kuralları |
 | Kök | 2 | 2 | Bu giriş ve YAPI.md |
-| **Toplam** | **331** | **114** | |
+| **Toplam** | **332** | **114** | |
 
 **Son yerel doğrulama:** tam pytest 6.609 geçti / 43 atlandı / 0 başarısız (20 dk 27 sn); Ruff, harita, lineage ve envanter check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
@@ -45,7 +45,7 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 - Dokuz tarihli deploy denetimi tek karar merkezine alındı; özgün metinler Git geçmişinde. Güncel merkez yalnız karar, ders ve açık uyarıları taşır; 1.332 → 94 satır.
 - Ayrı replay sonuç dizini ana derlemenin kanıt dizinine aktarıldı.
 - 234 PNG kaldırıldı; yalnız [10 örneklik sistem galerisi](gorseller/README.md) kaldı. Tarihsel ölçüm ve kaynak kayıtları korundu.
-- Başlangıç 687 dosyadan **331'e**: net **356 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
+- Başlangıç 687 dosyadan **332'ye**: net **355 dosya azalma**, Markdown **137 → 114**, PNG **244 → 10**. Bu, Git geçmişindeki disk alanının silindiği anlamına gelmez.
 
 **Bilinçli korunanlar:** aktif ürün sözleşmeleri/açık üretim kapıları, özgün veya
 olumsuz araştırma sonuçları, sayısal kanıt/manifestler, fixture'lar ve üretici
@@ -56,7 +56,7 @@ yedeklerin çalıştığı bu belge temizliğiyle kanıtlanmış değildir.
 
 - [Mimari merkez](mimari/README.md) · [import haritası](mimari/DOSYA_HARITASI.html)
 - [Yerel kurulum](kurulum/LOCAL_SETUP.md) · [Render kurulumu](kurulum/RENDER_DEPLOY.md) · [AI ortamı](kurulum/AI_API_ENV_REHBERI.md)
-- [Replay kararları](arastirma/REPLAY_ANA_DERLEMESI.md) · [hafta sonu dersleri](arastirma/HAFTA_SONU_ARASTIRMA.md)
+- [Replay kararları](arastirma/ortak/REPLAY_ANA_DERLEMESI.md) · [hafta sonu dersleri](arastirma/hafta_sonu/HAFTA_SONU_ARASTIRMA.md)
 - [Runtime veri sicili](mimari/RUNTIME_VERI_SICILI.md) · [araştırma kümeleri](mimari/ARASTIRMA_KUME_SICILI.md) · [nitelendirme](mimari/NITELENDIRME.md)
 
 ## 1. Mimari (`docs/mimari/`)
@@ -140,6 +140,8 @@ yedeklerin çalıştığı bu belge temizliğiyle kanıtlanmış değildir.
   - [ornek_galeri](gorseller/ornek_galeri/README.md) · [ok_ozet_2026_11_08](gorseller/ok_ozet_2026_11_08/README.md) · [ok_egitim_lejant_2026_11_08](gorseller/ok_egitim_lejant_2026_11_08/README.md) · [ok_cizgi_ikinci_tur_2026_11_08](gorseller/ok_cizgi_ikinci_tur_2026_11_08/README.md) · [sag_serit_2026_11_09](gorseller/sag_serit_2026_11_09/README.md) · [stabil_son_degisim](gorseller/stabil_son_degisim/README.md) · [gercek_veri_denetimi_2026_10_16](gorseller/gercek_veri_denetimi_2026_10_16/README.md)
 
 **Gölge/AI ayıklaması:** AI örnekleri 35 → 2 test girdisi. Gölgenin kalan 60
-strateji dosyası kaldırılıp [tek domain dersi belgesi](arastirma/GOLGE_DOMAIN_DERSLERI.md)
+strateji dosyası kaldırılıp [tek domain dersi belgesi](arastirma/domain/GOLGE_DOMAIN_DERSLERI.md)
 ve bir özellik tablosuna indirildi. Doğrudan OB/FVG/MS/Stabil replay klasörleri
 korundu; işlem koşullu bulgular bağımsız domain replay sayılmaz.
+
+**Konu yerleşimi:** Mevcut 245 araştırma dosyası silinmeden dokuz konu altında düzenlendi; 244 taşıma ve bir yerleşim CSV’si var. Eski/yeni yollar ve özgün hashler [yerleşim kaydında](arastirma/YERLESIM.csv). Deney manifestleri tarihsel byte içeriğiyle korunur.

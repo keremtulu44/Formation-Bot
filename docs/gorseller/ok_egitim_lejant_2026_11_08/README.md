@@ -1,13 +1,13 @@
 # Eğitim karesi + lejant dili + ◇ ikinci tur — 8 Kasım 2026
 
-Bu set, `docs/arastirma/OK_SISTEMI_2026-11-08.md` **§14**'ün kanıtıdır.
+Bu set, `docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md` **§14**'ün kanıtıdır.
 
 | Dosya | Neyi kanıtlar |
 |---|---|
 | `00_pano.png` | Tek sayfa özet: lejant **önce → sonra** (GARAN yoğun kare + AGHOL), replay/eğitim karesinde **direnç katmanı** (▼) ve ◇ ikinci tur ölçüm eğrisi + tablo |
 | `01_egitim_karesi_garan.png` | Replay karesinin tam hâli: ▼ dönüş işaretleri ve ┄ direnç seviyesi kadrajda |
 
-> **Tarihsel durum notu (12 Aralık):** Aşağıdaki “uygulanmadı” ölçüm aşamasını anlatır. Sonraki kullanıcı kararı ve uygulama kaydı `docs/arastirma/OK_SISTEMI_2026-11-08.md` §14.6 ve ikinci tur görsel setindedir; güncel karar olarak “uygulanmadı” okunmamalı.
+> **Tarihsel durum notu (12 Aralık):** Aşağıdaki “uygulanmadı” ölçüm aşamasını anlatır. Sonraki kullanıcı kararı ve uygulama kaydı `docs/arastirma/stabil/OK_SISTEMI_2026-11-08.md` §14.6 ve ikinci tur görsel setindedir; güncel karar olarak “uygulanmadı” okunmamalı.
 
 ## Neyi değiştirdi
 1. **Eğitim karesi:** `research/replay_egitim.py` artık canlı `/grafik` ile aynı direnç köprüsünü

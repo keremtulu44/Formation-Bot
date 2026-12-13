@@ -10,7 +10,7 @@ from directional_zone_replay import compute_wilder_atr
 from research import arsiv
 from research.fvg_temas_davranisi import KOK, bariyer
 
-GIRDI = KOK / 'docs/arastirma/sonuclar/fvg_temas_davranisi/OLAYLAR.csv.gz'
+GIRDI = KOK / 'docs/arastirma/domain/sonuclar/fvg_temas_davranisi/OLAYLAR.csv.gz'
 
 
 def olc(pencere, atr, alt, ust, yukari):

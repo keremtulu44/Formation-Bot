@@ -47,7 +47,7 @@ if TYPE_CHECKING:  # yalnız tip ipuçları için; çalışma anında import edi
 
 KATEGORILER = ("zone", "dokunus", "swing", "event", "frm", "frm_olay", "meta")
 VARSAYILAN_CIKTI = "arastirma_cikti"
-VARSAYILAN_RAPOR = "docs/arastirma/ARASTIRMA_BULGULARI.md"
+VARSAYILAN_RAPOR = "docs/arastirma/domain/ARASTIRMA_BULGULARI.md"
 
 
 def _repo_koku() -> Path:
