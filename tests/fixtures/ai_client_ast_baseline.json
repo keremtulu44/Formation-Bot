@@ -44,7 +44,7 @@
       "fit_chat_messages",
       "_chat_messages_as_prompt"
     ],
-    "ast_sha256": "82bb69a73310c7fdb38861bd352110477aee64e0d095753148fe70090131230f"
+    "ast_sha256": "7c97dd9a2a0d940e8939df8e7da3bcd0e77dfef3faedd610c5e4670f67bd7a6a"
   },
   "providers.wrapper": {
     "names": [
@@ -60,7 +60,7 @@
       "_openai_delta_text",
       "ChatCompletionsClient"
     ],
-    "ast_sha256": "d3036665659b9a6563a603cf00ba1f57c2fefc3a12df277038a40e504f2b4f35"
+    "ast_sha256": "1683bb89b07db80828e38e0e3dad3198b7919551b49b26568a4a8414cd197203"
   },
   "providers.gemini": {
     "names": [

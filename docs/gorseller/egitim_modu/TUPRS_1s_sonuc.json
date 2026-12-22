@@ -1,0 +1,51 @@
+{
+  "dosya": "TUPRS_1s_sonuc.png",
+  "boyut": [
+    1920,
+    1080
+  ],
+  "asama": "sonuc",
+  "domain": false,
+  "mum_sayisi": 58,
+  "uzer_katman": [
+    {
+      "katman": "sonuc",
+      "metin": "PREDICTION RESULT",
+      "x": 0.972,
+      "y": 0.965,
+      "hiza": "sag",
+      "dikey": "taban",
+      "boyut": 14,
+      "stil": "baslik"
+    },
+    {
+      "katman": "sonuc",
+      "metin": "CORRECT",
+      "x": 0.972,
+      "y": 0.93,
+      "hiza": "sag",
+      "dikey": "ust",
+      "boyut": 10.5,
+      "stil": "rozet",
+      "renk": "#26a69a"
+    },
+    {
+      "katman": "sonuc",
+      "metin": "YOUR CALL: UP  ·  ACTUAL: UP",
+      "x": 0.0409,
+      "y": 0.097,
+      "hiza": "sol",
+      "dikey": "alt",
+      "boyut": 10.5,
+      "stil": "satir"
+    }
+  ],
+  "tahmin_anki": {
+    "x": 0.7687,
+    "y": 0.095,
+    "bar": 47
+  },
+  "bolge_sayisi": 0,
+  "olay_sayisi": 0,
+  "uyarilar": []
+}

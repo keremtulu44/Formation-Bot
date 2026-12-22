@@ -1,6 +1,8 @@
 """Kişisel DM için arşiv tabanlı, hafızada kalan tek soruluk Replay.
 
 Bu modül canlı domain/formation state'ine ve hiçbir veri sağlayıcısına yazmaz.
+Test kareleri `egitim_grafik.py` ile çizilir: her soru temiz (4 TF) + OB/FVG
+analiz (4 TF, stabil yok) iki albüm, sonuç tek temiz albümdür.
 """
 from __future__ import annotations
 
@@ -54,52 +56,168 @@ def _bad(frame):
     return np.asarray(bad, dtype=int)
 
 
-def soru_sec(sembol: str = "", *, rng=None, kok=None) -> Soru:
-    rng = rng or random.SystemRandom()
+HAVUZ_ADAY = 36  # tarama adımı: ~3000 tam tarama yerine ~36 doğrulanmış aday
+KOTA_YONLERI = ("yukarı", "yukarı", "aşağı", "aşağı", "yatay", "yatay")
+
+
+class SecimDurumu:
+    """Düzenli + dengeli pencere seçimi durumu (/test akışı, bkz. soru_sec).
+
+    Politika:
+    - **İlerleme**: bir sembolde sonraki soru bir öncekinin İLERİsındaki ilk
+      uygun pencereye açılır — ardışık sorular aynı grafiğin kronolojik devamı
+      gibidir; arşiv sonuna gelince başa sarılır.
+    - **Denge (kota)**: her 6 soruluk döngüde 2×yukarı / 2×aşağı / 2×yatay
+      (karışık sıra). Yön, `sonuc()` ile aynı 1,5×ATR(14) eşiğiyle referans
+      1h serisinde sınıflandırılır.
+    - **Ufuk rotasyonu**: 8→10→20→8→10→20…
+    - **Sembol rotasyonu** (otomatik seçim): her döngü bir sembolde kalır,
+      döngü bitince sıradaki hisseye geçilir — döngü içi hareketler aynı
+      grafikte ilerlediği için "devamında anlaşılır".
+    - `rng` yalnız kota sırasını karıştırır; pencere seçimi deterministiktir
+      (ilerleme + eşleme). Oturumlar arası süreklilik için durum modül
+      genelinde yaşar; testler taze `SecimDurumu()` enjekte eder.
+    """
+
+    def __init__(self, rng=None):
+        self.kilit = threading.RLock()
+        self.rng = rng
+        self.kota: list[str] = []
+        self.ufuk_sira = 0
+        self.sembol_sira = 0
+        self.sembol_hedef: str | None = None
+        self.son_ancor: dict[str, object] = {}
+
+    def sifirla(self) -> None:
+        with self.kilit:
+            self.kota.clear()
+            self.ufuk_sira = 0
+            self.sembol_sira = 0
+            self.sembol_hedef = None
+            self.son_ancor.clear()
+
+
+_SECIM = SecimDurumu()
+
+
+def _yon_siniflandir(hav, i: int, horizon: int, atr) -> str:
+    """1h referansında `sonuc()` ile aynı 1,5×ATR(14) yön sınıflandırması."""
+    try:
+        t = float(atr.iat[i])
+        if not math.isfinite(t) or t <= 0:
+            return "yatay"
+        fark = float(hav["close"].iat[i + horizon]) - float(hav["close"].iat[i])
+    except (IndexError, ValueError, TypeError):  # yamalı/kısa serilerde yön belirsiz
+        return "yatay"
+    return "yukarı" if fark > 1.5 * t else "aşağı" if fark < -1.5 * t else "yatay"
+
+
+def _aday_havuzu(name: str, kok, horizon: int):
+    """Bir sembol için strided doğrulama taraması → (havuz, frames, closes).
+
+    Havuz elemanı: ``(pos, ancor, yon)``. Doğruluk kontrolleri (ortak kesit,
+    gelecek sınırı, bozuk-bar penceresi) aynen korunur; yalnızca tarama
+    ~36 adaya düşürülür. Sembol hiç geçerli değilse ``None`` döner.
+    """
+    frames = {tf: tf_frame(name, tf, kok).copy() for tf in TFS}
+    closes = {tf: mum_kapanis_anlari(frames[tf].index, tf).tz_convert("UTC") for tf in TFS}
+    if any(not closes[tf].is_monotonic_increasing or closes[tf].has_duplicates for tf in TFS):
+        return None
+    bad = {tf: np.r_[0, np.cumsum(_bad(frames[tf]))] for tf in TFS}
+    try:
+        atr = calculate_atr(frames["1h"], 14)
+    except Exception:  # noqa: BLE001 - sınıflandırma hatası seçimi düşürmez
+        atr = None
+    start, stop = MIN_HISTORY - 1, len(frames["1h"]) - max(HORIZONS)
+    if stop <= start:
+        return None
+    adim = max(1, (stop - start) // HAVUZ_ADAY)
+    havuz = []
+    for i in range(start, stop, adim):
+        anchor = closes["1h"][i]
+        pos = {tf: int(closes[tf].searchsorted(anchor, side="right") - 1) for tf in TFS}
+        if any(p < MIN_HISTORY - 1 or p + max(HORIZONS) >= len(frames[tf]) for tf, p in pos.items()):
+            continue
+        # Günlük ufuk seçilince saatlikte 20 değil, o güne kadarki tüm mumlar
+        # açılır. Arşiv ve veri kontrolleri tamamını kapsar.
+        finish = max(closes[tf][p + max(HORIZONS)] for tf, p in pos.items())
+        if any(closes[tf][-1] < finish for tf in TFS):
+            continue
+        ends = {tf: int(closes[tf].searchsorted(finish, side="right") - 1) for tf in TFS}
+        if any(bad[tf][ends[tf] + 1] - bad[tf][p - MIN_HISTORY + 1]
+               for tf, p in pos.items()):
+            continue
+        yon = _yon_siniflandir(frames["1h"], i, horizon, atr) if atr is not None else "yatay"
+        havuz.append((pos, anchor, yon))
+    return (havuz, frames, closes) if havuz else None
+
+
+def soru_sec(sembol: str = "", *, rng=None, kok=None,
+             durum: SecimDurumu | None = None) -> Soru:
+    """Düzenli + dengeli pencere seçimi (politika: `SecimDurumu`).
+
+    `durum` verilmezse modül genelindeki `_SECIM` kullanılır; testler taze
+    durum enjekte ederek determinizmi doğrular. `rng` kota karışımı içindir.
+    """
+    durum = _SECIM if durum is None else durum
+    with durum.kilit:
+        return _soru_sec_kilitli(sembol, rng=rng, kok=kok, durum=durum)
+
+
+def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
+    karistir = rng or durum.rng or random.SystemRandom()
     semboller = [s for s in arsiv_sembolleri(kok) if sembol_turu(s) == "hisse"]
     if sembol:
         sembol = sembol.strip().upper()
         if sembol not in semboller:
             raise ValueError("Bu hisse arşivde yok; /test ASTOR gibi deneyin.")
-        candidates = [sembol]
+    elif not semboller:
+        raise ValueError("Yeterli ortak geçmiş ve gelecek içeren geçerli arşiv penceresi bulunamadı.")
+
+    # --- döngü durumu: kota tazesi şimdi; ufuk/ancor/rotasyon yalnız başarıda ilerler.
+    if not durum.kota:
+        kota = list(KOTA_YONLERI)
+        karistir.shuffle(kota)
+        durum.kota = kota
+        durum.sembol_hedef = None
+    horizon = HORIZONS[durum.ufuk_sira % len(HORIZONS)]
+
+    if sembol:
+        adaylar = [(sembol, 0)]
+        idx0 = 0
     else:
-        # Önce hisse, sonra o hissenin geçerli anlarından eşit seçim.
-        candidates = rng.sample(semboller, len(semboller))
-    for name in candidates:
+        if durum.sembol_hedef is None:
+            durum.sembol_hedef = semboller[durum.sembol_sira % len(semboller)]
+        hedef = durum.sembol_hedef
+        idx0 = durum.sembol_sira % len(semboller)
+        rotasyon = [semboller[(idx0 + k) % len(semboller)] for k in range(len(semboller))]
+        if rotasyon and rotasyon[0] != hedef:
+            rotasyon = [hedef] + [s for s in rotasyon if s != hedef]
+        adaylar = [(name, k) for k, name in enumerate(rotasyon)]
+
+    for name, konum in adaylar:
         try:
-            frames = {tf: tf_frame(name, tf, kok).copy() for tf in TFS}
-            closes = {tf: mum_kapanis_anlari(frames[tf].index, tf).tz_convert("UTC") for tf in TFS}
-            if any(not closes[tf].is_monotonic_increasing or closes[tf].has_duplicates for tf in TFS):
-                continue
-            bad = {tf: np.r_[0, np.cumsum(_bad(frames[tf]))] for tf in TFS}
-            valid = []
-            for i in range(MIN_HISTORY - 1, len(frames["1h"]) - max(HORIZONS)):
-                anchor = closes["1h"][i]
-                pos = {tf: int(closes[tf].searchsorted(anchor, side="right") - 1) for tf in TFS}
-                if any(p < MIN_HISTORY - 1 or p + max(HORIZONS) >= len(frames[tf]) for tf, p in pos.items()):
-                    continue
-                # Günlük ufuk seçilince saatlikte 20 değil, o güne kadarki
-                # tüm mumlar açılır. Arşiv ve veri kontrolleri tamamını kapsar.
-                finish = max(closes[tf][p + max(HORIZONS)] for tf, p in pos.items())
-                if any(closes[tf][-1] < finish for tf in TFS):
-                    continue
-                ends = {tf: int(closes[tf].searchsorted(finish, side="right") - 1)
-                        for tf in TFS}
-                if any(bad[tf][ends[tf] + 1] - bad[tf][p - MIN_HISTORY + 1]
-                       for tf, p in pos.items()):
-                    continue
-                valid.append(pos)
-            if valid:
-                return Soru(
-                    name,
-                    frames,
-                    closes,
-                    rng.choice(valid),
-                    secrets.token_hex(3).upper(),
-                    horizon=rng.choice(HORIZONS),
-                )
+            sonuc_havuz = _aday_havuzu(name, kok, horizon)
         except (ValueError, OSError, KeyError, TypeError):
             continue
+        if not sonuc_havuz or not sonuc_havuz[0]:
+            continue
+        havuz, frames, closes = sonuc_havuz
+        ancor = durum.son_ancor.get(name)
+        ilerleme = [a for a in havuz if ancor is None or a[1] > ancor]
+        hedef_yon = durum.kota[0]
+        eslesen = ([a for a in ilerleme if a[2] == hedef_yon]
+                   or [a for a in havuz if a[2] == hedef_yon])
+        secim = (eslesen or ilerleme or havuz)[0]
+        # --- durum taahhüdü (yalnız başarıda) ---
+        durum.kota.pop(0)
+        durum.ufuk_sira += 1
+        durum.son_ancor[name] = secim[1]
+        if not sembol:
+            durum.sembol_sira = (idx0 + konum + 1) % len(semboller)
+            durum.sembol_hedef = name
+        return Soru(name, frames, closes, secim[0],
+                    secrets.token_hex(3).upper(), horizon=horizon)
     raise ValueError("Yeterli ortak geçmiş ve gelecek içeren geçerli arşiv penceresi bulunamadı.")
 
 
@@ -125,13 +243,25 @@ def sonuc(soru: Soru, tahmin: str):
             "start": start, "end": end, "diff": diff, "atr": atr, "finish": finish}
 
 
-def _soru_goruntusu(soru: Soru, tf: str) -> dict:
+def _soru_goruntusu(soru: Soru, tf: str, *, kare_mum: int | None = None,
+                    formasyon_tara: bool = True,
+                    stabil: bool = True, motorlar: bool = True) -> dict:
     """Normal grafik hattını yalnız kesitte kapanmış mumlarla çalıştır.
 
     Sonuç karesi bu görüntünün kopyasına sadece açılan mumları ekler; hiçbir
     analiz motoru geleceği görmez ve canlı domain kayıtları değiştirilmez.
+
+    Test modu bu fonksiyonu `formasyon_tara=False, stabil=False` ile çağırır:
+    eğitim karesinde formasyon etiketi ve stabil destek/direnç katmanı
+    İSTENMEZ (öznel yönlü ipucu); OB/FVG/yapı motorları aynı nedensel kesimle
+    koşmaya devam eder. Varsayılan bayraklar ESKİDİR — araştırma betikleri ve
+    normal hattla eşitlik testleri aynı çıktıyı alır.
+
+    `motorlar=False`: temiz soru albümü için hızlı yol — motorlar koşmaz,
+    zone katmanı oluşmaz (`anlik_goruntu(sonuclar=None)` ile), önbelleğe
+    yazılmaz. OB/FVG katmanlı albüm ve sonuç karesi tam motordur.
     """
-    if tf in soru.snapshots:
+    if motorlar and tf in soru.snapshots:
         return deepcopy(soru.snapshots[tf])
     import chart_experience
     import grafik
@@ -142,55 +272,58 @@ def _soru_goruntusu(soru: Soru, tf: str) -> dict:
     p = soru.positions[tf]
     cutoff = soru.closes[tf][p]
     history = soru.frames[tf].iloc[max(0, p + 1 - 900):p + 1].copy(deep=True)
-    candidate, state, warning = grafik_uret._formasyon_tara_ayrintili(history, tf)
-    domains = run_domain_engines(soru.sembol, tf, history, isolated=True)
-    try:
-        # `kare_uret(stabil_frames=...)` ile aynı nedensel kesim yardımcı
-        # fonksiyonu kullanılır; replay ve normal grafik yolu ayrışmasın.
-        daily_history, h4_history, stabil_kesim = grafik_uret.stabil_baglami_arsivden(
-            soru.frames, cutoff
-        )
-        domains["stabil"] = run_stabil_domain(
-            soru.sembol,
-            tf,
-            history,
-            daily_frame=daily_history,
-            h4_frame=h4_history,
-            as_of_close=cutoff,
-            isolated=True,
-        )
-        # Canlı `/grafik` yolu (grafik_uret) İKİ katmanı da hesaplıyor; replay
-        # yolu yalnız desteği hesapladığı için eğitim/soru karelerinde direnç
-        # katmanı hiç görünmüyordu (2026-11-08, §8.1'in kalan izi). Aynı
-        # `resistance_for_chart` köprüsü ve aynı nedensel kesim kullanılır.
-        # Direnç hatası destek katmanını ve kareyi düşürmez.
+    candidate, state, warning = None, None, []
+    if formasyon_tara:
+        candidate, state, warning = grafik_uret._formasyon_tara_ayrintili(history, tf)
+    domains = run_domain_engines(soru.sembol, tf, history, isolated=True) if motorlar else None
+    if stabil and motorlar:
         try:
-            from domain_engines.stabil.chart_bridge import resistance_for_chart
-
-            domains["stabil_direnc"] = resistance_for_chart(
+            # `kare_uret(stabil_frames=...)` ile aynı nedensel kesim yardımcı
+            # fonksiyonu kullanılır; replay ve normal grafik yolu ayrışmasın.
+            daily_history, h4_history, stabil_kesim = grafik_uret.stabil_baglami_arsivden(
+                soru.frames, cutoff
+            )
+            domains["stabil"] = run_stabil_domain(
                 soru.sembol,
                 tf,
                 history,
                 daily_frame=daily_history,
-                hourly_frame=h4_history,
-                as_of_close=stabil_kesim,
+                h4_frame=h4_history,
+                as_of_close=cutoff,
+                isolated=True,
             )
-        except Exception:  # noqa: BLE001 - direnç hatası eğitim karesini düşürmez
+            # Canlı `/grafik` yolu (grafik_uret) İKİ katmanı da hesaplıyor; replay
+            # yolu yalnız desteği hesapladığı için eğitim/soru karelerinde direnç
+            # katmanı hiç görünmüyordu (2026-11-08, §8.1'in kalan izi). Aynı
+            # `resistance_for_chart` köprüsü ve aynı nedensel kesim kullanılır.
+            # Direnç hatası destek katmanını ve kareyi düşürmez.
+            try:
+                from domain_engines.stabil.chart_bridge import resistance_for_chart
+
+                domains["stabil_direnc"] = resistance_for_chart(
+                    soru.sembol,
+                    tf,
+                    history,
+                    daily_frame=daily_history,
+                    hourly_frame=h4_history,
+                    as_of_close=stabil_kesim,
+                )
+            except Exception:  # noqa: BLE001 - direnç hatası eğitim karesini düşürmez
+                log.warning(
+                    "Eğitim direnç katmanı hesaplanamadı (%s %s)",
+                    soru.sembol, tf, exc_info=True,
+                )
+        except Exception:  # noqa: BLE001 - Stabil hatası eğitim karesini düşürmez
+            # Sessizce yutulan bir motor hatası replay/normal karşılaştırmasını
+            # yanıltıcı biçimde "eşit" gösterebilir; en azından traceback görünsün.
             log.warning(
-                "Eğitim direnç katmanı hesaplanamadı (%s %s)",
+                "Eğitim Stabil katmanı hesaplanamadı (%s %s)",
                 soru.sembol, tf, exc_info=True,
             )
-    except Exception:  # noqa: BLE001 - Stabil hatası eğitim karesini düşürmez
-        # Sessizce yutulan bir motor hatası replay/normal karşılaştırmasını
-        # yanıltıcı biçimde "eşit" gösterebilir; en azından traceback görünsün.
-        log.warning(
-            "Eğitim Stabil katmanı hesaplanamadı (%s %s)",
-            soru.sembol, tf, exc_info=True,
-        )
     snapshot = grafik.anlik_goruntu(
         candidate, tf, history, sonuclar=domains, sembol=soru.sembol,
         simdi=soru.closes[tf][p].to_pydatetime(), veri_kaynagi="arşiv", tarihsel=True,
-        etiket_detay=False,
+        etiket_detay=False, kare_mum=kare_mum,
     )
     if state and snapshot.get("formasyon"):
         snapshot["formasyon"]["state"] = state
@@ -212,13 +345,18 @@ def _soru_goruntusu(soru: Soru, tf: str) -> dict:
                           "formasyon_etiketi": ("formasyon hesaplanamadı"
                               if any(str(w).startswith("tarama hatası") for w in warning)
                               else "kullanılabilir formasyon yok")}
-    soru.snapshots[tf] = deepcopy(snapshot)
+    if motorlar:
+        soru.snapshots[tf] = deepcopy(snapshot)
     return deepcopy(snapshot)
 
 
-def _sonuc_goruntusu(soru: Soru, tf: str, end: int) -> dict:
+def _sonuc_goruntusu(soru: Soru, tf: str, end: int, *,
+                     kare_mum: int | None = None,
+                     formasyon_tara: bool = True,
+                     stabil: bool = True) -> dict:
     """Soru kadrajını ve katmanları koru; yalnız kapanmış sonuç mumlarını ekle."""
-    snapshot = _soru_goruntusu(soru, tf)
+    snapshot = _soru_goruntusu(soru, tf, kare_mum=kare_mum,
+                               formasyon_tara=formasyon_tara, stabil=stabil)
     p = soru.positions[tf]
     if end < p or end >= len(soru.frames[tf]):
         raise ValueError("Sonuç mumlarının sınırı geçersiz.")
@@ -240,28 +378,225 @@ def _sonuc_goruntusu(soru: Soru, tf: str, end: int) -> dict:
     return snapshot
 
 
-def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False):
-    import grafik
+def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False,
+          answer: dict | None = None, domain: bool = False,
+          motorlar: bool = True):
+    """Test modu karesi — premium İngilizce çizici (`egitim_grafik`) ile.
 
-    snapshot = _sonuc_goruntusu(soru, tf, end) if result else _soru_goruntusu(soru, tf)
-    yol, meta = grafik.ciz(snapshot, tf, secenekler={"cikti": path, "etiket_detay": False, "serit": None})
+    Soru karesi yalnız mumlar (domain=False) veya aynı kadraj + nesnel OB/FVG
+    katmanı (domain=True) çizilir; sonuç karesi soru mumlarını aynen koruyup
+    gelecek mumları ekler. Stabil destek/direnç ve formasyon taraması test
+    karesinde hiç koşmaz (bayraklar aşağıda sabittir). `motorlar=False` yalnız
+    temiz soru karesinde kullanılır (hızlı katmansız yol).
+    """
+    import egitim_grafik
+
+    ortak = {"kare_mum": egitim_grafik.mum_sayisi(),
+             "formasyon_tara": False, "stabil": False}
+    if result:
+        snapshot = _sonuc_goruntusu(soru, tf, end, **ortak)
+        asama, domain = "sonuc", False
+    else:
+        snapshot = _soru_goruntusu(soru, tf, motorlar=motorlar, **ortak)
+        asama = "soru"
+    yol, meta = egitim_grafik.kare_ciz(
+        snapshot, tf, cikti=path, asama=asama, domain=domain, answer=answer)
     if not yol:
         raise RuntimeError("Eğitim grafiği üretilemedi.")
     return meta
 
 
-def album_hazirla(soru: Soru, tmp, *, answer=None):
-    paths, captions = [], []
+_PARALEL_KILIT = threading.Lock()
+_HAVUZ = None  # süreç havuzu (EGITIM_PARALEL=surec veya otomatik-açık)
+_MOD: str | None = None  # süreç başına bir kez çözülen otomatik mod
+
+
+def _bos_bellek() -> int:
+    try:
+        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_AVPHYS_PAGES"))
+    except (AttributeError, ValueError, OSError):
+        return 0
+
+
+def _paralel_mod() -> str:
+    """EGITIM_PARALEL: surec | iplik | yok | (boş bırakılmışsa otomatik).
+
+    Otomatik kural: süreç başına bir kez bellek ölçülür — ≥1 GiB boş bellek
+    varsa ``surec`` (GIL'siz hız, ~2-4×), yoksa ``yok`` (Render Free gibi
+    dar kutularda işçi belleği OOM'a düşmesin). Açık değer her zaman kazanır.
+    """
+    global _MOD
+    v = str(os.environ.get("EGITIM_PARALEL", "")).strip().lower()
+    if v in ("iplik", "surec", "yok"):
+        return v
+    if _MOD is None:
+        with _PARALEL_KILIT:
+            if _MOD is None:
+                bos = _bos_bellek()
+                _MOD = "surec" if bos >= 1024 ** 3 else "yok"
+                log.info("EGITIM_PARALEL otomatik: %s (boş bellek %.2f GiB)",
+                         _MOD, bos / 1024 ** 3)
+    return _MOD
+
+
+def _havuz():
+    """Tembel süreç havuzu (spawn); ilk albümde worker + modül importu öder."""
+    global _HAVUZ
+    with _PARALEL_KILIT:
+        if _HAVUZ is None:
+            import multiprocessing as mp
+            from concurrent.futures import ProcessPoolExecutor
+
+            _HAVUZ = ProcessPoolExecutor(max_workers=len(TFS),
+                                         mp_context=mp.get_context("spawn"))
+        return _HAVUZ
+
+
+def _isit_isci() -> str:
+    """İşçiyi modül + motor + matplotlib (font önbelleği) ile ısıtır."""
+    import chart_experience  # noqa: F401 - işçi importunu önceden öde
+    import egitim_grafik
+    import grafik  # noqa: F401
+    import grafik_uret  # noqa: F401
+    from domain_engines.runner import run_domain_engines  # noqa: F401
+
+    egitim_grafik._matplotlib_hazirla()
+    return "hazir"
+
+
+def havuz_baslat() -> None:
+    """Süreç havuzunu arka planda ısıt — ilk /test hazır worker bulsun."""
+    if _paralel_mod() != "surec":
+        return
+
+    def _isit():
+        try:
+            h = _havuz()
+            for _ in range(len(TFS)):
+                h.submit(_isit_isci).result(timeout=180)
+            log.info("Eğitim süreç havuzu ısıtıldı (%d işçi).", len(TFS))
+        except Exception:  # noqa: BLE001 - ısınma botu düşürmesin
+            log.warning("Eğitim süreç havuzu ısıtılamadı", exc_info=True)
+
+    threading.Thread(target=_isit, daemon=True, name="replay-havuz-isitma").start()
+
+
+def _motor_isci(soru: Soru, tf: str):
+    """Süreç işçisi: tek TF tam motor görüntüsü; ``(tf, snapshot)`` taşır."""
+    try:
+        import egitim_grafik
+        _soru_goruntusu(soru, tf, kare_mum=egitim_grafik.mum_sayisi(),
+                        formasyon_tara=False, stabil=False)
+        return tf, soru.snapshots.get(tf)
+    except Exception:  # noqa: BLE001 - ön hesap hatası domain albümünü düşürmesin
+        log.warning("Ön motor hesabı başarısız (%s)", tf, exc_info=True)
+        return tf, None
+
+
+def _motor_on_basla(soru: Soru):
+    """Motor hesabını arka planda başlat; dönen çağrıdan beklenir.
+
+    Süreç modunda iş havuza verilir (GIL'siz, temiz albüm çizimiyle eşzamanlı);
+    seri modda arka plan iş parçacığında koşar. Telegram gönderimi GIL'i
+    bıraktığı için motorlar gönderim I/O'suyla örtüşür. Dönen nesne
+    ``katil()`` — hataları loglar, domain albümü eksik snapshot'ı kendi yolundan
+    yeniden hesaplar.
+    """
+    if _paralel_mod() == "surec":
+        h = _havuz()
+        gelecek = [h.submit(_motor_isci, soru, tf) for tf in TFS]
+
+        def katil():
+            for g in gelecek:
+                try:
+                    tf, snap = g.result()
+                except Exception:  # noqa: BLE001
+                    log.warning("Ön motor hesabı havuzdan dönmedi", exc_info=True)
+                    continue
+                if snap is not None and tf not in soru.snapshots:
+                    soru.snapshots[tf] = snap  # worker kopyası ana sürece taşınır
+        return katil
+
+    t = threading.Thread(target=_motor_on_hesap, args=(soru,),
+                         daemon=True, name="replay-motor-on")
+    t.start()
+    return t.join
+
+
+def _motor_on_hesap(soru: Soru) -> None:
+    """4 TF tam görüntüyü seri arka planda hesaplar (gönderim I/O'suyla örtüşür)."""
+    import egitim_grafik
+
+    for tf in TFS:
+        try:
+            _soru_goruntusu(soru, tf, kare_mum=egitim_grafik.mum_sayisi(),
+                            formasyon_tara=False, stabil=False)
+        except Exception:  # noqa: BLE001 - ön hesap hatası domain albümünü düşürmesin
+            log.warning("Ön motor hesabı başarısız (%s)", tf, exc_info=True)
+
+
+def _album_isci(paket):
+    """Süreç işçisi: tek TF motor+render; önbelleğe yazılan snapshot'ı geri taşır."""
+    soru, tf, end, path, result, answer, domain, motorlar = paket
+    _draw(soru, tf, end, path, result=result, answer=answer, domain=domain,
+          motorlar=motorlar)
+    return tf, end, path, soru.snapshots.get(tf)
+
+
+def album_hazirla(soru: Soru, tmp, *, answer=None, domain: bool = False,
+                  motorlar: bool | None = None):
+    """4 TF karesi üretir — TF başına ayrı iş, sonuç TFS düzeninde.
+
+    `domain=False` (soru): temiz, yalnız mumlar — ilk gönderilen albüm.
+    `domain=True` (soru): aynı kadraj + nesnel OB/FVG/BOS-CHoCH katmanı —
+    ikinci gönderilen albüm; stabil destek/direnç bu katmanda da YOKTUR.
+    `answer` (sonuç): soru mumlarını koruyup gelecek mumları ekler, temiz stil.
+    `motorlar`: None = otomatik; temiz soru albümü motor komütasyonu yapmaz
+    (katmansız hızlı kare — zone katmanı `domain` albümünde hesaplanır),
+    diğer albümler tam motordur. Paralellik `EGITIM_PARALEL` ile seçilir.
+    """
+    if motorlar is None:
+        motorlar = not (answer is None and not domain)
+    isler = []
     for tf in TFS:
         p = soru.positions[tf]
         end = p if answer is None else int(soru.closes[tf].searchsorted(answer["finish"], side="right") - 1)
-        path = str(Path(tmp) / (tf + ".png"))
-        _draw(soru, tf, end, path, result=answer is not None)
+        sonek = "-analiz" if (domain and answer is None) else ""
+        path = str(Path(tmp) / (tf + sonek + ".png"))
+        isler.append((tf, end, path))
+
+    def _tek(is_):
+        tf, end, path = is_
+        meta = _draw(soru, tf, end, path, result=answer is not None, answer=answer,
+                     domain=domain and answer is None, motorlar=motorlar)
+        return tf, end, path, meta, None
+
+    mod = _paralel_mod()
+    if mod == "yok" or len(isler) < 2:
+        sonuclar = [_tek(is_) for is_ in isler]
+    elif mod == "surec":
+        paketler = [(soru, tf, end, path, answer is not None, answer,
+                     domain and answer is None, motorlar)
+                    for tf, end, path in isler]
+        sonuclar = []
+        for tf, end, path, snap in _havuz().map(_album_isci, paketler):
+            if snap is not None and tf not in soru.snapshots:
+                soru.snapshots[tf] = snap  # işçi önbelleği ana sürece taşınır
+            sonuclar.append((tf, end, path, None, snap))
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(isler)) as executor:
+            sonuclar = list(executor.map(_tek, isler))
+
+    paths, captions = [], []
+    for tf, end, path, meta, _snap in sonuclar:
         paths.append(path)
         label = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}[tf]
         if answer is None:
-            captions.append(f"{soru.sembol} · {label} · Soru")
+            asama = "Analiz" if domain else "Soru"
+            captions.append(f"{soru.sembol} · {label} · {asama}")
         else:
+            p = soru.positions[tf]
             ek = " · bu sürede yeni mum kapanmadı" if end == p else f" · {end - p} yeni mum"
             captions.append(f"{soru.sembol} · {label} · Sonuç{ek}")
     return paths, captions
@@ -367,7 +702,11 @@ class Session:
                     return
                 with tempfile.TemporaryDirectory(prefix="replay_egitim_") as tmp:
                     paths, captions = album_hazirla(question, tmp)
+                    # Motorlar temiz albüm çizimiyle VE gönderim I/O'suyla
+                    # eşzamanlı koşar; domain albümü hazır snapshot bulur.
+                    katil = _motor_on_basla(question)
                     sent_count = _album_gonder(paths, captions, notifier, gecerli)
+                    katil()
                     if not gecerli():
                         return
                     if sent_count is None:
@@ -381,6 +720,16 @@ class Session:
                             f"⚠️ Soru görsellerinden {sent_count}/{len(TFS)} tanesinin teslimi doğrulandı; "
                             "soru iptal edildi. Yeniden denemek için /test yazın.", notifier.chat_id)
                         return
+                    # İkinci albüm: aynı kadrajın OB/FVG analizli hâli. Temiz
+                    # albüm zaten teslim edildiyse bu adım BEST-EFFORT'tur:
+                    # belirsiz/eksik teslimde soru İPTAL EDİLMEZ, uyarılır.
+                    d_paths, d_captions = album_hazirla(question, tmp, domain=True)
+                    d_count = _album_gonder(d_paths, d_captions, notifier, gecerli)
+                    if gecerli() and d_count != len(TFS):
+                        notifier.send_to_chat(
+                            "⚠️ Analiz katmanlı görsellerin gönderimi tamamlanamadı; "
+                            "soru açık kalıyor, temiz grafiklerle tahmin yapabilirsiniz.",
+                            notifier.chat_id)
                     with self.lock:
                         if generation != self.generation:
                             return
@@ -388,8 +737,8 @@ class Session:
                             question.horizon = random.SystemRandom().choice(HORIZONS)
                         self.current = question
                     sent = notifier.send_to_chat(
-                        f"{question.sembol} · 4 kare aynı ana kadar kapanan mumları gösterir; "
-                        "son kapanışlar zaman dilimine göre farklı olabilir.\n"
+                        f"{question.sembol} · 8 kare aynı ana kadar kapanan mumları gösterir: "
+                        "önce 4 temiz grafik, ardından aynı anın OB/FVG analizli hâli.\n"
                         f"Tahmin ufku: seçtiğiniz zaman diliminde {question.horizon} kapanmış mum "
                         "(yatay: ±1,5 ATR).\n"
                         "Zaman dilimi ve yönü birlikte yazabilirsiniz: ör. 1s aşağı "

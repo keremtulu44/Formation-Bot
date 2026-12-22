@@ -277,6 +277,13 @@ def main_loop():
     setattr(_pkg, "_startup_ready", False)
     _pkg.setup_logging()   # Batch 8 / C2: handler'lar burada bağlanır (import yan etkisi yok)
     _pkg.logger.info("=== BIST FORMASYON BOTU BAŞLATILIYOR ===")
+    try:
+        # /test süreç havuzu: açılışta arka planda ısıtılsın ki ilk soru
+        # hazır işçiyle karşılaşsın (otomatik mod dar bellekte zaten seri).
+        from research.replay_egitim import havuz_baslat
+        havuz_baslat()
+    except Exception as exc:  # noqa: BLE001 - ısınma botu düşürmesin
+        _pkg.logger.debug("Eğitim havuzu ısıtma atlandı: %s", exc)
     render_runtime = _pkg._render_runtime_status_init()
     previous_heartbeat = render_runtime.get("previous_heartbeat_at")
     if previous_heartbeat:

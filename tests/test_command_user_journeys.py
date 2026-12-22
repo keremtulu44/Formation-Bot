@@ -92,10 +92,12 @@ class _UserInbox:
 
 
 def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path):
-    """Dört ayrı kullanıcı oyunu: giriş → albüm → TF → tahmin → albüm + sonuç.
+    """Dört ayrı kullanıcı oyunu: giriş → temiz albüm → analizli albüm → TF →
+    tahmin → sonuç albümü.
 
     Yalnız Telegram'ın HTTP sınırı sahtedir; dinleyici, işçi, arşiv okuma,
-    analiz, normal grafik renderer'ı ve multipart kurulum gerçek kodlardır.
+    analiz, test modu renderer'ı (`egitim_grafik`) ve multipart kurulum gerçek
+    kodlardır.
     """
     import requests
     from notifier import TelegramNotifier
@@ -137,13 +139,17 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
         monkeypatch.setattr(replay, "HORIZONS", horizons)
         reply = send("/test ASTOR")
         assert reply and "hazırlanıyor" in reply
-        inbox.wait_for(lambda: len(inbox.albums) == index * 2 + 1
+        # Soru aşaması İKİ albümdür (temiz + OB/FVG analizli); mesaj ikisinden
+        # sonra gelir. Albüm sayacı: her turda 2 soru + 1 sonuç albümü.
+        inbox.wait_for(lambda: len(inbox.albums) == index * 3 + 2
                        and len(inbox.messages) >= index * 2 + 1)
         question = session.current
         assert question is not None and question.code in inbox.messages[-1][1]
         assert "aynı ana kadar" in " ".join(inbox.messages[-1][1].split())
-        assert [p[1] for p in inbox.albums[-1]] == [
+        assert [p[1] for p in inbox.albums[-2]] == [
             f"ASTOR · {name} · Soru" for name in ("1s", "2s", "4s", "1g")]
+        assert [p[1] for p in inbox.albums[-1]] == [
+            f"ASTOR · {name} · Analiz" for name in ("1s", "2s", "4s", "1g")]
 
         # Kod yanlışsa ya da mesaj yabancı sohbetten gelirse oturum ilerlemez.
         assert "kod" in send(f"{tf} BADBAD").lower()
@@ -156,7 +162,7 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
         result = replay.sonuc(question, guess)
         reply = send(f"{guess} {question.code}")
         assert reply and "Sonuç hazırlanıyor" in reply
-        inbox.wait_for(lambda: len(inbox.albums) == index * 2 + 2
+        inbox.wait_for(lambda: len(inbox.albums) == index * 3 + 3
                        and len(inbox.messages) >= index * 2 + 2)
         result_message = " ".join(inbox.messages[-1][1].split())
         assert f"Tahmin: {guess} · Sonuç: {result['direction']}" in result_message
@@ -168,12 +174,15 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
         assert session.current is None
         # Uzun ufukların önce/sonra örnekleri yalnız pytest geçici dizininde tutulur.
         if index in {2, 3}:
-            for stage, album in (("soru", inbox.albums[-2]), ("sonuc", inbox.albums[-1])):
+            for stage, album in (("soru", inbox.albums[-3]),
+                                 ("analiz", inbox.albums[-2]),
+                                 ("sonuc", inbox.albums[-1])):
                 for name, _caption, _size, data in album:
                     Path(tmp_path, f"{stage}-{tf}-{name}").write_bytes(data)
 
     assert all(chat == DM for chat, _ in inbox.messages)
-    assert len(inbox.albums) == 8 and len(inbox.messages) == 8
+    # Tur başına 3 albüm (temiz soru + analizli soru + sonuç) × 4 tur.
+    assert len(inbox.albums) == 12 and len(inbox.messages) == 8
     assert listener._sayac["hata"] == 0
 
 
