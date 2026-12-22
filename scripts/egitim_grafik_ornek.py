@@ -67,7 +67,9 @@ def tek_tf(sec, tf: str, dizin: Path) -> list[dict]:
     """Tek zaman dilimi için soru + analiz + sonuç karelerini üretir."""
     import egitim_grafik
 
-    soru = eg.soru_sec(sec.sembol, rng=random.Random(sec.tohum))
+    # Taze durum + aynı tohum: --tf hepsi dört kare de AYNI soruyu alır.
+    soru = eg.soru_sec(sec.sembol, rng=random.Random(sec.tohum),
+                       durum=eg.SecimDurumu(rng=random.Random(sec.tohum)))
     p = soru.positions[tf]
     soru.tf = tf
     uretilen = []

@@ -279,6 +279,9 @@ def test_training_mode_upfront_horizon_code_free_combined_and_causal_stabil(monk
     assert q.horizon in eg.HORIZONS
     assert f"{q.horizon} kapanmış mum" in messages[-1]
 
+    # session.yeni artık motorları gönderimle örtüşür şekilde ön-hesaplar
+    # (hız); stabil doğrulaması önbelleksiz TAZE hesap ister.
+    q.snapshots.pop("4h", None)
     snap_4h = eg._soru_goruntusu(q, "4h")
     assert snap_4h.get("stabil") is not None
 

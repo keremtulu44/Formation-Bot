@@ -53,6 +53,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import threading
 import time
 from typing import Any, Mapping, Optional, Sequence
 
@@ -299,11 +300,44 @@ def kare_ciz(goruntu: Mapping[str, Any], tf: str, *, cikti: str,
         return None, {"hata": type(hata).__name__, "uyarilar": uyari + [str(hata)]}
 
 
+_HAZIRLIK_KILIT = threading.Lock()
+_HAZIRLIK_BITTI = False
+
+
+def _matplotlib_hazirla() -> None:
+    """matplotlib'i ilk kez hazırlar (font önbelleği + Agg tuvali).
+
+    Thread güvenliği: ilk render GIL dışındaki font/tuval kurulumunu kilit
+    altında yapar; sonrası salt-okunur paylaşımdır. ``pyplot`` HİÇ
+    kullanılmaz — global figür listesi paralel karelerde yarışa yol açıyordu.
+    """
+    global _HAZIRLIK_BITTI
+    if _HAZIRLIK_BITTI:
+        return
+    with _HAZIRLIK_KILIT:
+        if _HAZIRLIK_BITTI:
+            return
+        import io
+
+        import matplotlib
+        matplotlib.use("Agg")
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+
+        fig = Figure(figsize=(2.0, 2.0), dpi=50)
+        FigureCanvasAgg(fig)
+        fig.text(0.5, 0.5, "warmup")
+        fig.savefig(io.BytesIO(), format="png")
+        del fig
+        _HAZIRLIK_BITTI = True
+
+
 def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
     os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl_egitim")
+    _matplotlib_hazirla()
     import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
     from matplotlib.patches import Polygon
 
     zamanlar = list(goruntu.get("zamanlar") or [])
@@ -346,7 +380,9 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
         uyari.append(f"mum aralığı {adim_px:.1f}px: okunabilirlik için "
                      "EGITIM_GRAFIK_EN/BOY değerini büyütün")
 
-    fig = plt.figure(figsize=(en / _DPI, bo / _DPI), dpi=_DPI, facecolor=ARKA)
+    # pyplot yerine doğrudan Figure: global figür listesi olmadan thread-safe.
+    fig = Figure(figsize=(en / _DPI, bo / _DPI), dpi=_DPI, facecolor=ARKA)
+    FigureCanvasAgg(fig)
     ax = fig.add_axes([sol_bosluk, alt, 1.0 - sol_bosluk - sag_bosluk, yukseklik])
     ax.set_facecolor(ARKA)
 
@@ -491,7 +527,7 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
     yol_kapali = os.path.abspath(str(cikti))
     os.makedirs(os.path.dirname(yol_kapali) or ".", exist_ok=True)
     fig.savefig(yol_kapali, dpi=_DPI, facecolor=fig.get_facecolor())
-    plt.close(fig)
+    # pyplot.close yok: Figure (canvas ile) fonksiyon bitince GC'ye bırakılır.
 
     meta = {
         "yol": yol_kapali, "mum_sayisi": n, "asama": asama,
