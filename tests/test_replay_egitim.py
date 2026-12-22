@@ -121,15 +121,20 @@ def _inline_jobs(session, monkeypatch):
     monkeypatch.setattr(session, "_schedule", lambda job, generation: job())
 
 
-def test_training_album_fallback_sends_four_images_and_activates_only_afterward(monkeypatch):
+def test_training_album_fallback_sends_eight_images_and_activates_only_afterward(monkeypatch):
+    """Soru aşaması iki albümdür: temiz (4 kare) + domain (4 kare); aktifleşme
+    ikisi de teslim edildikten SONRA olur (eski dört kare sözleşmesinin genişletmesi)."""
     import transport.telegram as tg
 
     question = SimpleNamespace(sembol="ASTOR", code="ABC123", tf=None, horizon=None)
     session, messages, deliveries = eg.Session(), [], []
     _inline_jobs(session, monkeypatch)
     monkeypatch.setattr(eg, "soru_sec", lambda _: question)
-    monkeypatch.setattr(eg, "album_hazirla", lambda *a, **k: (
-        ["a", "b", "c", "d"], ["1s", "2s", "4s", "1g"]))
+    albumer = iter([
+        (["a", "b", "c", "d"], ["1s", "2s", "4s", "1g"]),
+        (["e", "f", "g", "h"], ["1s-a", "2s-a", "4s-a", "1g-a"]),
+    ])
+    monkeypatch.setattr(eg, "album_hazirla", lambda *a, **k: next(albumer))
     monkeypatch.setattr(tg, "medya_grubu_gonder", lambda *a, **k: (False, tg.MedyaHatasi("HTTP 400", kesin_red=True)))
     def photo(path, **kwargs):
         assert session.current is None
@@ -138,8 +143,35 @@ def test_training_album_fallback_sends_four_images_and_activates_only_afterward(
     monkeypatch.setattr(tg, "foto_gonder", photo)
     notifier = SimpleNamespace(chat_id="123", send_to_chat=lambda text, _: messages.append(text) or True)
     session.yeni("ASTOR", notifier).baslat()
-    assert deliveries == [("a", "1s"), ("b", "2s"), ("c", "4s"), ("d", "1g")]
+    assert deliveries == [("a", "1s"), ("b", "2s"), ("c", "4s"), ("d", "1g"),
+                          ("e", "1s-a"), ("f", "2s-a"), ("g", "4s-a"), ("h", "1g-a")]
     assert session.current is question
+    assert "4s ABC123" in messages[-1]
+    assert "aynı ana kadar" in messages[-1]
+
+
+def test_domain_album_failure_keeps_question_active(monkeypatch):
+    """Domain albümü eksik/belirsiz giderse soru İPTAL EDİLMEZ; uyarı verilir."""
+    import transport.telegram as tg
+
+    question = SimpleNamespace(sembol="ASTOR", code="ABC123", tf=None, horizon=None)
+    session, messages = eg.Session(), []
+    _inline_jobs(session, monkeypatch)
+    monkeypatch.setattr(eg, "soru_sec", lambda _: question)
+    albumer = iter([
+        (["a", "b", "c", "d"], ["1s", "2s", "4s", "1g"]),
+        (["e", "f", "g", "h"], ["1s-a", "2s-a", "4s-a", "1g-a"]),
+    ])
+    monkeypatch.setattr(eg, "album_hazirla", lambda *a, **k: next(albumer))
+    monkeypatch.setattr(tg, "medya_grubu_gonder", lambda *a, **k: (False, tg.MedyaHatasi("HTTP 400", kesin_red=True)))
+    def photo(path, **kwargs):
+        # İlk albüm sorunsuz, domain albümünün karesi reddedilir.
+        return (path in {"a", "b", "c", "d"}, "")
+    monkeypatch.setattr(tg, "foto_gonder", photo)
+    notifier = SimpleNamespace(chat_id="123", send_to_chat=lambda text, _: messages.append(text) or True)
+    session.yeni("ASTOR", notifier).baslat()
+    assert session.current is question
+    assert any("Analiz katmanlı" in m for m in messages)
     assert "4s ABC123" in messages[-1]
     assert "aynı ana kadar" in messages[-1]
 

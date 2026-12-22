@@ -1,0 +1,50 @@
+{
+  "dosya": "TUPRS_1s_soru.png",
+  "boyut": [
+    1920,
+    1080
+  ],
+  "asama": "soru",
+  "domain": false,
+  "mum_sayisi": 48,
+  "uzer_katman": [
+    {
+      "katman": "soru",
+      "metin": "PRICE ACTION",
+      "x": 0.028,
+      "y": 0.932,
+      "hiza": "sol",
+      "dikey": "ust",
+      "boyut": 10,
+      "stil": "altbaslik"
+    },
+    {
+      "katman": "soru",
+      "metin": "BUY OR SELL?",
+      "x": 0.972,
+      "y": 0.963,
+      "hiza": "sag",
+      "dikey": "taban",
+      "boyut": 15.5,
+      "stil": "baslik"
+    },
+    {
+      "katman": "soru",
+      "metin": "MARKET PREDICTION",
+      "x": 0.972,
+      "y": 0.932,
+      "hiza": "sag",
+      "dikey": "ust",
+      "boyut": 10,
+      "stil": "altbaslik"
+    }
+  ],
+  "tahmin_anki": {
+    "x": 0.921,
+    "y": 0.095,
+    "bar": 47
+  },
+  "bolge_sayisi": 0,
+  "olay_sayisi": 0,
+  "uyarilar": []
+}

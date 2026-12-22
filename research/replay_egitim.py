@@ -1,6 +1,8 @@
 """Kişisel DM için arşiv tabanlı, hafızada kalan tek soruluk Replay.
 
 Bu modül canlı domain/formation state'ine ve hiçbir veri sağlayıcısına yazmaz.
+Test kareleri `egitim_grafik.py` ile çizilir: her soru temiz (4 TF) + OB/FVG
+analiz (4 TF, stabil yok) iki albüm, sonuç tek temiz albümdür.
 """
 from __future__ import annotations
 
@@ -125,11 +127,19 @@ def sonuc(soru: Soru, tahmin: str):
             "start": start, "end": end, "diff": diff, "atr": atr, "finish": finish}
 
 
-def _soru_goruntusu(soru: Soru, tf: str) -> dict:
+def _soru_goruntusu(soru: Soru, tf: str, *, kare_mum: int | None = None,
+                    formasyon_tara: bool = True,
+                    stabil: bool = True) -> dict:
     """Normal grafik hattını yalnız kesitte kapanmış mumlarla çalıştır.
 
     Sonuç karesi bu görüntünün kopyasına sadece açılan mumları ekler; hiçbir
     analiz motoru geleceği görmez ve canlı domain kayıtları değiştirilmez.
+
+    Test modu bu fonksiyonu `formasyon_tara=False, stabil=False` ile çağırır:
+    eğitim karesinde formasyon etiketi ve stabil destek/direnç katmanı
+    İSTENMEZ (öznel yönlü ipucu); OB/FVG/yapı motorları aynı nedensel kesimle
+    koşmaya devam eder. Varsayılan bayraklar ESKİDİR — araştırma betikleri ve
+    normal hattla eşitlik testleri aynı çıktıyı alır.
     """
     if tf in soru.snapshots:
         return deepcopy(soru.snapshots[tf])
@@ -142,55 +152,58 @@ def _soru_goruntusu(soru: Soru, tf: str) -> dict:
     p = soru.positions[tf]
     cutoff = soru.closes[tf][p]
     history = soru.frames[tf].iloc[max(0, p + 1 - 900):p + 1].copy(deep=True)
-    candidate, state, warning = grafik_uret._formasyon_tara_ayrintili(history, tf)
+    candidate, state, warning = None, None, []
+    if formasyon_tara:
+        candidate, state, warning = grafik_uret._formasyon_tara_ayrintili(history, tf)
     domains = run_domain_engines(soru.sembol, tf, history, isolated=True)
-    try:
-        # `kare_uret(stabil_frames=...)` ile aynı nedensel kesim yardımcı
-        # fonksiyonu kullanılır; replay ve normal grafik yolu ayrışmasın.
-        daily_history, h4_history, stabil_kesim = grafik_uret.stabil_baglami_arsivden(
-            soru.frames, cutoff
-        )
-        domains["stabil"] = run_stabil_domain(
-            soru.sembol,
-            tf,
-            history,
-            daily_frame=daily_history,
-            h4_frame=h4_history,
-            as_of_close=cutoff,
-            isolated=True,
-        )
-        # Canlı `/grafik` yolu (grafik_uret) İKİ katmanı da hesaplıyor; replay
-        # yolu yalnız desteği hesapladığı için eğitim/soru karelerinde direnç
-        # katmanı hiç görünmüyordu (2026-11-08, §8.1'in kalan izi). Aynı
-        # `resistance_for_chart` köprüsü ve aynı nedensel kesim kullanılır.
-        # Direnç hatası destek katmanını ve kareyi düşürmez.
+    if stabil:
         try:
-            from domain_engines.stabil.chart_bridge import resistance_for_chart
-
-            domains["stabil_direnc"] = resistance_for_chart(
+            # `kare_uret(stabil_frames=...)` ile aynı nedensel kesim yardımcı
+            # fonksiyonu kullanılır; replay ve normal grafik yolu ayrışmasın.
+            daily_history, h4_history, stabil_kesim = grafik_uret.stabil_baglami_arsivden(
+                soru.frames, cutoff
+            )
+            domains["stabil"] = run_stabil_domain(
                 soru.sembol,
                 tf,
                 history,
                 daily_frame=daily_history,
-                hourly_frame=h4_history,
-                as_of_close=stabil_kesim,
+                h4_frame=h4_history,
+                as_of_close=cutoff,
+                isolated=True,
             )
-        except Exception:  # noqa: BLE001 - direnç hatası eğitim karesini düşürmez
+            # Canlı `/grafik` yolu (grafik_uret) İKİ katmanı da hesaplıyor; replay
+            # yolu yalnız desteği hesapladığı için eğitim/soru karelerinde direnç
+            # katmanı hiç görünmüyordu (2026-11-08, §8.1'in kalan izi). Aynı
+            # `resistance_for_chart` köprüsü ve aynı nedensel kesim kullanılır.
+            # Direnç hatası destek katmanını ve kareyi düşürmez.
+            try:
+                from domain_engines.stabil.chart_bridge import resistance_for_chart
+
+                domains["stabil_direnc"] = resistance_for_chart(
+                    soru.sembol,
+                    tf,
+                    history,
+                    daily_frame=daily_history,
+                    hourly_frame=h4_history,
+                    as_of_close=stabil_kesim,
+                )
+            except Exception:  # noqa: BLE001 - direnç hatası eğitim karesini düşürmez
+                log.warning(
+                    "Eğitim direnç katmanı hesaplanamadı (%s %s)",
+                    soru.sembol, tf, exc_info=True,
+                )
+        except Exception:  # noqa: BLE001 - Stabil hatası eğitim karesini düşürmez
+            # Sessizce yutulan bir motor hatası replay/normal karşılaştırmasını
+            # yanıltıcı biçimde "eşit" gösterebilir; en azından traceback görünsün.
             log.warning(
-                "Eğitim direnç katmanı hesaplanamadı (%s %s)",
+                "Eğitim Stabil katmanı hesaplanamadı (%s %s)",
                 soru.sembol, tf, exc_info=True,
             )
-    except Exception:  # noqa: BLE001 - Stabil hatası eğitim karesini düşürmez
-        # Sessizce yutulan bir motor hatası replay/normal karşılaştırmasını
-        # yanıltıcı biçimde "eşit" gösterebilir; en azından traceback görünsün.
-        log.warning(
-            "Eğitim Stabil katmanı hesaplanamadı (%s %s)",
-            soru.sembol, tf, exc_info=True,
-        )
     snapshot = grafik.anlik_goruntu(
         candidate, tf, history, sonuclar=domains, sembol=soru.sembol,
         simdi=soru.closes[tf][p].to_pydatetime(), veri_kaynagi="arşiv", tarihsel=True,
-        etiket_detay=False,
+        etiket_detay=False, kare_mum=kare_mum,
     )
     if state and snapshot.get("formasyon"):
         snapshot["formasyon"]["state"] = state
@@ -216,9 +229,13 @@ def _soru_goruntusu(soru: Soru, tf: str) -> dict:
     return deepcopy(snapshot)
 
 
-def _sonuc_goruntusu(soru: Soru, tf: str, end: int) -> dict:
+def _sonuc_goruntusu(soru: Soru, tf: str, end: int, *,
+                     kare_mum: int | None = None,
+                     formasyon_tara: bool = True,
+                     stabil: bool = True) -> dict:
     """Soru kadrajını ve katmanları koru; yalnız kapanmış sonuç mumlarını ekle."""
-    snapshot = _soru_goruntusu(soru, tf)
+    snapshot = _soru_goruntusu(soru, tf, kare_mum=kare_mum,
+                               formasyon_tara=formasyon_tara, stabil=stabil)
     p = soru.positions[tf]
     if end < p or end >= len(soru.frames[tf]):
         raise ValueError("Sonuç mumlarının sınırı geçersiz.")
@@ -240,27 +257,53 @@ def _sonuc_goruntusu(soru: Soru, tf: str, end: int) -> dict:
     return snapshot
 
 
-def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False):
-    import grafik
+def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False,
+          answer: dict | None = None, domain: bool = False):
+    """Test modu karesi — premium İngilizce çizici (`egitim_grafik`) ile.
 
-    snapshot = _sonuc_goruntusu(soru, tf, end) if result else _soru_goruntusu(soru, tf)
-    yol, meta = grafik.ciz(snapshot, tf, secenekler={"cikti": path, "etiket_detay": False, "serit": None})
+    Soru karesi yalnız mumlar (domain=False) veya aynı kadraj + nesnel OB/FVG
+    katmanı (domain=True) çizilir; sonuç karesi soru mumlarını aynen koruyup
+    gelecek mumları ekler. Stabil destek/direnç ve formasyon taraması test
+    karesinde hiç koşmaz (bayraklar aşağıda sabittir).
+    """
+    import egitim_grafik
+
+    ortak = {"kare_mum": egitim_grafik.mum_sayisi(),
+             "formasyon_tara": False, "stabil": False}
+    if result:
+        snapshot = _sonuc_goruntusu(soru, tf, end, **ortak)
+        asama, domain = "sonuc", False
+    else:
+        snapshot = _soru_goruntusu(soru, tf, **ortak)
+        asama = "soru"
+    yol, meta = egitim_grafik.kare_ciz(
+        snapshot, tf, cikti=path, asama=asama, domain=domain, answer=answer)
     if not yol:
         raise RuntimeError("Eğitim grafiği üretilemedi.")
     return meta
 
 
-def album_hazirla(soru: Soru, tmp, *, answer=None):
+def album_hazirla(soru: Soru, tmp, *, answer=None, domain: bool = False):
+    """4 TF karesi üretir.
+
+    `domain=False` (soru): temiz, yalnız mumlar — ilk gönderilen albüm.
+    `domain=True` (soru): aynı kadraj + nesnel OB/FVG/BOS-CHoCH katmanı —
+    ikinci gönderilen albüm; stabil destek/direnç bu katmanda da YOKTUR.
+    `answer` (sonuç): soru mumlarını koruyup gelecek mumları ekler, temiz stil.
+    """
     paths, captions = [], []
     for tf in TFS:
         p = soru.positions[tf]
         end = p if answer is None else int(soru.closes[tf].searchsorted(answer["finish"], side="right") - 1)
-        path = str(Path(tmp) / (tf + ".png"))
-        _draw(soru, tf, end, path, result=answer is not None)
+        sonek = "-analiz" if (domain and answer is None) else ""
+        path = str(Path(tmp) / (tf + sonek + ".png"))
+        _draw(soru, tf, end, path, result=answer is not None, answer=answer,
+              domain=domain and answer is None)
         paths.append(path)
         label = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}[tf]
         if answer is None:
-            captions.append(f"{soru.sembol} · {label} · Soru")
+            asama = "Analiz" if domain else "Soru"
+            captions.append(f"{soru.sembol} · {label} · {asama}")
         else:
             ek = " · bu sürede yeni mum kapanmadı" if end == p else f" · {end - p} yeni mum"
             captions.append(f"{soru.sembol} · {label} · Sonuç{ek}")
@@ -381,6 +424,16 @@ class Session:
                             f"⚠️ Soru görsellerinden {sent_count}/{len(TFS)} tanesinin teslimi doğrulandı; "
                             "soru iptal edildi. Yeniden denemek için /test yazın.", notifier.chat_id)
                         return
+                    # İkinci albüm: aynı kadrajın OB/FVG analizli hâli. Temiz
+                    # albüm zaten teslim edildiyse bu adım BEST-EFFORT'tur:
+                    # belirsiz/eksik teslimde soru İPTAL EDİLMEZ, uyarılır.
+                    d_paths, d_captions = album_hazirla(question, tmp, domain=True)
+                    d_count = _album_gonder(d_paths, d_captions, notifier, gecerli)
+                    if gecerli() and d_count != len(TFS):
+                        notifier.send_to_chat(
+                            "⚠️ Analiz katmanlı görsellerin gönderimi tamamlanamadı; "
+                            "soru açık kalıyor, temiz grafiklerle tahmin yapabilirsiniz.",
+                            notifier.chat_id)
                     with self.lock:
                         if generation != self.generation:
                             return
@@ -388,8 +441,8 @@ class Session:
                             question.horizon = random.SystemRandom().choice(HORIZONS)
                         self.current = question
                     sent = notifier.send_to_chat(
-                        f"{question.sembol} · 4 kare aynı ana kadar kapanan mumları gösterir; "
-                        "son kapanışlar zaman dilimine göre farklı olabilir.\n"
+                        f"{question.sembol} · 8 kare aynı ana kadar kapanan mumları gösterir: "
+                        "önce 4 temiz grafik, ardından aynı anın OB/FVG analizli hâli.\n"
                         f"Tahmin ufku: seçtiğiniz zaman diliminde {question.horizon} kapanmış mum "
                         "(yatay: ±1,5 ATR).\n"
                         "Zaman dilimi ve yönü birlikte yazabilirsiniz: ör. 1s aşağı "
