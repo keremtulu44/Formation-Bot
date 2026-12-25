@@ -979,8 +979,8 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                         'break_strength': getattr(active, 'break_strength', None),
                         'contraction': getattr(active, 'contraction', None),
                         # Kalite alt puanları (MCP özeti + /formasyonlar için):
-                        # slope_shape = simetri/geometri uyumu, geometry =
-                        # slope_shape + sıkışma, touch = temas kalitesi.
+                        # slope_shape = şekil/simetri bileşeni; geometry ve
+                        # contraction_score motorun formasyon tipine göre birleştirilir.
                         'slope_shape_score': getattr(active, 'slope_shape_score', None),
                         'geometry_score': getattr(active, 'geometry_score', None),
                         'touch_score': getattr(active, 'touch_score', None),

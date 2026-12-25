@@ -229,9 +229,11 @@ Klasik kayan trend çizgisi değildir; **günlük destek lifecycle'ı**
 
 Her TF'de desen motoru yalnız **kapanmış barlarda** değerlendirilir.
 Kalite tek bir sayı değil, alt puanların toplamıdır ve `list_formations`
-özeti bunları ayrı ayrı verir: `geometry_score` = simetri (üst/alt eğim
-uyumu, `slope_shape_score`) + sıkışma (`contraction_score`); `touch_score`
-temas kalitesi; `maturity_score` yaş/ilerleme. `contraction` sıkışma oranıdır:
+özeti bunları ayrı ayrı verir: `slope_shape_score` şekil/simetri bileşeni,
+`contraction_score` sıkışma bileşenidir; `geometry_score` motorun
+formasyon tipine göre bu bileşenleri birleştirdiği geometri puanıdır.
+`touch_score` temas kalitesi; `maturity_score` yaş/ilerleme.
+`contraction` sıkışma oranıdır:
 `(başlangıç genişliği − güncel genişlik) / başlangıç` (0–1). Onun puanı
 `contraction_score`, profilin `min_contraction` eşiğine göre hesaplanır;
 0.52+ değerler sıkışma ölçeğinde güçlü bölgeye yaklaşır. Simetri tek
