@@ -1,5 +1,5 @@
 {
-  "scope": "21 sicil grubu; referanslar temsilidir, tam çağrı grafiği değildir",
+  "scope": "20 sicil grubu; referanslar temsilidir, tam çağrı grafiği değildir",
   "live_observed": false,
   "remote_backup_verified": false,
   "unused_classification": "Kaynakta okuyucu bulunması gerçek kullanım sıklığını kanıtlamaz; silme önerilmez",
@@ -74,24 +74,6 @@
         "source_sha256": "a1cadfe9878404dda5e4ca715f999e34886cd3cef964422050c0c49a558396e2"
       },
       "output": "yeniden başlatmada stable_id",
-      "restore_evidence": "synthetic_local_readers"
-    },
-    {
-      "id": "V05",
-      "record": "ai_alarm_kuyrugu.sqlite",
-      "producer": {
-        "path": "ai_prompt/alarm_queue.py",
-        "symbol": "AlarmJobStore.submit",
-        "line": 107,
-        "source_sha256": "4055ef68f14de9c775745c37c2a66b4150f82f3266caaaf95b9ac93858c1124e"
-      },
-      "consumer": {
-        "path": "ai_prompt/alarm_queue.py",
-        "symbol": "AlarmJobStore.ready_jobs",
-        "line": 210,
-        "source_sha256": "4055ef68f14de9c775745c37c2a66b4150f82f3266caaaf95b9ac93858c1124e"
-      },
-      "output": "AI veya düz kart teslim handoff",
       "restore_evidence": "synthetic_local_readers"
     },
     {
@@ -226,14 +208,14 @@
       "producer": {
         "path": "bot/stabil_service.py",
         "symbol": "_save_alarm_state",
-        "line": 92,
-        "source_sha256": "982f436bf63dcfa98774f7d95d5a1b095f8874fae2201294310ccdfbe02a2d55"
+        "line": 91,
+        "source_sha256": "dcfec39ea30e95215e95bd91816a91439f9a16a2a7a65a971fac0020c2e867a1"
       },
       "consumer": {
         "path": "bot/stabil_service.py",
         "symbol": "_load_alarm_state",
-        "line": 79,
-        "source_sha256": "982f436bf63dcfa98774f7d95d5a1b095f8874fae2201294310ccdfbe02a2d55"
+        "line": 78,
+        "source_sha256": "dcfec39ea30e95215e95bd91816a91439f9a16a2a7a65a971fac0020c2e867a1"
       },
       "output": "Stabil/domain ayrı alarm mühürleri; domain kaynağı sicilde",
       "restore_evidence": "not_drilled"
@@ -253,7 +235,7 @@
         "line": 928,
         "source_sha256": "b7efa35515ca7e131b381148d274650c1cc2734f77c25e7a6bf5cddf310e3c11"
       },
-      "output": "AI/alarma KAP bağlamı",
+      "output": "alarma KAP bağlamı ve /kap özeti",
       "restore_evidence": "not_drilled"
     },
     {
@@ -334,14 +316,14 @@
       "producer": {
         "path": "notifier/api.py",
         "symbol": "TelegramNotifier._son_alert_kaydet",
-        "line": 1641,
-        "source_sha256": "1ec0d37166f0e1197d750bd4e71c898ec56f33ff3917eb0c6199b0418f88ec54"
+        "line": 1626,
+        "source_sha256": "bbe9f93dc7b09dcd5560b5376811dff7132728ab4ca6a36bb8b3fc3b1920c685"
       },
       "consumer": {
         "path": "notifier/api.py",
         "symbol": "TelegramNotifier._son_alert_yukle",
-        "line": 1605,
-        "source_sha256": "1ec0d37166f0e1197d750bd4e71c898ec56f33ff3917eb0c6199b0418f88ec54"
+        "line": 1590,
+        "source_sha256": "bbe9f93dc7b09dcd5560b5376811dff7132728ab4ca6a36bb8b3fc3b1920c685"
       },
       "output": "cooldown/kota/tek-sefer mühürleri (ayrı roller)",
       "restore_evidence": "not_drilled"
@@ -352,14 +334,14 @@
       "producer": {
         "path": "notifier/api.py",
         "symbol": "TelegramNotifier._kuyruk_kaydet",
-        "line": 1740,
-        "source_sha256": "1ec0d37166f0e1197d750bd4e71c898ec56f33ff3917eb0c6199b0418f88ec54"
+        "line": 1725,
+        "source_sha256": "bbe9f93dc7b09dcd5560b5376811dff7132728ab4ca6a36bb8b3fc3b1920c685"
       },
       "consumer": {
         "path": "notifier/api.py",
         "symbol": "TelegramNotifier.kuyrugu_bosalt",
-        "line": 1938,
-        "source_sha256": "1ec0d37166f0e1197d750bd4e71c898ec56f33ff3917eb0c6199b0418f88ec54"
+        "line": 1923,
+        "source_sha256": "bbe9f93dc7b09dcd5560b5376811dff7132728ab4ca6a36bb8b3fc3b1920c685"
       },
       "output": "ertelenen acil teslim",
       "restore_evidence": "not_drilled"

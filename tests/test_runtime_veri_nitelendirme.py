@@ -52,20 +52,3 @@ def test_audit_forward_local_success_with_failed_remote(tmp_path):
     assert ileri_test.defter_kaydet(
         {'kayitlar': []}, store=FailedRemote(), data_dir=str(tmp_path)) is True
     assert json.loads((tmp_path / ileri_test.DOSYA).read_text())['kayitlar'] == []
-
-
-def test_audit_queue_timeout_is_fallback_not_deletion(tmp_path):
-    # Dosyayı doğrudan yükle: ai_prompt paketinin geniş facade'ını başlatma.
-    path = Path(__file__).resolve().parents[1] / 'ai_prompt/alarm_queue.py'
-    spec = importlib.util.spec_from_file_location('audit_alarm_queue', path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    store = mod.AlarmJobStore(tmp_path / 'audit.sqlite')
-    try:
-        assert store.submit('audit', 'dm:synthetic', {'event': 'audit'})
-        assert store.expire_stale_pending(1, now=10**12) == 1
-        row = store.get('audit')
-        assert row['state'] == 'ready'
-        assert row['error'] == 'queue_timeout'
-    finally:
-        store.close()

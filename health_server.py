@@ -39,6 +39,7 @@ Bu modül main'i import etmez; veriyi yalnızca enjekte edilen callable'dan alı
 """
 
 import hmac
+import http.client
 import ipaddress
 import json
 import logging
@@ -60,6 +61,10 @@ TEST_MESSAGE = (
 
 # Sırsız webhook yolu: doğrulama `X-Telegram-Bot-Api-Secret-Token` başlığıyla yapılır.
 WEBHOOK_YOL = "/webhook"
+# Salt-okuma MCP yolu: iç sunucuya (127.0.0.1) vekalet edilir; dış kapı Bearer
+# token ister. Token yoksa yol hiç açılmaz (404). Bkz. docs/mimari/MCP_KULLANIMI.md
+MCP_YOL = "/mcp"
+MCP_PROXY_ZAMAN_ASIMI_SN = 120
 # Eski (sır yol içinde) biçim: yalnız geriye dönük uyumluluk için kabul edilir;
 # bot açılışta setWebhook ile sırsız yolu yeniden kaydeder.
 WEBHOOK_YOL_ONEK = "/webhook/"
@@ -242,11 +247,85 @@ class _HealthHandler(BaseHTTPRequestHandler):
         if yol == "/test":
             self._handle_test()
             return
+        if yol == MCP_YOL or yol.startswith(MCP_YOL + "/"):
+            self._handle_mcp()
+            return
         # Sırsız yol (yeni) + sır yol içinde (eski kayıt; geriye dönük).
         if yol == WEBHOOK_YOL or yol.startswith(WEBHOOK_YOL_ONEK):
             self._handle_webhook(yol)
             return
         self.send_error(404)
+
+    # --- Salt-okuma MCP proxy ---------------------------------------------
+    def _mcp_token(self):
+        return (getattr(self.server, "mcp_token", "") or "").strip()
+
+    def _mcp_ic_port(self):
+        try:
+            return max(1, int(getattr(self.server, "mcp_ic_port", 18765) or 18765))
+        except (TypeError, ValueError):
+            return 18765
+
+    def _handle_mcp(self):
+        """`/mcp` isteğini iç MCP sunucusuna taşır (Bearer token zorunlu).
+
+        Kimlik doğrulama burada yapılır; iç sunucu localhost'ta dinlediği
+        için ikinci bir kapı gerekmez. Token tanımlı değilse yol 404 ile
+        tamamen kapalıdır (varlığı belli edilmez).
+        """
+        expected = self._mcp_token()
+        if not expected:
+            self._send_json(404, {
+                "ok": False, "error": "mcp kapali (MCP_TOKEN tanimli degil)"})
+            return
+        baslik = (self.headers.get("Authorization") or "").strip()
+        token = baslik[7:].strip() if baslik.lower().startswith("bearer ") else ""
+        if not token or not self._sir_eslesiyor(token, expected):
+            self._kimliksiz_reddet(401, "gecersiz mcp token")
+            return
+        if self.command not in ("GET", "POST", "DELETE"):
+            self._send_json(405, {"ok": False, "error": "metod desteklenmiyor"})
+            return
+        govde = b""
+        if self.command == "POST":
+            govde = self._govde_oku()
+            if govde is None:
+                return
+        iletilecek = {}
+        for anahtar in ("Content-Type", "Accept", "Mcp-Session-Id",
+                        "MCP-Protocol-Version"):
+            deger = self.headers.get(anahtar)
+            if deger:
+                iletilecek[anahtar] = deger
+        if govde and "Content-Type" not in iletilecek:
+            iletilecek["Content-Type"] = "application/json"
+        if "Accept" not in iletilecek:
+            iletilecek["Accept"] = "application/json, text/event-stream"
+        try:
+            baglanti = http.client.HTTPConnection(
+                "127.0.0.1", self._mcp_ic_port(), timeout=MCP_PROXY_ZAMAN_ASIMI_SN)
+            baglanti.request(self.command, self.path,
+                             body=govde or None, headers=iletilecek)
+            yanit = baglanti.getresponse()
+            veri = yanit.read()
+            durum = yanit.status
+            basliklar = yanit.getheaders()
+            baglanti.close()
+        except Exception as exc:  # noqa: BLE001 - proxy hatası sağlığı düşürmez
+            logger.warning("MCP proxy hatasi: %s", type(exc).__name__)
+            self._send_json(503, {
+                "ok": False, "error": "mcp ic sunucusuna ulasilamadi"})
+            return
+        self.send_response(durum)
+        for anahtar, deger in basliklar:
+            if anahtar.lower() in ("transfer-encoding", "connection",
+                                   "content-length"):
+                continue
+            self.send_header(anahtar, deger)
+        self.send_header("Content-Length", str(len(veri)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(veri)
 
     # --- Telegram webhook -------------------------------------------------
     def _webhook_secret(self):
@@ -479,6 +558,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
             message,
             getattr(self.server, "test_key", ""),
             getattr(self.server, "webhook_secret", ""),
+            getattr(self.server, "mcp_token", ""),
         )
         logger.debug("Health HTTP: %s", safe_message)
 
@@ -525,6 +605,12 @@ def start_render_health_server(environ=None, test_sender=None,
     if webhook_secret is None:
         webhook_secret = environ.get("TELEGRAM_WEBHOOK_SECRET")
     server.webhook_secret = (webhook_secret or "").strip()
+    # MCP salt-okuma kapısı: token env'den; yoksa /mcp yolu kapalı kalır.
+    server.mcp_token = (environ.get("MCP_TOKEN") or "").strip().strip('"').strip("'")
+    try:
+        server.mcp_ic_port = max(1, int((environ.get("MCP_IC_PORT") or "18765").strip()))
+    except ValueError:
+        server.mcp_ic_port = 18765
     # A7: public uçlarda IP başına istek limiti + sorgu anahtarı politikası.
     try:
         server.rate_limit_per_min = max(0, int((environ.get("HEALTH_RATE_LIMIT_PER_MIN")

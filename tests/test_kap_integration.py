@@ -185,9 +185,12 @@ def test_health_summary_reports_kap_and_ai_client():
     ozet = main_mod._saglik_ozeti()
     assert ozet["kap_baglam"] == {"aktif": True, "calisiyor": False, "son_hata": None}
     assert "ai_shadow_aktif" not in ozet
-    assert ozet["ai_istemci"]["aktif"] is True
-    assert ozet["ai_istemci"]["dm_aktif"] is True
-    assert ozet["ai_istemci"]["public_aktif"] is True
+    # Alarm AI kalktı: dm/public ayrımı yok; aktif, sağlayıcı anahtarı
+    # varlığına bağlı (boş env'de False, anahtarlıda True) ve hazir ile aynı.
+    assert "dm_aktif" not in ozet["ai_istemci"]
+    assert "public_aktif" not in ozet["ai_istemci"]
+    assert ozet["ai_istemci"]["aktif"] == ozet["ai_istemci"]["hazir"]
+    assert ozet["ai_istemci"]["aktif"] == bool(ozet["ai_istemci"]["saglayicilar"])
     assert ozet["ai_istemci"]["gemini_model"] == "gemini-2.5-flash"
     assert isinstance(ozet["ai_istemci"]["saglayicilar"], list)
 

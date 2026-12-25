@@ -237,6 +237,6 @@ def test_ai_hourly_freshness_respects_native_grid_without_hiding_a_missing_bar(
     monkeypatch.setattr(service, "build_from_frames", lambda *a, **kw: packet)
     monkeypatch.setattr(service, "_generate_ai_commentary_for_packet", lambda p, **kw: p)
     result = service.generate_ai_commentary_for_frames(
-        "THYAO", hourly, as_of=cutoff, main_tf="1h", source_kind="alarm",
+        "THYAO", hourly, as_of=cutoff, main_tf="1h",
         router=SimpleNamespace(providers=[object()]))
     assert result["timeframes"]["1h"]["expected_delay_minutes"] == expected_delay

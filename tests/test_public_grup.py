@@ -448,38 +448,21 @@ def _zengin_olay(stock="ISMEN", **ek):
     return veri
 
 
-def test_public_mesaji_dm_kartiyla_ayni_yedi_blok(grup_notifier):
+def test_public_mesaji_dm_kartiyla_ayni_altı_blok(grup_notifier):
     kayit = _zengin_olay()
     metin = grup_notifier.format_public_tekil(kayit)
     assert metin == notifier_mod._format_lifecycle_alert_kart(kayit)
-    # 7 blok: OLAY / ÖNÜNDE / YAPI / ÖLÇÜ / KATILIM / SINIR / CTA
+    # 6 blok (B dengesi): OLAY / ÖNÜNDE / YAPI / KATILIM / SINIR / CTA
     assert "Alçalan Üçgen — kapanış onaylı" in metin         # 1 OLAY
     assert "▲ direnç · boşluk 4s 41,90 +%5,8" in metin      # 2 ÖNÜNDE
     assert "◈ 4s yön yukarı (iç ve dış yapı)" in metin       # 3 YAPI
-    assert "◇ benzer 32.321 kurulum" in metin                # 4 ÖLÇÜ
-    assert "%76'sı devam etti" in metin
-    assert "hacim 4s hacim 0,45 kat" in metin             # 5 KATILIM
-    assert "olumsuz: iç yapı aşağı döndü" in metin           # 6 SINIR
+    assert "hacim 4s hacim 0,45 kat" in metin             # 4 KATILIM
+    assert "olumsuz: iç yapı aşağı döndü" in metin           # 5 SINIR
     assert "· teyit düşer: bant 39,96 altı" in metin
-    assert "yatırım tavsiyesi değildir" in metin            # 7 CTA
-
-
-def test_public_olcu_satirlari_dm_ile_ayni_uclu(grup_notifier):
-    """Eski kural (public 2 ölçü) kalktı: metin DM'in aynısı → 3 ölçü.
-
-    Kullanıcı kararı (2026-10-22, akşam) *"DM ile aynı olmalı"*: iki kip
-    tutmak "aynı" iddiasını sessizce bozuyordu.
-    """
-    kayit = _zengin_olay()
-    metin = grup_notifier.format_public_tekil(kayit)
-    # Ölçü bloğu artık "başlık + girintili detay + hareket": üç satırın
-    # tamamı sayılır (2026-10-23 sade dil düzeni).
-    eşleşme = ("◇", "   ")
-    olcum = [s for s in metin.splitlines() if s.startswith(eşleşme)]
-    assert len(olcum) == 3, olcum
-    assert olcum == [s for s in
-                     notifier_mod._format_lifecycle_alert_kart(kayit).splitlines()
-                     if s.startswith(eşleşme)]
+    assert "yatırım tavsiyesi değildir" in metin            # 6 CTA
+    # ÖLÇÜ/yorum blokları kaldırıldı: payload'daki `olcum` karta basılmaz.
+    assert "◇ benzer 32.321 kurulum" not in metin
+    assert "geçmiş davranıştır" not in metin
 
 
 def test_public_uyari_her_mesajda_bir_kez(grup_notifier):
@@ -1125,38 +1108,31 @@ def test_public_mesaj_butcesi_dm_tavanindan_dusuk_degil():
     assert config.PUBLIC_MAX_MESAJ_GUN >= config.TELEGRAM_MAX_MESAJ_GUN
 
 
-def test_public_queue_preserves_mtf_and_frozen_dm_commentary(grup_notifier, monkeypatch):
-    """Kuyruk/tekrar denemesi DM'le aynı yorumu ve üst TF gerçeğini taşımalı."""
+def test_public_queue_preserves_mtf_and_dm_parity(grup_notifier, monkeypatch):
+    """Kuyruk kaydı üst TF gerçeğini taşımalı; public mesajı DM kartının aynısı olmalı."""
     from datetime import datetime
+
     from config import ISTANBUL_TZ
-    from notifier import kart_yorum
 
     monkeypatch.setattr(notifier_mod, "TELEGRAM_ALERT_STYLE", "kart")
     monkeypatch.setenv("TELEGRAM_KART_SUZGEC", "1")
-    kart_yorum.sifirla()
-    try:
-        data = _zengin_olay(
-            mtf_destek=True, mtf_uyum=4, mtf_kontrol_edildi=True, mtf_yon_biliniyor=True,
-            kart_yorum_kapisi=True, upper_touches=3, age_bars=6,
-            band_baslangic=ISTANBUL_TZ.localize(datetime(2026, 9, 30, 16, 30)),
-            watch_context=[{"stock": "GARAN", "timeframe": "1h",
-                            "pattern_name": "Üçgen", "state": "IZLEMEDE", "quality": 81}],
-        )
-        assert grup_notifier.public_kuyruk(data)
-        saved = grup_notifier._public_kuyruk[0]
-        assert saved["mtf_uyum"] == 4 and saved["mtf_kontrol_edildi"] is True
-        assert saved["mtf_yon_biliniyor"] is True
-        assert saved["_kart_yorum_sabit"]["yorum"]
-        json.dumps(grup_notifier._public_kuyruk)
-        dm = grup_notifier.format_message(data)
-        public = grup_notifier.format_public_tekil(saved)
-        assert "1g onayı var ✓ — uyumlu" in dm
-        assert "GARAN" in dm
-        for selected in saved["_kart_yorum_sabit"]["yorum"]:
-            assert " ".join(selected.split()) in " ".join(dm.split())
-        assert public == dm == grup_notifier.format_message(data)
-    finally:
-        kart_yorum.sifirla()
+    data = _zengin_olay(
+        mtf_destek=True, mtf_uyum=4, mtf_kontrol_edildi=True, mtf_yon_biliniyor=True,
+        upper_touches=3, age_bars=6,
+        band_baslangic=ISTANBUL_TZ.localize(datetime(2026, 9, 30, 16, 30)),
+        watch_context=[{"stock": "GARAN", "timeframe": "1h",
+                        "pattern_name": "Üçgen", "state": "IZLEMEDE", "quality": 81}],
+    )
+    assert grup_notifier.public_kuyruk(data)
+    saved = grup_notifier._public_kuyruk[0]
+    assert saved["mtf_uyum"] == 4 and saved["mtf_kontrol_edildi"] is True
+    assert saved["mtf_yon_biliniyor"] is True
+    json.dumps(grup_notifier._public_kuyruk)
+    dm = grup_notifier.format_message(data)
+    public = grup_notifier.format_public_tekil(saved)
+    assert "1g onayı var ✓ — uyumlu" in dm
+    assert "GARAN" in dm
+    assert public == dm == grup_notifier.format_message(data)
 
 
 def test_stabil_public_grafikler_4h_1d_mevcut_album_yolundan_gider(

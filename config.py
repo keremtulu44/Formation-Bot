@@ -409,12 +409,7 @@ TELEGRAM_ALERT_STYLE = os.getenv("TELEGRAM_ALERT_STYLE", "kart").strip().lower()
 # 45/980 → 10/244. "0" yazılırsa 25 Eyl biçimi (tam kart) aynen geri gelir.
 TELEGRAM_KART_SUZGEC = os.getenv("TELEGRAM_KART_SUZGEC", "1").strip().lower() not in {
     "0", "false", "kapali", "kapalı", "yok", "hayir", "hayır"}
-# KART YORUM KATMANI (2026-10-29): S01–S32 araştırma kapılarından kartın "şu
-# an bu hissede ne var?" hâli — koşulu açılan ◇ (en fazla 3) + · dikkat (en
-# fazla 1); kapı yoksa kart birebir eski hâli. Yalnız canlı akış
-# (`_attach_domain_context`) bu kartı açar; kapatmak: TELEGRAM_KART_YORUM=0.
-TELEGRAM_KART_YORUM = os.getenv("TELEGRAM_KART_YORUM", "1").strip().lower() not in {
-    "0", "false", "kapali", "kapalı", "yok", "hayir", "hayır"}
+
 # Beklenti (tahmin) hükmü: `◇ beklenti: devam` + sayaç satırı. VARSAYILAN
 # KAPALI (2026-10-22): katman ölçülmüş ilişkilerden türetiliyor ama canlı
 # akışta bir hafta izlenmeden açılmayacak (tasarım: TAHMIN_UYGULAMA_PLANI.md
@@ -1014,8 +1009,8 @@ def _env_str_temiz(name: str, default: str = "") -> str:
     return s.strip()
 
 
-# --- ApiWrapper istemci katmanı & canlı alarm entegrasyonu ---
-# Varsayılan zincir: POST /v1/ask (SSE) -> Gemini #1 -> Gemini #2 -> düz kart.
+# --- ApiWrapper istemci katmanı (yalnız manuel /ai, /sohbet, /haber, /piyasa) ---
+# Varsayılan zincir: POST /v1/ask (SSE) -> Gemini #1 -> Gemini #2.
 # API anahtarı yalnız Authorization: Bearer başlığında kullanılır.
 AI_WRAPPER_BASE_URL = (
     _env_str_temiz("AI_WRAPPER_BASE_URL") or "https://apiwrapper.onrender.com"
@@ -1033,59 +1028,32 @@ GEMINI_API_KEY_1 = (
 GEMINI_API_KEY_2 = _env_str_temiz("GEMINI_API_KEY_2")
 GEMINI_MODEL = _env_str_temiz("GEMINI_MODEL") or "gemini-2.5-flash"
 
-# Canlı alarmlarda düz kart yerine AI yorumu gönderim şalterleri (hepsi varsayılan AÇIK;
-# anahtar girilmemişse veya tüm AI sağlayıcıları düşerse otomatik düz kart gider).
-# AI asla alarm tetiklemesini filtrelemez veya engellemez.
-AI_YORUM_AKTIF = os.getenv("AI_YORUM_AKTIF", "1").strip().lower() in {
-    "1", "true", "yes", "on", "acik", "açık", "evet",
-}
-AI_YORUM_DM = os.getenv("AI_YORUM_DM", "1").strip().lower() in {
-    "1", "true", "yes", "on", "acik", "açık", "evet",
-}
-AI_YORUM_PUBLIC = os.getenv("AI_YORUM_PUBLIC", "1").strip().lower() in {
-    "1", "true", "yes", "on", "acik", "açık", "evet",
-}
-# 0 = manuel /ai için sağlayıcı başına alarm bütçesi (varsayılan 420 sn);
-# isteğe bağlı pozitif saniye (örn. 240) sağlayıcı başına üst sınır koyar.
+# --- Dış MCP (salt-okuma; varsayılan KAPALI) ----------------------------------
+# Buluttaki yapay zeka ajanı HTTP üzerinden `/mcp` yolundan botun canlı
+# verisini (formasyonlar, kartlar, KAP, mumlar, karne...) salt-okunur
+# sorgulayabilir. `bot/mcp_server.py` iç sunucuyu yalnız token varsa başlatır;
+# `health_server.py` aynı kapıyı Bearer token ile korur. Ayrıntı:
+# docs/mimari/MCP_KULLANIMI.md
+MCP_TOKEN = _env_str_temiz("MCP_TOKEN")
+# İç MCP sunucusunun yalnız localhost'ta dinlediği port (dışa health proxy açar).
+MCP_IC_PORT = _env_int("MCP_IC_PORT", 18765, minimum=1)
+
+
+def mcp_enabled() -> bool:
+    return bool(MCP_TOKEN)
+
+# Manuel `/ai` analizi bekleme sınırı: 0 = sağlayıcı başına 420 sn (sessiz
+# sağlayıcıyı erken kesme). Alarm kartları AI ile üretilmez; bu ayar yalnız
+# manuel komut yolunu etkiler.
 AI_YORUM_MAX_BEKLEME_SN = _env_int("AI_YORUM_MAX_BEKLEME_SN", 0, minimum=0)
-# Sadece canlı alarm API zinciri; manuel /ai ve offline deneyler ayrı kalır.
-# Varsayılan 7 dakika: alarmda AI sağlayıcısına en az 420 sn çalışma süresi
-# verilir (eski 45 sn zincir / 20 sn sağlayıcı bütçesi normal kart ürettiriyordu).
-AI_ALARM_TOPLAM_BUTCE_SN = _env_int("AI_ALARM_TOPLAM_BUTCE_SN", 420, minimum=1)
-AI_ALARM_SAGLAYICI_BUTCE_SN = _env_int("AI_ALARM_SAGLAYICI_BUTCE_SN", 420, minimum=1)
-# 0 = toplam bütçeye eşit; ApiWrapper SSE okuma sessizliği istemcide
-# her durumda en fazla 45 sn, ancak wait geldikçe 7 dk bütçe devam eder.
-AI_ALARM_OKUMA_SN = _env_int("AI_ALARM_OKUMA_SN", 0, minimum=0)
-# İşçi üst sınırı = zincir bütçesi + bu pay. Zincir bütçeyi aşmadan döner;
-# ağ iş parçacığı yine de takılırsa işçi bu sürede düz karta çevirir.
-AI_ALARM_IS_PAY_SN = _env_int("AI_ALARM_IS_PAY_SN", 30, minimum=5)
-# Kuyruk kapalıysa ya da olay kuyruğa alınamazsa tarama AI'ı senkron bütçeyle
-# bekler; varsayılan olarak tarama 7 dakikaya kadar bloklanabilir.
-AI_ALARM_SENKRON_TOPLAM_SN = _env_int("AI_ALARM_SENKRON_TOPLAM_SN", 420, minimum=1)
-AI_ALARM_SENKRON_SAGLAYICI_SN = _env_int("AI_ALARM_SENKRON_SAGLAYICI_SN", 420, minimum=1)
-# AI alarm kuyruğu (SQLite): tarama AI'ı beklemez, işçi çalıştırır. Kapatılırsa
-# (ya da olay kuyruğa alınamazsa) tarama AI'ı yukarıdaki senkron bütçeyle
-# bekler ve gerekirse düz kartı kendisi gönderir.
-AI_ALARM_KUYRUK_AKTIF = os.getenv("AI_ALARM_KUYRUK_AKTIF", "1").strip().lower() in {
-    "1", "true", "yes", "on", "acik", "açık", "evet",
-}
-AI_ALARM_ESZAMANLI = _env_int("AI_ALARM_ESZAMANLI", 3, minimum=1)
-# Kuyrukta sırasını bu kadar bekleyen iş AI çalıştırılmadan düz kartla teslim
-# edilir (0 = sınırsız bekleme).
-AI_ALARM_KUYRUK_BEKLEME_SN = _env_int("AI_ALARM_KUYRUK_BEKLEME_SN", 600, minimum=0)
-AI_ALARM_KUYRUK_DERINLIK = _env_int("AI_ALARM_KUYRUK_DERINLIK", 50, minimum=1)
-# Teslim aktarımı (outbox'a devretme) başarısızsa yeniden deneme aralığı. İş
-# `ready` kalır; 20 denemeden sonra incelemeye alınır (bkz. ai_alarm_bridge).
-AI_ALARM_TESLIM_TEKRAR_SN = _env_int("AI_ALARM_TESLIM_TEKRAR_SN", 15, minimum=1)
-# Boş = DATA_DIR (geçici disk). Kalıcı disk bağlanırsa buradan verilir.
-AI_ALARM_KUYRUK_DIZINI = os.getenv("AI_ALARM_KUYRUK_DIZINI", "").strip()
+
 
 # --- SAKİN (KISA) ÖZET MESAJLARI (2026-12-03) --------------------------------
 # 18:45 "Günlük Özet" ve 20:00 "Gün Sonu Analizi" DM mesajları varsayılan olarak
 # kısa biçimde gider: sayılar + en iyi adaylar + komut işaretleri. Slot ızgarası,
 # cache/fetch teşhisi ve huni satırları `/panel`, `/durum`, `/akis` komutlarında
 # kalır. 0 = eski uzun biçim (davranış birebir korunur).
-# AI alarm kartındaki "⚖️ İTİRAZ" bölümü (en fazla 2 cümle / 36 kelime). 0 = kapalı.
+# Manuel `/ai` v3 analizindeki "⚖️ İTİRAZ" bölümü (en fazla 2 cümle / 36 kelime). 0 = kapalı.
 AI_ITIRAZ = _env_bayrak("AI_ITIRAZ", "1")
 OZET_SAKIN = _env_bayrak("OZET_SAKIN", "1")
 # Sakin özette bölüm başına gösterilecek en fazla madde (teyit/retest/sıkışma).
@@ -1112,44 +1080,6 @@ HAFTALIK_DERS_AI = _env_bayrak("HAFTALIK_DERS_AI", "1")
 GENISLIK_AKTIF = _env_bayrak("GENISLIK_AKTIF", "1")
 
 
-def ai_alarm_toplam_butce_sn() -> float:
-    return float(AI_ALARM_TOPLAM_BUTCE_SN)
-
-
-def ai_alarm_saglayici_butce_sn() -> float:
-    return float(AI_ALARM_SAGLAYICI_BUTCE_SN)
-
-
-def ai_alarm_okuma_sn() -> float:
-    """Alarm yolunda okuma sessizliği sınırı; 0 ise toplam bütçeye eşittir."""
-    return float(AI_ALARM_OKUMA_SN or AI_ALARM_TOPLAM_BUTCE_SN)
-
-
-def ai_alarm_is_butce_sn() -> float:
-    """İşçinin tek işe tanıdığı üst süre (zincir bütçesi + pay)."""
-    return float(AI_ALARM_TOPLAM_BUTCE_SN + AI_ALARM_IS_PAY_SN)
-
-
-def ai_alarm_senkron_toplam_sn() -> float:
-    """Kuyruksuz (senkron yedek) alarm yolunda zincir toplam bütçesi."""
-    return float(AI_ALARM_SENKRON_TOPLAM_SN)
-
-
-def ai_alarm_senkron_saglayici_sn() -> float:
-    """Kuyruksuz (senkron yedek) alarm yolunda sağlayıcı başına üst bütçe."""
-    return float(AI_ALARM_SENKRON_SAGLAYICI_SN)
-
-
-def ai_yorum_enabled() -> bool:
-    return bool(AI_YORUM_AKTIF)
-
-
-def ai_yorum_dm_enabled() -> bool:
-    return bool(AI_YORUM_AKTIF and AI_YORUM_DM)
-
-
-def ai_yorum_public_enabled() -> bool:
-    return bool(AI_YORUM_AKTIF and AI_YORUM_PUBLIC)
 
 
 def ai_yorum_max_bekleme_sn() -> float | None:

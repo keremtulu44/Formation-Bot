@@ -38,10 +38,7 @@ def test_gate_rejects_concurrent_main_and_clears_readiness():
 
 
 def test_failed_start_stops_registered_resources_and_requires_restart(monkeypatch):
-    import bot.ai_alarm_bridge as bridge
-
     calls = []
-    monkeypatch.setattr(bridge, 'durdur', lambda: calls.append('ai'))
     listener = SimpleNamespace(stop=lambda: calls.append('listener'))
     # False dönen stop referansı unutulmaz.
     kap = SimpleNamespace(stop=lambda: False)
@@ -55,7 +52,7 @@ def test_failed_start_stops_registered_resources_and_requires_restart(monkeypatc
 
     with pytest.raises(ValueError):
         body()
-    assert calls == ['listener', 'ai']
+    assert calls == ['listener']
     assert context._telegram_listener_ref is None
     assert context._kap_runner_ref is kap
     assert context._startup_ready is False
@@ -140,7 +137,7 @@ def test_forward_no_writer_is_not_remote_success(tmp_path):
 def test_snapshot_drill_uses_actual_readers_and_live_wal():
     result = run_drill()
     assert result['restore_verified'] and result['synthetic_only']
-    assert result['files_verified'] == 6 and not result['remote_verified']
+    assert result['files_verified'] == 5 and not result['remote_verified']
     assert all(result['checks'].values())
 
 

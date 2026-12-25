@@ -1,4 +1,4 @@
-"""Yalnız sentetik kayıtlarla altı varlık için ağsız restore denemesi.
+"""Yalnız sentetik kayıtlarla beş varlık için ağsız restore denemesi.
 
 Kullanım: python -m operations.runtime_restore_drill --report var/dogrulama/restore.json
 Üretim DATA_DIR'i okunmaz. Gerçek Telegram/uzak store bağlanmaz.
@@ -13,7 +13,6 @@ from operations.runtime_snapshot import create_snapshot, restore_snapshot
 
 
 def run_drill():
-    from ai_prompt.alarm_queue import AlarmJobStore
     import ileri_test
     from notification_delivery import DeliveryOutbox
     from state import formation_history as history, formation_identity as identity
@@ -37,28 +36,15 @@ def run_drill():
         outbox = DeliveryOutbox(owner, source)
         alert = {'stock_name': 'AUDIT', 'timeframe': '1h', 'state': 'KIRILIM_TEYITLI', 'formation_id': 'synthetic'}
         checks['outbox_reserved'] = outbox.reserve(alert)
-        queue = AlarmJobStore(source / 'ai.sqlite')
-        try:
-            checks['ai_submitted'] = queue.submit('synthetic', 'dm:synthetic', {'event': 'synthetic'})
-            queue.expire_stale_pending(1, now=10**12)
-            # Bağlantı açık ve WAL aktifken online SQLite snapshot alınır.
-            names = ['formation_identity.json', 'formation_history/AUDIT_1h.json',
-                     ileri_test.DOSYA, 'beklenti_notlari.json', 'notification_delivery.json', 'ai.sqlite']
-            create_snapshot(source, backup, names)
-            verified = restore_snapshot(backup, restored)
-        finally:
-            queue.close()
+        names = ['formation_identity.json', 'formation_history/AUDIT_1h.json',
+                 ileri_test.DOSYA, 'beklenti_notlari.json', 'notification_delivery.json']
+        create_snapshot(source, backup, names)
+        verified = restore_snapshot(backup, restored)
         checks['anchor_reader'] = identity.load_anchor('AUDIT', '1h', str(restored)) == anchor
         checks['history_reader'] = history.yukle('AUDIT', '1h', str(restored))['kayitlar']['synthetic']['sonuc'] == {'getiri': 1}
         checks['forward_reader'] = len(ileri_test.defter_yukle(data_dir=str(restored))['kayitlar']) == 1
         checks['notes_reader'] = NotDefteri(data_dir=str(restored)).getir(note['id']) == note
         checks['delivery_reader'] = DeliveryOutbox(owner, restored).status()['pending'] == 1
-        restored_queue = AlarmJobStore(restored / 'ai.sqlite')
-        try:
-            job = restored_queue.get('synthetic')
-            checks['ai_fallback_reader'] = job['state'] == 'ready' and job['error'] == 'queue_timeout'
-        finally:
-            restored_queue.close()
         # Bozuk kopya yayınlanmamalı; kaynak ve doğrulanmış restore değişmez.
         (backup / ileri_test.DOSYA).write_text('{}')
         try:

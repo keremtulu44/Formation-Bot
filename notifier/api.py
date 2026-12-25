@@ -142,11 +142,6 @@ from notifier.format_summary import (
     piyasa_snapshot,
 )
 
-def _ai_veri_notu_ekle(text: str, data: Dict) -> str:
-    note = data.get("ai_veri_notu")
-    return text + "\n\n📡 " + note if text and isinstance(note, str) and note else text
-
-
 def _serialized_dispatch(function):
     """Tek notifier'ın gate/prepare/submit kararını atomik sırala.
 
@@ -930,13 +925,7 @@ class TelegramNotifier:
             "formation_id", "break_strength", "age_bars", "band_baslangic", "upper_now",
             "lower_now", "retest_seen", "mtf_destek", "mtf_uyum", "mtf_kontrol_edildi",
             "mtf_yon_biliniyor", "domain_bolumleri", "domain_karsi", "watch_context",
-            "ai_yorum_mesaji", "ai_veri_notu")}
-        # Seçim hisse bazlı hafızayı değiştirir; DM ve public ayrı ayrı
-        # seçerse aynı olayın yorumları farklı olur. Bir kez seçip sabitle.
-        if data.get("kart_yorum_kapisi"):
-            from .format_kart import _kart_yorumu
-            yorum = _kart_yorumu(data, data.get("domain_bolumleri") or {})
-            kayit["_kart_yorum_sabit"] = yorum
+            )}
         for zaman_alani in ("bar_time", "bar_kapanis", "band_baslangic"):
             deger = data.get(zaman_alani)
             if deger is None:
@@ -1153,11 +1142,7 @@ class TelegramNotifier:
             return ""
         if state not in CONFIRMED_PUBLIC_STATES:
             return ""
-        if (config.ai_yorum_public_enabled()
-                and isinstance(kayit.get("ai_yorum_mesaji"), str)
-                and kayit["ai_yorum_mesaji"].strip()):
-            return kayit["ai_yorum_mesaji"].strip()
-        return _ai_veri_notu_ekle(_format_lifecycle_alert_kart(kayit), kayit)
+        return _format_lifecycle_alert_kart(kayit)
 
     def format_public_summary(self, aktif_formasyonlar: List[Dict], gun_ozeti: Dict = None,
                               izleme: List[Dict] = None, karne_kisa: str = "",
@@ -2072,15 +2057,6 @@ class TelegramNotifier:
         self._son_engel = None
         return True
 
-    def _ai_alarm_kuyruk_durumu(self) -> Dict:
-        """AI alarm kuyruğu/işçisi özeti (okuma hatası gönderimi etkilemez)."""
-        try:
-            from bot.ai_alarm_bridge import durum
-
-            return durum()
-        except Exception as exc:  # noqa: BLE001 - görünürlük botu düşürmesin
-            return {"aktif": False, "hata": type(exc).__name__}
-
     def gonderim_durumu(self) -> Dict:
         """Bugünün gönderim/engel özeti (/durum ve heartbeat için)."""
         return {
@@ -2141,8 +2117,6 @@ class TelegramNotifier:
             "public_state_writable": self._public_state_writable,
             "public_kuyruk_tasmasi": self.public_kuyruk_tasmasi,
             "son_public_gonderim": self.son_public_gonderim,
-            # AI alarm kuyruğu: bekleyen/çalışan/teslim bekleyen/inceleme.
-            "ai_alarm_kuyrugu": self._ai_alarm_kuyruk_durumu(),
         }
 
     def format_message(self, data: Dict) -> str:
@@ -2156,13 +2130,9 @@ class TelegramNotifier:
         if state in {"KIRILIM_DENEMESI", "BASARISIZ_KIRILIM", "FORMASYON_TAMAMLANDI"}:
             return ""
         if state in {"KIRILIM_TEYITLI", "RETEST_BASARILI", "KIRILIM_GECERSIZLESTI"}:
-            if (config.ai_yorum_dm_enabled()
-                    and isinstance(data.get("ai_yorum_mesaji"), str)
-                    and data["ai_yorum_mesaji"].strip()):
-                return data["ai_yorum_mesaji"].strip()
-            return _ai_veri_notu_ekle(_format_lifecycle_alert(
+            return _format_lifecycle_alert(
                 data, guncelleme=bool(data.get("_dm_bağlam_değişmedi"))
-            ), data)
+            )
         quality = data.get('confidence_score', 0)
         price = data.get('critical_price_level', 0)
         timestamp = data.get('timestamp', datetime.now(ISTANBUL_TZ))
@@ -3127,18 +3097,14 @@ class TelegramNotifier:
         state = data.get('state', '')
 
         message = data.get("_delivery_message") or self.format_message(data)
-        ai_mesaji_mi = bool(
-            isinstance(data.get("ai_yorum_mesaji"), str)
-            and data["ai_yorum_mesaji"].strip()
-            and message.strip() == data["ai_yorum_mesaji"].strip()
-        )
         if stock:
             from kap.runtime import kap_ipucu_ekle
-            message = kap_ipucu_ekle(
-                message,
-                stock,
-                skip_if_ai_mentions_kap=ai_mesaji_mi,
-            )
+            # İpucu duvar saatine değil olay zamanına göre: gecikmiş/kuyrukta
+            # beklemiş kartta bar kapanışından SONRAKI KAP sızmaz, kapanıştan
+            # önceki güncel KAP da yanlışlıkla "bayat" sayılmaz.
+            tetik_zamani = (data.get("bar_kapanis") or data.get("timestamp")
+                            or data.get("bar_time"))
+            message = kap_ipucu_ekle(message, stock, tetik_zamani)
         # Güvenlik: 4096 kr üzeri istek Telegram'da 400 döner ve mesaj tamamen
         # kaybolurdu. Artık sınırına kırpılır ve logda iz bırakır.
         # Telegram sınırı UTF-16 birimidir (emoji 2 sayılır); kod noktası sayımı
@@ -3147,14 +3113,13 @@ class TelegramNotifier:
             logger.warning("Alarm mesajı Telegram sınırını aştı (%d birim) → kırpıldı",
                            utf16_birim(message))
             message = _kirp(message)
-        elif not ai_mesaji_mi and TELEGRAM_ALERT_MAX_KARAKTER and len(message) > TELEGRAM_ALERT_MAX_KARAKTER:
+        elif TELEGRAM_ALERT_MAX_KARAKTER and len(message) > TELEGRAM_ALERT_MAX_KARAKTER:
             logger.warning("Alarm kartı hedefin üstünde: %s %s %s · %d kr (hedef %d)",
                            stock, timeframe, state, len(message), TELEGRAM_ALERT_MAX_KARAKTER)
-        if not ai_mesaji_mi:
-            asiyan = [satir for satir in message.splitlines() if _satir_px(satir) > (_px_butce() or 1e9)]
-            if asiyan:
-                logger.warning("Alarm kartında %d satır telefon bütçesini aşıyor (%s %s)",
-                               len(asiyan), stock, timeframe)
+        asiyan = [satir for satir in message.splitlines() if _satir_px(satir) > (_px_butce() or 1e9)]
+        if asiyan:
+            logger.warning("Alarm kartında %d satır telefon bütçesini aşıyor (%s %s)",
+                           len(asiyan), stock, timeframe)
 
         if not self.enabled:
             logger.info(f"[MOCK TELEGRAM {state}]\n{message}\n")

@@ -276,12 +276,8 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("STABIL_GERI_ALIM_ALARM", False, "Ayrı 4S Stabil güçlü geri alım alarmları (varsayılan 1 = açık)"),
         ("YENI_DOMAIN_ALARM", False, "Ayrı yeni domain alarm kanalı (varsayılan 0 = kapalı; klasik düzen)"),
         ("YENI_DOMAIN_ALARM_POLITIKA", False, "Yeni domain alarm politikası (P0/P4/P6; varsayılan P6)"),
-        ("AI_YORUM_AKTIF", False, "Alarm yerine AI yorumu gönderimi (varsayılan 1 = açık; sorunda düz kart)"),
-        ("AI_ALARM_KUYRUK_AKTIF", False, "AI alarm SQLite kuyruğu — tarama AI'ı beklemez (varsayılan 1 = açık)"),
-        ("AI_YORUM_DM", False, "DM alarmlarında AI yorumu (varsayılan 1 = açık)"),
-        ("AI_YORUM_PUBLIC", False, "Public grup/kanal alarmlarında AI yorumu (varsayılan 1 = açık)"),
-        ("AI_YORUM_MAX_BEKLEME_SN", False, "İsteğe bağlı sağlayıcı başına üst bekleme sn (0 = sınırsız)"),
-        ("AI_ITIRAZ", False, "AI alarm kartında '⚖️ En güçlü itiraz' bölümü (varsayılan 1; en fazla 2 cümle)"),
+        ("AI_YORUM_MAX_BEKLEME_SN", False, "Manuel /ai analizinde sağlayıcı başına üst bekleme sn (0 = 420 sn)"),
+        ("AI_ITIRAZ", False, "Manuel /ai v3 analizinde '⚖️ En güçlü itiraz' bölümü (varsayılan 1; en fazla 2 cümle)"),
         ("AI_WRAPPER_BASE_URL", False, "Varsayılan fixed ApiWrapper URL'si kod/Render'da; yalnız local/staging override"),
         ("AI_WRAPPER_API_KEY", False, "ApiWrapper Bearer anahtarı (yalnız sunucu ortamında)"),
         ("AI_WRAPPER_PROTOCOL", False, "ask varsayılanı (/v1/ask SSE); chat yalnız eski uyumluluk için"),
@@ -300,6 +296,8 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("KAP_TARAMA_ARALIK_SN", False, "KAP tarama aralığı, saniye (varsayılan 180)"),
         ("KAP_MAX_YAS_GUN", False, "Alarm anında kabul edilecek azami KAP bildirim yaşı, gün (varsayılan 7)"),
         ("KAP_WARMUP_ACILISTA", False, "Açılışta boş KAP arşivini son 7 günle doldur (varsayılan 1 = açık)"),
+        ("MCP_TOKEN", False, "Dış salt-okuma MCP kapısı (/mcp); tanımsızsa kapı kapalı"),
+        ("MCP_IC_PORT", False, "MCP iç sunucu localhost portu (varsayılan 18765)"),
         # --- Yahoo birincil / TV reaktif yedek (üretim zinciri) ---------------
         ("TV_YEDEK_AKTIF", False, "Yahoo boş/geçersiz dönerse tvDatafeed yedeği (varsayılan 1; 0 = Yahoo-only)"),
         ("TV_GERCEK_4S_AKTIF", False, "TV yedeği devredeyken gerçek 4s barları kullan (varsayılan 1)"),
@@ -403,8 +401,6 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     if wrapper_protocol == "ask":
         satir(OK, "AI görev modelleri: teknik ve piyasa sentezi",
               "Varsayılan deep; AI_WRAPPER_MODEL ayrı olarak genel sohbet varsayılanıdır.")
-    ai_aktif_ham = (degerler.get("AI_YORUM_AKTIF") or "1").strip().lower()
-    ai_aktif = ai_aktif_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
     tanimli_saglayicilar = []
     if wrapper_url and wrapper_key and wrapper_url.startswith(("http://", "https://")):
         tanimli_saglayicilar.append("ApiWrapper")
@@ -412,12 +408,12 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         tanimli_saglayicilar.append("Gemini#1")
     if gem2:
         tanimli_saglayicilar.append("Gemini#2")
-    if ai_aktif and tanimli_saglayicilar:
-        satir(OK, f"AI alarm zinciri hazır: {' -> '.join(tanimli_saglayicilar)} -> düz kart",
-              "Sorun çıkarsa normal teknik kart kesintisiz gönderilir.")
-    elif ai_aktif:
-        satir(WARN, "AI_YORUM_AKTIF açık ancak hiçbir AI sağlayıcı anahtarı tanımlı değil",
-              "AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar düz kart gider; ApiWrapper URL'si sabittir.")
+    if tanimli_saglayicilar:
+        satir(OK, f"AI zinciri hazır (/ai, /sohbet, /haber, /piyasa komutları): {' -> '.join(tanimli_saglayicilar)}",
+              "Alarm kartları AI ile üretilmez; alarmlar her durumda düz teknik kart olarak gider.")
+    else:
+        satir(WARN, "Hiçbir AI sağlayıcı anahtarı tanımlı değil",
+              "AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 eklenene kadar /ai, /sohbet, /haber ve /piyasa çalışmaz; alarmlar etkilenmez.")
     commentary_enabled = (degerler.get("MARKET_COMMENTARY_ENABLED") or "1").strip().lower()
     commentary_active = commentary_enabled not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}
     if commentary_active and not wrapper_key:
@@ -439,6 +435,14 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     elif kap_ham and kap_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}:
         satir(WARN, f"KAP_BAGLAM_AKTIF değeri tanınmıyor ({kap_ham})",
               "Belirsizliği önlemek için 0 veya 1 kullanın.")
+    # --- Dış MCP (salt-okuma; token yoksa kapı kapalı) -----------------------
+    if (degerler.get("MCP_TOKEN") or "").strip():
+        satir(OK, "MCP salt-okuma kapısı tanımlı (/mcp, Bearer token gerekli)",
+              "Token uzunluğu/güvenliği ve ajan erişimi burada doğrulanmaz; "
+              "kılavuz: docs/mimari/MCP_KULLANIMI.md.")
+    else:
+        satir(OK, "MCP_TOKEN tanımlı değil (opsiyonel)",
+              "/mcp yolu kapalı kalır; alarmlar ve komutlar etkilenmez.")
     # --- DM kimliği görsel kapısı (2026-10-22) -----------------------------
     # DM grafik yolu pozitif tamsayı sohbet ister; public grafik ve grup /grafik
     # ayrı hedef/yetki kapıları kullanır. Bu kontrol public teslimini kanıtlamaz.
@@ -1288,12 +1292,13 @@ def kontrol_render(url: str, test_key: str) -> None:
                     ek_ai = f"model: {ai_ist.get('gemini_model') or 'gemini-2.5-flash'}"
                     if ai_ist.get("wrapper_sogumada"):
                         ek_ai += f" · ApiWrapper soğumada ({ai_ist.get('wrapper_kalan_soguma_sn', 0)}s)"
-                    satir(OK, f"Canlı AI yorum zinciri hazır ({zincir})", ek_ai)
+                    satir(OK, f"Canlı AI zinciri hazır (/ai, /sohbet) ({zincir})", ek_ai)
                 elif ai_ist.get("aktif"):
-                    satir(WARN, "Canlıda AI_YORUM_AKTIF açık ama sağlayıcı anahtarı yok",
+                    satir(WARN, "Canlıda AI durumu tutarsız görünüyor (aktif ama hazır değil)",
                           "Render → Environment içine AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 ekleyin; ApiWrapper URL'si sabittir.")
                 else:
-                    satir(OK, "Canlıda AI yorum kapalı (AI_YORUM_AKTIF=0)", "Klasik düz alarm kartları gönderilir.")
+                    satir(WARN, "Canlıda AI sağlayıcı anahtarı yok",
+                          "Render → Environment içine AI_WRAPPER_API_KEY veya GEMINI_API_KEY_1/2 ekleyin; /ai ve /sohbet çalışmaz, alarmlar etkilenmez.")
             kap_ist = govde.get("kap_baglam") if isinstance(govde.get("kap_baglam"), dict) else None
             if isinstance(kap_ist, dict) and kap_ist.get("aktif"):
                 if kap_ist.get("son_hata"):

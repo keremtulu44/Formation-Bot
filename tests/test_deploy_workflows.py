@@ -401,7 +401,9 @@ def test_live_pins_keep_historical_manifest_but_upgrade_known_advisories():
         "pytest": "9.0.3",
     }
     # Soup Sieve, Beautiful Soup üzerinden gelen transitif bağımlılıktır.
-    assert set(live) == set(historical) | {"soupsieve"}
+    # mcp yalnız canlı MCP kapısı içindir (bot/mcp_server.py); replay
+    # manifestinde yoktur ve eski ortamı kirletmez.
+    assert set(live) == set(historical) | {"soupsieve", "mcp"}
     for package in historical.keys() - known_fixed_minimum.keys():
         assert live[package] == historical[package], package
     for package, minimum in known_fixed_minimum.items():
@@ -534,10 +536,11 @@ def test_deploy_parite_ve_guvenlik_duzeltmeleri(monkeypatch, capsys):
         srv.shutdown()
         srv.server_close()
 
-    # /health AI özetinde yazım hatası yok.
+    # /health AI özeti: alarm kuyruğu kalktı; aktif/hazır sağlayıcıya bağlı.
     ozet = ai_svc.ai_health_summary({})
-    assert "alarm_kuyruk_aktif" in ozet
-    assert "alarm_kuyrug_aktif" not in ozet
+    assert "alarm_kuyruk_aktif" not in ozet
+    assert "aktif" in ozet and "hazir" in ozet
+    assert ozet["aktif"] == ozet["hazir"] == bool(ozet["saglayicilar"])
 
     # KAP_BAGLAM_AKTIF tanımlı değilken de (varsayılan 1) modül kontrolü çalışır.
     env_mock = {

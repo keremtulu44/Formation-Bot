@@ -107,7 +107,7 @@ services:
         value: "3"
       - key: OZET_SAKIN_ADAY
         value: "5"
-      # --- AI ALARM KARTI: "⚖️ EN GÜÇLÜ İTİRAZ" ---
+      # --- MANUEL /ai ANALİZİ: "⚖️ EN GÜÇLÜ İTİRAZ" ---
       # Kurulumun neden başarısız olabileceğini yalnız domain çıktılarına
       # (hacim katılımı, OB/FVG yakınlığı, yapı yönü, stabil seviye) dayanarak
       # en fazla 2 cümleyle anlatır. 0 = bölüm yazılmaz.
@@ -237,50 +237,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY_2
         sync: false
-      # Ana alarm kartı yerine AI yorumu gönderir; sorun çıkarsa düz karta düşer.
-      - key: AI_YORUM_AKTIF
-        value: "1"
-      - key: AI_YORUM_DM
-        value: "1"
-      - key: AI_YORUM_PUBLIC
-        value: "1"
+      # Dış MCP salt-okuma kapısı (yoksa /mcp kapalı): uzun rastgele token.
+      - key: MCP_TOKEN
+        sync: false
+      # Manuel /ai analizinde sağlayıcı başına üst bekleme (sn): 0 = 420 sn.
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"
-      # --- AI ALARM KUYRUĞU (2026-12): tarama AI'yi beklemez ---
-      # Alarm işi SQLite kuyruğuna yazılır ve işçi AI'lı veya düz kartı teslim
-      # katmanına devreder; kuyruk kabulü Telegram teslimi değildir. Kuyruğa
-      # alınamazsa senkron AI/düz kart yedeği taramayı bekletebilir.
-      - key: AI_ALARM_KUYRUK_AKTIF
-        value: "1"
-      # Free planda varsayılan DATA_DIR geçicidir: disk silinirse bekleyen AI
-      # işleri ve HENÜZ gönderilmemiş kartları kaybolabilir. Kalıcı disk için
-      # tam yol burada ayarlanıp mount ve restart sürekliliği doğrulanmalıdır.
-      - key: AI_ALARM_KUYRUK_DIZINI
-        sync: false
-      - key: AI_ALARM_ESZAMANLI
-        value: "3"
-      - key: AI_ALARM_KUYRUK_BEKLEME_SN
-        value: "600"
-      - key: AI_ALARM_KUYRUK_DERINLIK
-        value: "50"
-      - key: AI_ALARM_TESLIM_TEKRAR_SN
-        value: "15"
-      # Kuyruk yolu bütçeleri (saniye): toplam 420 = 7 dk, sağlayıcı başına 420.
-      - key: AI_ALARM_TOPLAM_BUTCE_SN
-        value: "420"
-      - key: AI_ALARM_SAGLAYICI_BUTCE_SN
-        value: "420"
-      # 0 = okuma zaman aşımı toplam bütçeye eşit; Wrapper sessizlik sınırı en fazla 45 sn.
-      - key: AI_ALARM_OKUMA_SN
-        value: "0"
-      # Teslim için iş bittikten sonra ayrılan pay (işçi tavanı = 420 + 30).
-      - key: AI_ALARM_IS_PAY_SN
-        value: "30"
-      # Kuyruk kapalıysa / doluysa / yazılamıyorsa AI için senkron bütçe (tarama bu süre boyunca bekler).
-      - key: AI_ALARM_SENKRON_TOPLAM_SN
-        value: "420"
-      - key: AI_ALARM_SENKRON_SAGLAYICI_SN
-        value: "420"
       # Birincil AI API hata verdiğinde yeniden deneme soğuma süresi (saniye).
       - key: AI_WRAPPER_COOLDOWN_SN
         value: "600"

@@ -167,7 +167,6 @@ def _bildirim_sagligi() -> dict:
         "son_public_gonderim": None,
         "son_gonderme_hatasi": None,
         "public_hatasi": None,
-        "ai_alarm_kuyrugu": None,
     }
     notifier = getattr(_pkg, "_notifier_ref", None)
     if notifier is None:
@@ -209,7 +208,6 @@ def _bildirim_sagligi() -> dict:
         "son_public_gonderim": gd.get("son_public_gonderim"),
         "son_gonderme_hatasi": gd.get("son_gonderme_hatasi"),
         "public_hatasi": gd.get("public_hatasi"),
-        "ai_alarm_kuyrugu": gd.get("ai_alarm_kuyrugu"),
     })
     nedenler: list = []
     if not enabled and not public_enabled:
@@ -242,20 +240,6 @@ def _bildirim_sagligi() -> dict:
             nedenler.append("public ana kuyruk taştı")
         if gd.get("public_state_writable") is False:
             nedenler.append("public durum dosyası yazılamıyor")
-        ai_kuyruk = ozet.get("ai_alarm_kuyrugu")
-        if isinstance(ai_kuyruk, dict) and ai_kuyruk.get("aktif"):
-            depo = ai_kuyruk.get("depo")
-            if ai_kuyruk.get("hata"):
-                nedenler.append("AI alarm kuyruğu durumu okunamadı")
-            if isinstance(depo, dict) and _tam(depo.get("inceleme")):
-                nedenler.append(f"AI alarm kuyruğu inceleme: {_tam(depo['inceleme'])}")
-            if ai_kuyruk.get("calisiyor") is False:
-                nedenler.append("AI alarm işçisi durdu")
-            if ai_kuyruk.get("teslim_calisiyor") is False:
-                nedenler.append("AI alarm teslim işçisi durdu")
-            sayac = ai_kuyruk.get("sayaclar")
-            if isinstance(sayac, dict) and _tam(sayac.get("zaman_asimi")):
-                nedenler.append(f"AI alarm süre bütçesi aşımı: {_tam(sayac['zaman_asimi'])}")
         ozet["durum"] = "inceleme" if nedenler else "tamam"
     ozet["nedenler"] = nedenler
     return ozet
@@ -342,7 +326,7 @@ def _saglik_ozeti() -> dict:
         ai_istemci_ozet = ai_health_summary()
     except Exception:  # noqa: BLE001 - /health asla düşmesin
         ai_istemci_ozet = {
-            "aktif": bool(config.ai_yorum_enabled()),
+            "aktif": False,
             "hazir": False,
         }
     return {
@@ -359,6 +343,11 @@ def _saglik_ozeti() -> dict:
         "veri_saglayicilari": veri_saglayicilari,
         "kap_baglam": kap_baglam_ozet,
         "ai_istemci": ai_istemci_ozet,
+        "mcp": {
+            "aktif": bool(getattr(config, "MCP_TOKEN", "")),
+            "yol": "/mcp",
+            "mod": "salt_okuma",
+        },
         "evren": len(_pkg.ACTIVE_STOCKS),
         "son_tarama_akisi": (_pkg.last_run_stats or {}).get("flow"),
         "instance_id": _pkg.INSTANCE_ID,
@@ -921,7 +910,7 @@ def _komut_teshis(_arguman: str) -> str:
             satirlar += [
                 "",
                 "AI & KAP:",
-                f"  AI yorum: {'açık' if ai_oz.get('aktif') else 'kapalı'} ({ai_zincir})",
+                f"  AI komutları: {'açık' if ai_oz.get('aktif') else 'kapalı'} ({ai_zincir})",
                 f"  KAP bağlamı: {kap_dur}",
             ]
         except Exception as exc:  # noqa: BLE001
@@ -1264,37 +1253,6 @@ def _komut_durum(_arguman: str) -> str:
                     gosterim += f" · {dm_ozel['paused']} duraklatıldı"
                 if dm_ozel.get("available") is False:
                     gosterim += " · ⚠️ kuyruk okunamadı"
-            ai_kuyruk = gd.get("ai_alarm_kuyrugu")
-            if isinstance(ai_kuyruk, dict):
-                if ai_kuyruk.get("aktif"):
-                    depo = ai_kuyruk.get("depo") if isinstance(ai_kuyruk.get("depo"), dict) else {}
-                    sayac = ai_kuyruk.get("sayaclar") if isinstance(ai_kuyruk.get("sayaclar"), dict) else {}
-                    kopru = (ai_kuyruk.get("kopru_sayaclari")
-                             if isinstance(ai_kuyruk.get("kopru_sayaclari"), dict) else {})
-                    if ai_kuyruk.get("hata"):
-                        gosterim += "\n   ⚠️ AI alarm kuyruğu durumu okunamadı"
-                    else:
-                        gosterim += (
-                            f"\n   🤖 AI alarm kuyruğu: {depo.get('bekleyen', 0)} bekliyor · "
-                            f"{depo.get('calisan', 0)} çalışıyor · "
-                            f"{depo.get('teslim_bekleyen', 0)} teslim sırası · "
-                            f"{depo.get('inceleme', 0)} inceleme"
-                            f"\n   AI ile teslim {kopru.get('ai_ile_teslim', 0)} · "
-                            f"düz kart {kopru.get('duz_kart_teslim', 0)} · "
-                            f"süre aşımı {sayac.get('zaman_asimi', 0)} · "
-                            f"kuyruk bekleme aşımı {sayac.get('kuyruk_bekleme_asimi', 0)}"
-                        )
-                    if ai_kuyruk.get("calisiyor") is False:
-                        gosterim += "\n   ⚠️ AI alarm işçisi durdu"
-                    if ai_kuyruk.get("teslim_calisiyor") is False:
-                        gosterim += "\n   ⚠️ AI alarm teslim işçisi durdu"
-                    if ai_kuyruk.get("gecici_disk") is True:
-                        gosterim += "\n   ⚠️ kuyruk geçici diskte: redeploy bekleyen işleri silebilir"
-                    else:
-                        gosterim += ("\n   ⚠️ kuyruk diski kalıcılığı doğrulanmadı; geçici diskte "
-                                     "bekleyen işler ve henüz gönderilmemiş kartlar kaybolabilir")
-                else:
-                    gosterim += f"\n   🤖 AI alarm kuyruğu kapalı ({ai_kuyruk.get('neden') or '—'})"
             if gd.get("public_enabled"):
                 gosterim_public = (f"📣 Public: {gd.get('public_gonderilen', 0)} gönderim · "
                                    f"{gd.get('public_hatasi', 0)} hata · "
@@ -1414,29 +1372,12 @@ def _komut_durum(_arguman: str) -> str:
         ai_oz = ai_health_summary()
         if ai_oz.get("aktif"):
             saglayicilar = " → ".join(ai_oz.get("saglayicilar") or []) or "yapılandırılmamış"
-            hedefler = "/".join(
-                k for k, acik in (("DM", ai_oz.get("dm_aktif")), ("Public", ai_oz.get("public_aktif"))) if acik
-            ) or "hedef kapalı"
-            ai_parcalar = [f"🤖 AI yorum: açık ({hedefler} · {saglayicilar})"]
+            ai_parcalar = [f"🤖 AI komutları: açık (/ai · /sohbet · /haber · /piyasa · {saglayicilar})"]
             if ai_oz.get("wrapper_sogumada"):
                 ai_parcalar.append(f"wrapper soğumada {ai_oz.get('wrapper_kalan_soguma_sn', 0)} sn")
-            oturum = ai_oz.get("alarm_sonuclari_oturum") or {}
-            if oturum:
-                ok_n = int(oturum.get("ok") or 0)
-                yedek_n = sum(int(v or 0) for k, v in oturum.items() if k != "ok")
-                ai_parcalar.append(f"oturum {ok_n} ok / {yedek_n} düz kart")
-                nedenler = {"stale_or_unknown_data": "veri tazeliği", "all_providers_failed": "sağlayıcı",
-                            "validation_failed": "yanıt doğrulama", "packet_error": "veri paketi",
-                            "client_error": "istemci", "prompt_error": "prompt", "no_providers": "sağlayıcı yok",
-                            "insufficient_1h": "1s veri eksik", "disabled": "kapalı", "no_target": "hedef kapalı",
-                            "not_configured": "yapılandırma", "format_error": "kart biçimi", "other": "diğer"}
-                detay = [f"{nedenler[k]} {int(v)}" for k, v in oturum.items()
-                         if k in nedenler and int(v or 0) > 0]
-                if detay:
-                    ai_parcalar.append("neden: " + ", ".join(detay))
             satirlar.append(" · ".join(ai_parcalar))
         else:
-            satirlar.append("🤖 AI yorum: kapalı")
+            satirlar.append("🤖 AI komutları: kapalı (sağlayıcı anahtarı yok)")
     except Exception as exc:  # noqa: BLE001 - /durum asla çökmesin
         _pkg.logger.debug("AI durumu okunamadı: %s", exc)
     try:

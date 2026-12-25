@@ -59,7 +59,6 @@ from notifier.util import (
     _ENGEL_SAYACLAR,
     _FORMATION_ALERT_MUHR_TTL_SAAT,
     _KART_AYLAR,
-    _KART_MAKS_SATIR,
     _KART_OLAY,
     _KART_OLAY_KISA,
     _KART_UST_TF,
@@ -113,18 +112,6 @@ def _mtf_kontrol_edildi(data: Dict) -> bool:
     if kontrol is not None:
         return bool(kontrol)
     return data.get("mtf_destek") is not None or data.get("mtf_uyum") is not None
-
-
-def _kart_yorumu(data: Dict, bolumler: Dict) -> Dict:
-    """Bir olayın yorumunu bir kez seç; DM, grup ve tekrar denemeleri paylaşsın."""
-    sabit = data.get("_kart_yorum_sabit")
-    if isinstance(sabit, dict):
-        return sabit
-    from . import kart_yorum
-    sonuc = kart_yorum.sec(data, bolumler)
-    if data.get("kart_yorum_kapisi"):
-        data["_kart_yorum_sabit"] = sonuc
-    return sonuc
 
 
 def _mum_damgasi_ekle(lines: List[str], stamp: str) -> None:
@@ -318,7 +305,7 @@ def _format_lifecycle_alert_kart(data: Dict, *, guncelleme: bool = False) -> str
 
 def _format_lifecycle_alert_kart_sade(data: Dict, *,
                                       guncelleme: bool = False) -> str:
-    """Sade kart (GÖRSEL-9): 7 blok, blok arası bir boş satır, girinti yok.
+    """Sade kart (GÖRSEL-9 → B dengesi): bloklar, blok arası bir boş satır, girinti yok.
 
     Tarihçe:
       * GÖRSEL-7 (15 Eki) kartı 40-45 satırdan 8-11 satıra indirdi, fazla kırptı.
@@ -330,22 +317,19 @@ def _format_lifecycle_alert_kart_sade(data: Dict, *,
           1 OLAY     — ne oldu (kimlik, formasyon, mum, kapanış/sınır)
           2 ÖNÜNDE   — kırılımın önündeki canlı bölge, kalite, bant yaşı
           3 YAPI     — kısa vadeli yön ve geri çekilme; yapı uyuyor mu
-          4 ÖLÇÜ     — arşivde bu kurulum nasıl bitti (`◇`, en çok 3 satır)
-          5 KATILIM  — hacim
-          6 SINIR    — karşı işaret ve `· bozulur` eşiği
-          7 CTA      — yasal uyarı
+          4 KATILIM  — hacim
+          5 SINIR    — karşı işaret ve `· bozulur` eşiği
+          6 CTA      — yasal uyarı
 
     `/tara` satırı karttan ÇIKTI (kullanıcı kararı 2026-10-22): komut çalışmaya
-    devam eder, ama her alarmın altında tekrar etmez. Boşalan yer ölçüm dipnotuna
-    gitti (`· geçmiş davranış, kazanç değil`) — kartın en yanlış anlaşılacak
-    satırı `◇` oranlarıdır ("%76 kazanç" diye okunuyordu).
+    devam eder, ama her alarmın altında tekrar etmez.
 
-    Tavan `_KART_MAKS_SATIR` (20, boş satırlar hariç); aşılırsa isteğe bağlı
-    ekler en düşük öncelikten düşer, çekirdek satır düşmez.
+    ÖLÇÜ ve kart-yorum blokları KALDIRILDI (2026-12-25, B dengesi): kart
+    yalnız ne olduğunu anlatır; arşiv oranı / araştırma yorumu basılmaz.
 
     TEK ÇIKTI (2026-10-22, akşam): grup mesajı DM kartının **birebir aynısıdır**
     (kullanıcı: *"gelişme olmamalı, DM ile aynı olmalı"*). Bu yüzden ayrı bir
-    `public` varyantı yok: aynı fonksiyon, aynı satırlar, aynı ölçü sayısı (3).
+    `public` varyantı yok: aynı fonksiyon, aynı satırlar.
     Grup toplu bülten basmaz; her olay kendi mesajında gider.
     """
     stock = str(data.get("stock_name") or "Bilinmiyor").upper()
@@ -373,17 +357,6 @@ def _format_lifecycle_alert_kart_sade(data: Dict, *,
     kapanis = _sayı(close)
     esik, yon_eki = _kart_esik(data, yon)
     bolumler = data.get("domain_bolumleri")
-
-    # ── YORUM KATMANI (S01–S32 araştırma kapısı) ─────────────────────────────
-    # Kapı koşulu açılırsa ◇ satırı gelir; kapı yoksa hiçbir şey yazılmaz ve
-    # eski kart birebir sürer. `notifier/kart_yorum` içinde yalnız yorum
-    # YAZILIR (yeni ölçüm yok, sayı uydurulmaz); kod/n logdadır.
-    yorum: Dict = {}
-    try:
-        yorum = _kart_yorumu(data, bolumler)
-    except Exception:  # noqa: BLE001 — yorum katmanı kartı düşürmez
-        import logging as _logging
-        _logging.getLogger(__name__).exception("kart yorumu hesaplanamadı")
 
     bloklar: List[List[str]] = []
 
@@ -507,29 +480,7 @@ def _format_lifecycle_alert_kart_sade(data: Dict, *,
     if blok:
         bloklar.append(blok)
 
-    # ── BLOK 4 · ÖLÇÜ (arşiv; en çok 3 satır) ────────────────────────────────
-    # Yorum ◇'ları ÖLÇÜ'nün yerine geçer (yeni soru seti = yeni kaynak);
-    # kapı yoksa (`yorum` boş) arşiv ölçüm satırları aynen sürer.
-    yorum_satirlari = list(yorum.get("yorum") or [])
-    olcum = yorum_satirlari if yorum_satirlari else (
-        list(bolumler.get("olcum") or []) if isinstance(bolumler, dict) else [])
-    if olcum:
-        blok = []
-        # Kart 3 ölçü satırı taşır — grup mesajı da AYNI (DM ile birebir).
-        # Beklenti hükmü açıksa (TELEGRAM_KART_TAHMIN) hüküm + sayaç satırları
-        # ölçüm satırlarının önüne gelir; `olcum` listesi zaten o sırayla üretilir.
-        for satir in olcum[:3]:
-            _satir(blok, str(satir))
-        # Ölçüm dipnotu: oran "kazanç" diye okunmasın. Kullanıcı (2026-10-23):
-        # "geçmiş davranış, kazanç değil" geçmişte bir ÖNERİ olduğu gibi
-        # okunuyordu; iki satır açık yazılır (tek satır 330 px, bütçe 283).
-        # Kullanıcı (2026-10-23): iki satır bölünmesin, tek satır olsun. Tam
-        # hâli (`· oran geçmiş davranıştır, kazanç değildir`) 330 px; bütçe
-        # 262,8. Kırpma yok, sözcük ekonomisi: iki yargı da korunur.
-        _satir(blok, "geçmiş davranıştır, kazanç değil")
-        bloklar.append(blok)
-
-    # ── BLOK 5 · KATILIM ─────────────────────────────────────────────────────
+    # ── BLOK 4 · KATILIM ─────────────────────────────────────────────────────
     hacim = list(bolumler.get("hacim") or []) if isinstance(bolumler, dict) else []
     blok = []
     for satir in hacim[:2]:
@@ -537,17 +488,7 @@ def _format_lifecycle_alert_kart_sade(data: Dict, *,
     if blok:
         bloklar.append(blok)
 
-    # ── DİKKAT (yorum katmanı; her kartta en fazla 1) ────────────────────────
-    # ÖNÜNDE/SINIR arası; kapı yoksa blok hiç oluşmaz. Tam cümle yazılır;
-    # `_satir` sarar (karakter sınırı yok, metin eksilmez). Tavan döngüsü
-    # ◇ bloklarına dokunur; bu blok dokunulmaz.
-    dikkat_satiri = str(yorum.get("dikkat") or "")
-    if dikkat_satiri:
-        blok = []
-        _satir(blok, dikkat_satiri)
-        bloklar.append(blok)
-
-    # ── BLOK 6 · SINIR ───────────────────────────────────────────────────────
+    # ── BLOK 5 · SINIR ───────────────────────────────────────────────────────
     blok = []
     karsi = [str(x) for x in (data.get("domain_karsi") or []) if str(x).strip()]
     if karsi:
@@ -604,40 +545,7 @@ def _format_lifecycle_alert_kart_sade(data: Dict, *,
     if blok:
         bloklar.append(blok)
 
-    # ── satır tavanı ────────────────────────────────────────────────────────
-    # Daralma/temas 2026-10-23'te çekirdek satır oldu (bant satırına katıldı),
-    # bu yüzden "yer varsa ekle" havuzu kalmadı. Tavan artık ölçü bloğunun
-    # altından düşürür: sıra → en son ölçü satırı, sonra göreli güç.
-    icerik = sum(len(b) for b in bloklar)
-    while icerik > _KART_MAKS_SATIR:
-        for blok_ in reversed(bloklar):
-            if len(blok_) > 1 and str(blok_[0]).startswith("◇"):
-                # Düşme birimi: EN SON ◇ satırı + onun girintili devam
-                # parçaları (sarmalın yarısını kesmek metin kaybı olurdu).
-                # Dipnot (`geçmiş davranıştır…`) KORUNUR: yorum satırlarının
-                # da zorunlu uyarısıdır. Yalnız ◇1+dipnot kaldıysa bloğa
-                # dokunulmaz; arayış başka bloklara geçer (tavan esnetilir).
-                son_i = None
-                for i, x in enumerate(blok_):
-                    if str(x).startswith("◇"):
-                        son_i = i
-                if son_i is None:
-                    continue
-                k = son_i + 1
-                while (k < len(blok_)
-                       and (str(blok_[k]).startswith("◇")
-                            or str(blok_[k]).startswith("   "))):
-                    k += 1
-                if k == len(blok_) and son_i == 0:
-                    continue  # dipnot hariç blok biterdi → bu bloğu atla
-                adim = k - son_i
-                del blok_[son_i:k]
-                icerik -= adim
-                break
-        else:
-            break
-
-    # ── BLOK 7 · CTA ─────────────────────────────────────────────────────────
+    # ── BLOK 6 · CTA ─────────────────────────────────────────────────────────
     bloklar.append(["• yatırım tavsiyesi değildir"])
 
     # Bloklar arası TEK boş satır; boş satır satır tavanına sayılmaz.

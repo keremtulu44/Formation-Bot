@@ -11,7 +11,6 @@ from .commentary import (
     API_MIN_WORDS,
     is_explicit_refusal,
     parse_ai_response,
-    parse_alarm_ai_response,
 )
 from .providers.types import AIAttemptRecord, AIAskResult, AIProviderClient
 from .providers.support import (
@@ -440,11 +439,8 @@ class AIClientRouter:
         read_timeout: float | None = None,
         reserve_fallback_time: bool = False,
         accept_unstructured: bool = False,
-        alarm_output: bool = False,
     ) -> dict[str, Any]:
         """`build_api_prompt()` çıktısını gönderir; doğrulama başarısızsa sıradaki yedek sağlayıcıyı dener."""
-        if alarm_output and accept_unstructured:
-            raise ValueError("Canlı alarm çıktısında yapısız yanıt kabul edilemez")
         usr_prompt = str(bundle["user"])
         sys_prompt = str(bundle.get("system") or "") or None
         allowed_levels = bundle.get("allowed_levels")
@@ -555,21 +551,12 @@ class AIClientRouter:
                 continue
 
             self._clear_cooldown(provider)
-            if alarm_output:
-                metadata = bundle.get("metadata") if isinstance(bundle.get("metadata"), Mapping) else {}
-                parsed = parse_alarm_ai_response(
-                    text,
-                    allowed_levels=allowed_levels,
-                    close_values=close_values,
-                    allow_kap_section=bool(metadata.get("kap_rules_included")),
-                )
-            else:
-                parsed = parse_ai_response(
-                    text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
-                    allowed_levels=allowed_levels,
-                    close_values=close_values,
-                    accept_unstructured=accept_unstructured,
-                )
+            parsed = parse_ai_response(
+                text, min_words=min_words, max_words=max_words, itiraz_izinli=itiraz_izinli,
+                allowed_levels=allowed_levels,
+                close_values=close_values,
+                accept_unstructured=accept_unstructured,
+            )
             last_parsed = parsed
 
             if parsed["ok_for_telegram"] and not (accept_unstructured and is_explicit_refusal(text)):

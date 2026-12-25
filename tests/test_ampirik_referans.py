@@ -289,7 +289,7 @@ def test_olcum_hatasi_alarmi_dusurmez():
     assert not [s for s in satirlar if s.startswith(" ")], satirlar
 
 
-def test_kart_olcum_satirini_basar():
+def test_kart_olcum_satirini_basmaz_b_dengesi():
     payload = {
         "stock_name": "SISE", "timeframe": "4h", "state": "KIRILIM_TEYITLI",
         "pattern_name": "Yükselen Üçgen", "break_dir": 1, "break_price": 39.26,
@@ -302,7 +302,10 @@ def test_kart_olcum_satirini_basar():
         },
     }
     satirlar = notifier._format_lifecycle_alert_kart(payload).splitlines()
-    assert "◇ rol uyumlu %80 n15724" in satirlar
+    # B dengesi: arşiv ölçümü (`olcum` bölümü) sade karta basılmaz; bölüm
+    # üretimi (`domain_bolumleri`) sürer, kart yalnız ne olduğunu anlatır.
+    assert "◇ rol uyumlu %80 n15724" not in satirlar
+    assert not [s for s in satirlar if s.startswith("◇")]
     # Ölçüm tavanı: kart `_KART_MAKS_SATIR`ı geçmez ve hiçbir satır px bütçesini
     # aşmaz (satır sayısı tasarım hedefi değil, ölçülen sınırdır).
     assert len(satirlar) <= notifier._KART_MAKS_SATIR, satirlar

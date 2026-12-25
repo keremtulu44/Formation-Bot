@@ -442,19 +442,6 @@ def main_loop():
     if not _pkg._shutdown_requested and notifier.public_enabled:
         notifier.check_public_connection()
 
-    # AI alarm kuyruğu: tarama AI'ı beklemez; işçi AI'ı çalıştırıp kartı teslim
-    # katmanına devreder. Başlatılamazsa senkron AI/düz kart yedeği kullanılır.
-    if not _pkg._shutdown_requested:
-        try:
-            from bot.ai_alarm_bridge import baslat as ai_alarm_kuyrugunu_baslat
-
-            if not ai_alarm_kuyrugunu_baslat(notifier):
-                _pkg.logger.warning(
-                    "AI alarm kuyruğu devre dışı/başlatılamadı; senkron AI/düz kart yedeği kullanılacak"
-                )
-        except Exception as exc:  # noqa: BLE001 - açılışı bozmasın
-            _pkg.logger.warning("AI alarm kuyruğu başlatılamadı (%s); senkron yedek yolu", type(exc).__name__)
-
     # Telegram komut menüsü + mesaj kutusu yanındaki menü düğmesi: tanım
     # acilis_metinleri.py'dedir; açılışta fark varsa yazılır. Arka planda ve
     # hata yutularak çalışır (TELEGRAM_KOMUT_MENUSU_OTO=0 ile kapatılır).
@@ -515,6 +502,16 @@ def main_loop():
             _kap_runner = None
             setattr(_pkg, "_kap_runner_ref", None)
             _pkg.logger.warning("KAP arka plan toplayıcısı başlatılamadı: %s", kap_err)
+
+    # MCP iç sunucusu: yalnız MCP_TOKEN tanımlıysa başlar (salt-okuma;
+    # dış kapı health_server proxy'sidir). Arıza botu durdurmaz.
+    if not _pkg._shutdown_requested and config.mcp_enabled():
+        try:
+            from bot.mcp_server import start_mcp_server
+
+            start_mcp_server()
+        except Exception as mcp_err:  # noqa: BLE001
+            _pkg.logger.warning("MCP sunucusu başlatılamadı: %s", mcp_err)
     
     # İlk kurulum/preload de aynı hız sınırını kullanır; boş 1H cache'ler seri çekilir.
     _pkg.logger.info(
@@ -1322,16 +1319,16 @@ def main_loop():
             _kap_runner.stop()
     except Exception as e:
         _pkg.logger.warning(f"KAP arka plan toplayıcısı kapatılamadı: {e}")
+    try:
+        from bot.mcp_server import stop_mcp_server
+
+        stop_mcp_server()
+    except Exception as e:  # noqa: BLE001 - kapanışta sorun çıkarma
+        _pkg.logger.debug("MCP sunucusu kapatılamadı: %s", e)
     finally:
         # Timeout ile hâlâ çalışan işçinin sahiplik referansını kaybetme.
         if _kap_runner is None or not getattr(_kap_runner, "is_running", False):
             setattr(_pkg, "_kap_runner_ref", None)
-    try:
-        from bot.ai_alarm_bridge import durdur as ai_alarm_kuyrugunu_durdur
-
-        ai_alarm_kuyrugunu_durdur()
-    except Exception as e:
-        _pkg.logger.warning("AI alarm kuyruğu kapatılamadı: %s", e)
     try:
         from ai_prompt.service import reset_shared_live_router
 

@@ -56,11 +56,6 @@ def cleanup_failed_start(context):
         else:
             setattr(context, name, None)
     setattr(context, "_telegram_update_processor_ref", None)
-    try:
-        from bot.ai_alarm_bridge import durdur
-        durdur()
-    except Exception as exc:  # noqa: BLE001
-        context.logger.error("AI başlangıç temizliği başarısız: %s", type(exc).__name__)
 
 
 MAIN_RUNTIME = RuntimeGate()

@@ -1,5 +1,5 @@
-"""End-to-end live integration tests for AI alarm replacement, ApiWrapper cooldown protection,
-fallback to plain card, unified /ai DM command, /health summary, and Render/deploy_check parity.
+"""End-to-end live integration tests for the manual /ai command, ApiWrapper cooldown protection,
+plain alarm cards, /health summary, and Render/deploy_check parity.
 """
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ from ai_prompt import (
     ApiWrapperClient,
     GeminiFreeClient,
     ai_health_summary,
-    enrich_alarm_with_ai,
     run_manual_ai_analysis,
 )
 from bot.domain_alarm_service import DomainAlarmCandidate, dispatch_domain_alarm_candidates
@@ -28,7 +27,7 @@ from notifier import TelegramNotifier
 from telegram_commands import ArkaPlanYaniti
 
 
-#: alarm_focus_v1 sözleşmesi: kısa, olay-bağlamı odaklı iki bölüm; KAP/MALİ yalnızca doğrulanmışsa eklenir.
+#: v3 sözleşmesi: 140 kelime üst sınırını aşan yanıt reddedilir (OVERLONG_AI_REPLY).
 OVERLONG_AI_REPLY = (
     "🧭 KARAR\n"
     + " ".join(["kırılım"] * 70)
@@ -186,84 +185,8 @@ def _make_test_notifier(tmp_path, monkeypatch) -> TelegramNotifier:
     return n
 
 
-def test_alarm_replaced_by_contextual_ai_card_on_dm_and_public(tmp_path, monkeypatch):
-    df_1h = _load_bimas_1h_frame()
-    alert = _sample_alert_data()
-    router = _mock_router_fallback_to_gemini2()
-
-    ok = enrich_alarm_with_ai(
-        alert,
-        df_1h=df_1h,
-        as_of="2026-09-25 18:05+03:00",
-        router=router,
-    )
-    assert ok is True
-    assert alert["ai_yorum_saglayici"] == "gemini_free_2"
-    # ApiWrapper problem döndürdüğü için router üzerinde soğuma (cooldown) aktifleşmiş olmalı!
-    assert router.cooldown_status().get("api_wrapper", 0) > 0
-
-    notifier = _make_test_notifier(tmp_path, monkeypatch)
-    dm_text = notifier.format_message(alert)
-    pub_text = notifier.format_public_tekil(alert)
-
-    assert dm_text == pub_text
-    assert dm_text.startswith("🤖 BIMAS · 4 saat · Simetrik Üçgen (Kırılım Teyitli ↑)")
-    assert "🧠 BAĞLAM" in dm_text
-    assert "⚠️ İZLENECEK" in dm_text
-    assert "🧭 KARAR" not in dm_text
-    # Alarm yorumu düz paragraf olarak kalır; madde listesine zorlanmaz.
-    assert "\n• " not in dm_text
-    assert "Mevcut durum" not in dm_text and "Replay notu" not in dm_text
-    assert "AI_SONUC" not in dm_text
-
-    notifier._delivery.now = lambda: datetime(2026, 9, 25, 18, 5, tzinfo=config.ISTANBUL_TZ)
-    queued = notifier.public_kuyruk(dict(alert))
-    assert queued is True
-    assert notifier._public_kuyruk[-1]["ai_yorum_mesaji"] == alert["ai_yorum_mesaji"]
-
-
-def test_alarm_falls_back_to_plain_card_when_all_ai_providers_fail_or_invalid_reply(tmp_path, monkeypatch):
-    df_1h = _load_bimas_1h_frame()
-    notifier = _make_test_notifier(tmp_path, monkeypatch)
-
-    alert_fail = _sample_alert_data()
-    ok_fail = enrich_alarm_with_ai(
-        alert_fail,
-        df_1h=df_1h,
-        as_of="2026-09-25 18:05+03:00",
-        router=_mock_router_all_fail(),
-    )
-    assert ok_fail is False
-    assert "ai_yorum_mesaji" not in alert_fail
-    dm_plain = notifier.format_message(alert_fail)
-    pub_plain = notifier.format_public_tekil(alert_fail)
-    assert "BIMAS" in dm_plain and "🤖 BIMAS" not in dm_plain
-    assert "BIMAS" in pub_plain and "🤖 BIMAS" not in pub_plain
-
-    bad_router = AIClientRouter([
-        ApiWrapperClient(
-            "https://wrap.example.test",
-            "k",
-            transport=httpx.MockTransport(
-                lambda req: httpx.Response(200, text='data: {"status":"done","text":"bozuk yanit"}\n')
-            ),
-        ),
-    ])
-    alert_bad = _sample_alert_data()
-    ok_bad = enrich_alarm_with_ai(
-        alert_bad,
-        df_1h=df_1h,
-        as_of="2026-09-25 18:05+03:00",
-        router=bad_router,
-    )
-    assert ok_bad is False
-    assert "bozuk yanit" not in alert_bad.get("ai_yorum_mesaji", "")
-    assert "🤖 BIMAS" not in notifier.format_message(alert_bad)
-
-
-def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_path, monkeypatch):
-    df_1h = _load_bimas_1h_frame()
-    frames_map = {"BIMAS": (df_1h, None, pd.Timestamp("2026-09-25 18:05+03:00"))}
+def test_stabil_and_domain_single_cards_are_plain_without_ai_calls(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "KAP_BAGLAM_AKTIF", False)
     sent_dm: list[str] = []
     sent_pub: list[str] = []
 
@@ -302,15 +225,11 @@ def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_pat
         card_lines=("Stabil destek üstünde",),
     )
     dispatch_stabil_scan_candidates(
-        [st_cand],
-        _DummyNotifier(),
-        state_path=str(tmp_path / "stabil_state.json"),
-        frames_by_symbol=frames_map,
-        router=_mock_router_wrapper_ok(VALID_ALARM_AI_REPLY),
+        [st_cand], _DummyNotifier(), state_path=str(tmp_path / "stabil_state.json"),
     )
-    assert len(sent_dm) == 1 and sent_dm[0].startswith("🤖 BIMAS · 4 saat")
-    assert "🧠 BAĞLAM" in sent_dm[0] and "⚠️ İZLENECEK" in sent_dm[0]
-    assert len(sent_pub) == 1 and sent_pub[0] == sent_dm[0]
+    assert len(sent_dm) == 1 and sent_dm[0].startswith("🟢 BIMAS")
+    assert len(sent_pub) == 1 and sent_pub[0].startswith("🟢 BIMAS")
+    assert "🤖" not in sent_dm[0] and "🤖" not in sent_pub[0]
 
     sent_dm.clear()
     sent_pub.clear()
@@ -335,13 +254,10 @@ def test_stabil_and_domain_single_cards_use_ai_or_fallback_to_plain_card(tmp_pat
         rank_score=7.5,
     )
     dispatch_domain_alarm_candidates(
-        [dom_cand],
-        _DummyNotifier(),
-        state_path=str(tmp_path / "domain_state.json"),
-        frames_by_symbol=frames_map,
-        router=_mock_router_all_fail(),
+        [dom_cand], _DummyNotifier(), state_path=str(tmp_path / "domain_state.json"),
     )
-    assert len(sent_dm) == 1 and "BIMAS" in sent_dm[0] and "🤖 BIMAS" not in sent_dm[0]
+    assert len(sent_dm) == 1 and "BIMAS" in sent_dm[0] and not sent_dm[0].startswith("🤖")
+    assert len(sent_pub) == 1 and "BIMAS" in sent_pub[0]
 
 
 def test_dm_ai_command_matches_alarm_format_and_rejects_public_group(monkeypatch):
@@ -405,9 +321,6 @@ def test_health_and_render_yaml_and_deploy_check_env_parity(monkeypatch, capsys)
     assert env_map["AI_WRAPPER_COOLDOWN_SN"]["value"] == "600"
     assert env_map["GEMINI_MODEL"]["value"] == "gemini-2.5-flash"
     for on_key in (
-        "AI_YORUM_AKTIF",
-        "AI_YORUM_DM",
-        "AI_YORUM_PUBLIC",
         "KAP_BAGLAM_AKTIF",
         "KAP_WARMUP_ACILISTA",
     ):
@@ -437,7 +350,7 @@ def test_health_and_render_yaml_and_deploy_check_env_parity(monkeypatch, capsys)
     monkeypatch.setattr(deploy_check, "env_degeri", lambda name, _dosya: env.get(name, ""))
     deploy_check.kontrol_env({}, canli_mod=False)
     out = capsys.readouterr().out
-    assert "AI alarm zinciri hazır: ApiWrapper -> Gemini#1 -> Gemini#2 -> düz kart" in out
+    assert "AI zinciri hazır (/ai, /sohbet, /haber, /piyasa komutları): ApiWrapper -> Gemini#1 -> Gemini#2" in out
     assert "TOP_SECRET" not in out
 
 
@@ -537,87 +450,6 @@ def test_alarm_triggering_audit_prevents_wasted_ai_calls_on_blocked_targets(tmp_
     assert notifier._public_kurtar(inval_data, lambda: prep_calls.__setitem__("n", prep_calls["n"] + 1)) is False
     assert prep_calls["n"] == 1
 
-    df_1h = _load_bimas_1h_frame()
-    frames_map = {"BIMAS": (df_1h, None, pd.Timestamp("2026-09-25 18:05+03:00"))}
-    ai_calls = {"n": 0}
-
-    def _fail_if_called(request: httpx.Request) -> httpx.Response:
-        ai_calls["n"] += 1
-        return httpx.Response(500)
-
-    router_spy = AIClientRouter([
-        ApiWrapperClient("https://wrap.example.test", "secret", transport=httpx.MockTransport(_fail_if_called)),
-    ])
-
-    class _DisabledNotifier:
-        enabled = False
-        public_enabled = False
-
-        def send_text(self, text):
-            return False, "disabled"
-
-        def send_to_public(self, text):
-            return False
-
-    beh = SimpleNamespace(
-        reclaim_kind="intrabar_sweep_reclaim",
-        rank_score=9.5,
-        support_level=390.0,
-        close_price=421.5,
-        dist_atr=0.8,
-        touch_count=3,
-        unchanged_days=12,
-        reclaim_bars_ago=0,
-        momentum_kind=None,
-        vol_ratio=1.6,
-    )
-    st_cand = StabilAlarmCandidate(
-        symbol="BIMAS",
-        bar_open_ts="2026-09-25T14:00:00+03:00",
-        bar_close_ts="2026-09-25T18:00:00+03:00",
-        bar_label="25 Eyl 14:00–18:00",
-        close_price=421.5,
-        support_level=390.0,
-        behavior=beh,
-        card_lines=("Stabil destek üstünde",),
-    )
-    dispatch_stabil_scan_candidates(
-        [st_cand],
-        _DisabledNotifier(),
-        state_path=str(tmp_path / "stabil_disabled.json"),
-        frames_by_symbol=frames_map,
-        router=router_spy,
-    )
-    dom_cand = DomainAlarmCandidate(
-        symbol="BIMAS",
-        timeframe="4h",
-        bar_open="2026-09-25T14:00:00+03:00",
-        bar_close="2026-09-25T18:00:00+03:00",
-        bar_label="25 Eyl 14:00–18:00",
-        bar_index=100,
-        close_price=421.5,
-        support_level=390.0,
-        dist_atr=0.8,
-        relation="destek üstünde",
-        reasons=("BOS ↑",),
-        volume_rvol=1.4,
-        volume_tier=None,
-        volume_source="OK",
-        data_quality="OK",
-        card_lines=("Stabil destek üstünde",),
-        rank_score=7.5,
-    )
-    monkeypatch.setattr(config, "YENI_DOMAIN_ALARM", True)
-    dispatch_domain_alarm_candidates(
-        [dom_cand],
-        _DisabledNotifier(),
-        state_path=str(tmp_path / "domain_disabled.json"),
-        frames_by_symbol=frames_map,
-        router=router_spy,
-    )
-    assert ai_calls["n"] == 0
-
-
 def test_tree_wiring_trigger_fields_dm_locks_refresh_and_durum(monkeypatch):
     from ai_prompt.api_messages import build_api_prompt
     from ai_prompt.builder import build_from_frames
@@ -697,12 +529,11 @@ def test_tree_wiring_trigger_fields_dm_locks_refresh_and_durum(monkeypatch):
     assert ("BIMAS", "1h") in yenilenen
     assert sent == ["OK:BIMAS:4h"]
 
-    # 4) /durum çıktısında AI yorum ve /ai kısayolu görünür
-    monkeypatch.setattr(config, "AI_YORUM_AKTIF", True)
-    monkeypatch.setattr(config, "AI_YORUM_DM", True)
-    monkeypatch.setattr(config, "GEMINI_API_KEY_1", "k1")
+    # 4) /durum çıktısında AI komut durumu ve /ai kısayolu görünür
+    monkeypatch.setenv("AI_WRAPPER_API_KEY", "k1")
+    monkeypatch.setenv("GEMINI_API_KEY_1", "k1")
     durum_metni = _komut_durum("")
-    assert "🤖 AI yorum: açık" in durum_metni
+    assert "🤖 AI komutları: açık" in durum_metni
     assert "/ai [HISSE]" in durum_metni
 
     # 5) deploy_check.kontrol_render canlı /health JSON'undaki ai_istemci + kap_baglam alanlarını doğrular
@@ -745,7 +576,7 @@ def test_tree_wiring_trigger_fields_dm_locks_refresh_and_durum(monkeypatch):
     deploy_check.kontrol_render("https://formation-bot.onrender.com", "")
     basliklar = " | ".join(b for _, b, _ in out_buf)
     detaylar = " | ".join(d for _, _, d in out_buf)
-    assert "Canlı AI yorum zinciri hazır (api_wrapper -> gemini_1 -> gemini_2)" in basliklar
+    assert "Canlı AI zinciri hazır (/ai, /sohbet) (api_wrapper -> gemini_1 -> gemini_2)" in basliklar
     assert "ApiWrapper soğumada (420s)" in detaylar
     assert "Canlı KAP arka plan toplayıcısı çalışıyor" in basliklar
 
@@ -769,33 +600,27 @@ def test_ai_command_explains_default_and_rejects_extra_arguments(monkeypatch):
     assert "Kullanım:" in main_mod._komut_ai("THYAO 1g fazladan")
 
 
-def test_unstructured_alarm_reply_is_rejected_but_manual_reply_remains_supported(monkeypatch):
+def test_unstructured_manual_reply_remains_supported(monkeypatch):
     from ai_prompt import service
     from ai_prompt.client import AIClientRouter, ApiWrapperClient, GeminiFreeClient
 
     reply = "Fiyat destek bölgesinde; hacim zayıf. Direnç üzerindeki kapanış takip edilmeli."
     seen = []
+
     def wrapper(req):
         seen.append("wrapper")
         return httpx.Response(200, text='data: ' + json.dumps({"status": "done", "text": reply}) + '\n\n')
-    def gemini(req):
-        seen.append("gemini")
-        return httpx.Response(500)
+
     router = AIClientRouter([
         ApiWrapperClient("https://wrap.example.test", "key", transport=httpx.MockTransport(wrapper)),
-        GeminiFreeClient("key", transport=httpx.MockTransport(gemini)),
+        GeminiFreeClient("key", transport=httpx.MockTransport(lambda req: httpx.Response(500))),
     ])
-    df = _load_bimas_1h_frame()
-    alert = _sample_alert_data()
-    assert enrich_alarm_with_ai(alert, df_1h=df, as_of="2026-09-25 18:05+03:00", router=router) is False
-    assert reply not in alert.get("ai_yorum_mesaji", "")
-    assert seen == ["wrapper", "gemini"]
     from ai_prompt import build_from_local_cache
     monkeypatch.setattr(service, "build_from_local_cache", lambda *args, **kwargs: build_from_local_cache(
         "BIMAS", as_of="2026-09-25 18:05+03:00", main_tf="4h", render_charts=False))
     result = service.run_manual_ai_analysis("BIMAS", router=router)
     assert reply in result
-    assert seen == ["wrapper", "gemini", "wrapper"]
+    assert seen == ["wrapper"]
 
 
 def test_explicit_wrapper_refusal_uses_gemini_and_preserves_answer():

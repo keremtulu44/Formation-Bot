@@ -4,6 +4,10 @@
 
 **Dosya ve veri nitelendirmesi:** [Envanter ve ilk kritik akış incelemesi](NITELENDIRME.md) — kullanım kanıtı, koruma koşulları ve açık inceleme kuyruğu.
 
+**KAP kullanımı:** [KAP kullanım planı](KAP_KULLANIM_PLANI.md) — alarm AI sonrası KAP'ın dört yüzeyi (DM ipucu, `/ai` promptu, `/kap`, `/haber`), nedensellik kuralı ve kalan işler.
+
+**Dış MCP erişimi:** [MCP kullanım kılavuzu](MCP_KULLANIMI.md) — buluttaki yapay zeka ajanının HTTP ile salt-okuma sorgulaması (araç kataloğu, token kapısı, hazır-olmayan veri davranışı).
+
 ## İhtiyaca göre giriş
 
 | Sorunuz | Başlangıç noktası | Nasıl okuyacaksınız? |
