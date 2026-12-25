@@ -231,11 +231,12 @@ Her TF'de desen motoru yalnız **kapanmış barlarda** değerlendirilir.
 Kalite tek bir sayı değil, alt puanların toplamıdır ve `list_formations`
 özeti bunları ayrı ayrı verir: `geometry_score` = simetri (üst/alt eğim
 uyumu, `slope_shape_score`) + sıkışma (`contraction_score`); `touch_score`
-temas kalitesi; `maturity_score` yaş/ilerleme. `contraction` sıkışmadır:
-`(başlangıç genişliği − güncel genişlik) / başlangıç`; 0.52+ güçlü,
-altı yeni taramalarda geçersizdir. Simetri tek başına bir alan değildir;
-Simetrik Üçgen'de "üst alçalan + alt yükselen" eğim uyumunu
-`slope_shape_score` taşır.
+temas kalitesi; `maturity_score` yaş/ilerleme. `contraction` sıkışma oranıdır:
+`(başlangıç genişliği − güncel genişlik) / başlangıç` (0–1). Onun puanı
+`contraction_score`, profilin `min_contraction` eşiğine göre hesaplanır;
+0.52+ değerler sıkışma ölçeğinde güçlü bölgeye yaklaşır. Simetri tek
+başına bir alan değildir; Simetrik Üçgen'de "üst alçalan + alt yükselen"
+eğim uyumunu `slope_shape_score` taşır.
 `list_formations`/`get_formation` son taramanın **aday kayıtlarını**
 döndürür; alarm kartı ancak kalite/cooldown tazelik kapılarından
 geçen olaylarda üretilir. Terminal (ölü) durumlar — tamamlandı,

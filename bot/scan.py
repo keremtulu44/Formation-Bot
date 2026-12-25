@@ -995,6 +995,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                         'lower_touches': getattr(active, 'lower_touches', None),
                         'age_bars': yas_bar,
                         'mtf_destek': False,
+                        'mtf_uyum': mtf_uyum,
                         'bar_time': str(df_tf.index[-1]),
                         # Kapanan mumun damgası + güvenlik kapısı sonucu: mesajda
                         # gösterilir ve push öncesi son kontrol olarak kullanılır.

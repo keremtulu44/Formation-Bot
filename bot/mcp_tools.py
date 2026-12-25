@@ -157,12 +157,19 @@ def _tf_normalize(timeframe: str | None) -> str | None:
     return _TF_ESLEME.get(str(timeframe or "").strip().lower())
 
 
-def _kayit_kalite(kayit: dict) -> float:
+def _kayit_kalite_deger(kayit: dict) -> float | None:
+    """Kayıttaki kaliteyi doğrulanmış sayı olarak döndürür; yoksa None."""
     for anahtar in ("quality", "confidence_score", "kalite"):
         deger = kayit.get(anahtar)
         if isinstance(deger, (int, float)) and math.isfinite(float(deger)):
             return float(deger)
-    return 0.0
+    return None
+
+
+def _kayit_kalite(kayit: dict) -> float:
+    """Filtre/sıralama için kaliteyi döndürür; kayıp değeri 0 sayar."""
+    deger = _kayit_kalite_deger(kayit)
+    return deger if deger is not None else 0.0
 
 
 def _kayit_sembol(kayit: dict) -> str:
@@ -196,9 +203,10 @@ def _formasyon_ozet(kayit: dict) -> dict:
         "timeframe": _kayit_tf(kayit) or None,
         "pattern_name": _al("pattern_name"),
         "state": _kayit_durum(kayit) or None,
-        "quality": _kayit_kalite(kayit),
+        # Kayıtta kalite yoksa 0 uydurulmaz; null olarak kalır.
+        "quality": _kayit_kalite_deger(kayit),
         # Sıkışma: (başlangıç genişliği - güncel genişlik) / başlangıç.
-        # 0.52+ güçlü sıkışma, min_contraction eşiği üstü geçerli.
+        # Puanı profilin min_contraction eşiğine göre hesaplanır.
         "contraction": _al("contraction"),
         "contraction_score": _al("contraction_score"),
         # Simetri/geometri alt puanları (kalitenin girdileri).

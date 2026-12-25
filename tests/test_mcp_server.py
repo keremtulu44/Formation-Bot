@@ -130,6 +130,10 @@ def test_list_formations_ozet_kalite_sirasi_ve_50(monkeypatch):
     eski = tools.list_formations(ozet=True)["ozet"][0]
     assert eski["slope_shape_score"] is None
     assert eski["contraction"] is None
+    # Kalite kaydı yoksa filtre/sıralama 0 kullanır ama özet uydurmaz.
+    monkeypatch.setattr(tools, "_canli_formasyonlar",
+                        lambda: [{"stock": "ESKI", "timeframe": "4h"}])
+    assert tools.list_formations(ozet=True)["ozet"][0]["quality"] is None
 
 
 def test_get_formation_mevcut_tf_ve_coklu_kayit(monkeypatch):
