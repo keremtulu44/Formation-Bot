@@ -65,6 +65,9 @@ WEBHOOK_YOL = "/webhook"
 # token ister. Token yoksa yol hiç açılmaz (404). Bkz. docs/mimari/MCP_KULLANIMI.md
 MCP_YOL = "/mcp"
 MCP_PROXY_ZAMAN_ASIMI_SN = 120
+# Cold-start connection-refused için kısa retry; JSON-RPC/HTTP hata retryı yok.
+MCP_PROXY_RETRY_SAYISI = 6
+MCP_PROXY_RETRY_ARALIK_SN = 0.2
 # Eski (sır yol içinde) biçim: yalnız geriye dönük uyumluluk için kabul edilir;
 # bot açılışta setWebhook ile sırsız yolu yeniden kaydeder.
 WEBHOOK_YOL_ONEK = "/webhook/"
@@ -241,6 +244,19 @@ class _HealthHandler(BaseHTTPRequestHandler):
         yol = urlparse(self.path).path
         if len(yol) > 1:
             yol = yol.rstrip("/") or "/"
+        if self.command == "OPTIONS" and (
+                yol == MCP_YOL or yol.startswith(MCP_YOL + "/")):
+            # Preflight yalnız protokolü sorgular; JSON-RPC/araç çağırmaz.
+            # Token yoksa eski kapalı-yol sözleşmesi (404) korunur.
+            if not self._mcp_token():
+                self._send_json(404, {
+                    "ok": False, "error": "mcp kapali (MCP_TOKEN tanimli degil)"})
+            else:
+                self.send_response(204)
+                self.send_header("Allow", "GET, POST, DELETE, OPTIONS")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            return
         if yol in ("/", "/health", "/ready"):
             self._send_ok(ready=(yol == "/ready"))
             return
@@ -301,21 +317,44 @@ class _HealthHandler(BaseHTTPRequestHandler):
             iletilecek["Content-Type"] = "application/json"
         if "Accept" not in iletilecek:
             iletilecek["Accept"] = "application/json, text/event-stream"
-        try:
-            baglanti = http.client.HTTPConnection(
-                "127.0.0.1", self._mcp_ic_port(), timeout=MCP_PROXY_ZAMAN_ASIMI_SN)
-            baglanti.request(self.command, self.path,
-                             body=govde or None, headers=iletilecek)
-            yanit = baglanti.getresponse()
-            veri = yanit.read()
-            durum = yanit.status
-            basliklar = yanit.getheaders()
-            baglanti.close()
-        except Exception as exc:  # noqa: BLE001 - proxy hatası sağlığı düşürmez
-            logger.warning("MCP proxy hatasi: %s", type(exc).__name__)
+        hedef = f"127.0.0.1:{self._mcp_ic_port()}"
+        son_hata = None
+        sonuc = None
+        for deneme in range(MCP_PROXY_RETRY_SAYISI):
+            baglanti = None
+            try:
+                baglanti = http.client.HTTPConnection(
+                    "127.0.0.1", self._mcp_ic_port(),
+                    timeout=MCP_PROXY_ZAMAN_ASIMI_SN)
+                baglanti.request(self.command, self.path,
+                                 body=govde or None, headers=iletilecek)
+                yanit = baglanti.getresponse()
+                sonuc = (yanit.status, yanit.getheaders(), yanit.read())
+                break
+            except Exception as exc:  # noqa: BLE001 - proxy hatası sağlığı düşürmez
+                son_hata = exc
+                # Yalnız bağlantı reddi/sıfırlanması cold-start hatasıdır;
+                # JSON-RPC, 4xx/5xx veya slow-response hatalarını retry etme.
+                yeniden_denenebilir = isinstance(
+                    exc, (ConnectionRefusedError, ConnectionResetError))
+                if not yeniden_denenebilir or deneme + 1 >= MCP_PROXY_RETRY_SAYISI:
+                    break
+                time.sleep(MCP_PROXY_RETRY_ARALIK_SN)
+            finally:
+                if baglanti is not None:
+                    baglanti.close()
+        if sonuc is None:
+            guvenli_hata = redact_sensitive_text(
+                f"{type(son_hata).__name__}: {son_hata}", expected,
+                getattr(self.server, "test_key", ""),
+                getattr(self.server, "webhook_secret", ""),
+            )[:500]
+            logger.warning("MCP proxy hatasi (%s): %s", hedef, guvenli_hata)
             self._send_json(503, {
-                "ok": False, "error": "mcp ic sunucusuna ulasilamadi"})
+                "ok": False, "error": "mcp ic sunucusuna ulasilamadi",
+                "hedef": hedef, "son_hata": guvenli_hata})
             return
+        durum, basliklar, veri = sonuc
         self.send_response(durum)
         for anahtar, deger in basliklar:
             if anahtar.lower() in ("transfer-encoding", "connection",
@@ -546,6 +585,9 @@ class _HealthHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         # Webhook dışındaki POST'lar da aynı yönlendirmeden geçer: /health -> 200 JSON,
         # /test -> 404/403, /webhook/<secret> -> güncelleme. Bilinmeyen yol 404.
+        self._send_health()
+
+    def do_OPTIONS(self):
         self._send_health()
 
     def log_message(self, format, *args):

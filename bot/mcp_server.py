@@ -13,6 +13,7 @@ import json
 import logging
 import socket
 import threading
+import time
 from typing import Any
 
 import config
@@ -23,6 +24,13 @@ logger = logging.getLogger(__name__)
 _MCP: Any = None
 _SUNUCU: Any = None
 _KONUYU: threading.Thread | None = None
+_YONETICI: threading.Thread | None = None
+_KILIT = threading.RLock()
+_DURDUR = threading.Event()
+_SON_HATA: str | None = None
+_MCP_IC_HOST = "127.0.0.1"
+_BASLANGIC_BEKLEME_SN = 5.0
+_YONETICI_CONTROLLER_WAIT_SN = 1.0
 
 
 def _araclari_kaydet(mcp: Any) -> None:
@@ -153,70 +161,149 @@ def get_mcp():
     return _MCP
 
 
+def _hata_metni(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"[:500]
+
+
+def _sunucu_calistir(sunucu: Any) -> None:
+    """Uvicorn hatasını denetçiye görünür kıl; normal kapanışta hata yazma."""
+    global _SON_HATA
+    try:
+        asyncio.run(sunucu.serve())
+    except BaseException as exc:  # noqa: BLE001 - uvicorn bind SystemExit da dahil
+        with _KILIT:
+            if _KONUYU is threading.current_thread() and not _DURDUR.is_set():
+                _SON_HATA = _hata_metni(exc)
+                logger.warning("MCP iç sunucusu hata verdi: %s", _SON_HATA)
+    finally:
+        with _KILIT:
+            if (_KONUYU is threading.current_thread()
+                    and not _DURDUR.is_set() and _SON_HATA is None):
+                _SON_HATA = "Sunucu beklenmedik şekilde sona erdi"
+
+
+def _sunucu_hazir(sunucu: Any, konu: threading.Thread | None) -> bool:
+    """Yalnız thread canlılığı değil; uvicorn ve gerçek socket hazırlığını kontrol et."""
+    if sunucu is None or konu is None or not konu.is_alive():
+        return False
+    # Uvicorn, bind ve uygulama startup'ı tamamlanmadan started=True yapmaz.
+    # Bu kontrol, aynı portta başka bir dinleyici varken sahte başarıyı önler.
+    if not getattr(sunucu, "started", False):
+        return False
+    try:
+        with socket.create_connection(
+                (_MCP_IC_HOST, int(config.MCP_IC_PORT)), timeout=0.2):
+            return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _yeni_sunucu_ve_konu() -> tuple[Any, threading.Thread]:
+    global _MCP
+    import uvicorn
+
+    # StreamableHTTPSessionManager instance başına yalnız bir kez çalıştırılır.
+    # Cached app'i tekrar kullanmak restart'ta startup RuntimeError üretir.
+    _MCP = None
+    uygulama = get_mcp().streamable_http_app()
+    sunucu = uvicorn.Server(uvicorn.Config(
+        uygulama, host=_MCP_IC_HOST, port=int(config.MCP_IC_PORT),
+        log_level="warning", access_log=False))
+    konu = threading.Thread(
+        target=_sunucu_calistir, args=(sunucu,),
+        name="mcp-ic-sunucu", daemon=True)
+    return sunucu, konu
+
+
+def _yonetici_dongu() -> None:
+    """İç sunucunun tek sahibi; beklenmedik çıkışta aynı localhost portunu yeniler."""
+    global _SUNUCU, _KONUYU, _SON_HATA
+    while not _DURDUR.is_set():
+        with _KILIT:
+            if _DURDUR.is_set():
+                break
+            if config.mcp_enabled() and (
+                    _KONUYU is None or not _KONUYU.is_alive()):
+                try:
+                    sunucu, konu = _yeni_sunucu_ve_konu()
+                    _SUNUCU = sunucu
+                    _KONUYU = konu
+                    _SON_HATA = None
+                    konu.start()
+                except Exception as exc:  # noqa: BLE001 - retry botu düşürmesin
+                    _SUNUCU = None
+                    _KONUYU = None
+                    _SON_HATA = _hata_metni(exc)
+                    logger.warning("MCP iç sunucusu başlatılamadı: %s", _SON_HATA)
+        _DURDUR.wait(_YONETICI_CONTROLLER_WAIT_SN)
+
+
 def mcp_durumu() -> dict:
+    with _KILIT:
+        sunucu, konu, son_hata = _SUNUCU, _KONUYU, _SON_HATA
+    port = int(config.MCP_IC_PORT)
     return {
-        "aktif": _SUNUCU is not None and _KONUYU is not None
-                 and _KONUYU.is_alive(),
-        "ic_port": int(config.MCP_IC_PORT),
+        "aktif": bool(config.mcp_enabled() and _sunucu_hazir(sunucu, konu)),
+        "ic_port": port,
+        "hedef": f"{_MCP_IC_HOST}:{port}",
         "token_tanimli": bool(config.MCP_TOKEN),
+        "son_hata": son_hata,
     }
 
 
 def start_mcp_server() -> bool:
-    """İç MCP sunucusunu localhost'ta başlatır. Token yoksa başlamaz."""
-    global _SUNUCU, _KONUYU
+    """İç MCP sunucusunu denetçi altında başlatır ve gerçek hazırlığını bekler."""
+    global _YONETICI
     if not config.mcp_enabled():
         logger.info("MCP kapalı (MCP_TOKEN tanımlı değil); /mcp yolu kapalı.")
         return False
-    if _SUNUCU is not None and _KONUYU is not None and _KONUYU.is_alive():
-        return True
-    try:
-        import uvicorn
+    with _KILIT:
+        if _DURDUR.is_set():
+            # Önceki stop hâlâ denetçisini kapatıyorsa aynı Event'i erken açmayız.
+            if _YONETICI is not None and _YONETICI.is_alive():
+                return False
+            _DURDUR.clear()
+        if _YONETICI is None or not _YONETICI.is_alive():
+            _YONETICI = threading.Thread(
+                target=_yonetici_dongu, name="mcp-ic-yonetici", daemon=True)
+            _YONETICI.start()
+        if _sunucu_hazir(_SUNUCU, _KONUYU):
+            return True
 
-        uygulama = get_mcp().streamable_http_app()
-        sunucu = uvicorn.Server(uvicorn.Config(
-            uygulama, host="127.0.0.1", port=int(config.MCP_IC_PORT),
-            log_level="warning", access_log=False))
-        konu = threading.Thread(
-            target=lambda: asyncio.run(sunucu.serve()),
-            name="mcp-ic-sunucu", daemon=True)
-        konu.start()
-    except Exception as exc:  # noqa: BLE001 - MCP arızası botu durdurmaz
-        logger.warning("MCP sunucusu başlatılamadı: %s", type(exc).__name__)
-        _SUNUCU = None
-        _KONUYU = None
-        return False
-    _SUNUCU = sunucu
-    _KONUYU = konu
-    # Hazır olana kadar kısa bekleme (proxy ilk istekte 503 vermesin).
-    for _ in range(50):
-        if not konu.is_alive():
-            logger.warning("MCP sunucu konusu erken sonlandı (port %s).",
-                           config.MCP_IC_PORT)
-            _SUNUCU = None
-            _KONUYU = None
-            return False
-        try:
-            with socket.create_connection(
-                    ("127.0.0.1", int(config.MCP_IC_PORT)), timeout=0.2):
-                break
-        except OSError:
-            konu.join(timeout=0.1)
-    logger.info(
-        "MCP iç sunucusu 127.0.0.1:%s üzerinde başladı (salt-okuma, "
-        "dış erişim /mcp proxy + token ile).", config.MCP_IC_PORT)
-    return True
+    # Denetçi sunucuyu asenkron başlattığı için readiness'i bekle. Timeout
+    # durumunda bot devam eder; denetçi retry etmeye devam eder.
+    bitis = time.monotonic() + _BASLANGIC_BEKLEME_SN
+    while time.monotonic() < bitis:
+        with _KILIT:
+            if _DURDUR.is_set():
+                return False
+            if _sunucu_hazir(_SUNUCU, _KONUYU):
+                logger.info(
+                    "MCP iç sunucusu %s:%s üzerinde başladı (salt-okuma, "
+                    "dış erişim /mcp proxy + token ile).",
+                    _MCP_IC_HOST, config.MCP_IC_PORT)
+                return True
+        time.sleep(0.1)
+    return False
 
 
 def stop_mcp_server() -> None:
-    global _SUNUCU, _KONUYU
-    sunucu, konu = _SUNUCU, _KONUYU
-    _SUNUCU = None
-    _KONUYU = None
+    global _SUNUCU, _KONUYU, _YONETICI
+    _DURDUR.set()
+    with _KILIT:
+        sunucu, konu, yonetici = _SUNUCU, _KONUYU, _YONETICI
     if sunucu is not None:
         try:
             sunucu.should_exit = True
         except Exception:  # noqa: BLE001 - kapanışta sorun çıkarma
             logger.debug("MCP sunucusu kapatılamadı.")
-    if konu is not None:
+    if konu is not None and konu is not threading.current_thread():
         konu.join(timeout=5)
+    if yonetici is not None and yonetici is not threading.current_thread():
+        yonetici.join(timeout=7)
+    with _KILIT:
+        if _YONETICI is yonetici:
+            _YONETICI = None
+        if _KONUYU is konu:
+            _SUNUCU = None
+            _KONUYU = None

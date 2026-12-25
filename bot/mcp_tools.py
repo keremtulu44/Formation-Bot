@@ -267,13 +267,16 @@ def bot_status() -> dict:
         ozet = _saglik_ozeti()
     except Exception as exc:  # noqa: BLE001 - araç çökmemeli
         return _hata("bot_status", exc, "Sağlık özeti alınamadı.")
+    mcp_ozet = ozet.get("mcp", {}) if isinstance(ozet, dict) else {}
     return {
         "durum": "var",
         "saglik": _json_safe(ozet),
         "mcp": {
-            "aktif": bool(config.MCP_TOKEN),
+            "aktif": bool(mcp_ozet.get("aktif")),
             "yol": "/mcp",
             "mod": "salt_okuma",
+            "hedef": mcp_ozet.get("hedef"),
+            "son_hata": mcp_ozet.get("son_hata"),
         },
     }
 
