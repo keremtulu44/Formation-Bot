@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import time
 import urllib.error
 import urllib.request
 from datetime import timedelta
@@ -77,6 +78,52 @@ def test_sir_sizintisi_yok(monkeypatch):
         {**tools.bot_status(), **tools.get_universe()}, ensure_ascii=False)
     assert "FAKE_TELEGRAM_TOKEN_999" not in cikti
     assert "FAKE_MCP_TOKEN_999" not in cikti
+
+
+def test_port_isgali_sahte_hazirlik_dongusu_olusturmaz(monkeypatch):
+    """Başka bir dinleyici portu almışsa start=False ve aktif=False olmalı."""
+    ic_port = _serbest_port()
+    monkeypatch.setattr(config, "MCP_TOKEN", "test-token-123")
+    monkeypatch.setattr(config, "MCP_IC_PORT", ic_port)
+    monkeypatch.setattr(mcp_server, "_BASLANGIC_BEKLEME_SN", 0.4)
+    mcp_server.stop_mcp_server()
+    with socket.socket() as isgal:
+        isgal.bind(("127.0.0.1", ic_port))
+        isgal.listen()
+        try:
+            assert mcp_server.start_mcp_server() is False
+            durum = mcp_server.mcp_durumu()
+            assert durum["aktif"] is False
+            assert durum["hedef"] == f"127.0.0.1:{ic_port}"
+            assert durum["son_hata"]
+        finally:
+            mcp_server.stop_mcp_server()
+
+
+def test_coken_ic_sunucu_taze_instance_ile_restart_edilir(monkeypatch):
+    """FastMCP session manager tek kullanımlıktır; restart taze app ister."""
+    ic_port = _serbest_port()
+    monkeypatch.setattr(config, "MCP_TOKEN", "test-token-123")
+    monkeypatch.setattr(config, "MCP_IC_PORT", ic_port)
+    monkeypatch.setattr(mcp_server, "_BASLANGIC_BEKLEME_SN", 3)
+    mcp_server.stop_mcp_server()
+    try:
+        assert mcp_server.start_mcp_server() is True
+        eski_konu = mcp_server._KONUYU
+        eski_app = mcp_server._MCP
+        mcp_server._SUNUCU.should_exit = True
+        bitis = time.monotonic() + 6
+        while time.monotonic() < bitis:
+            if (mcp_server._KONUYU is not None
+                    and mcp_server._KONUYU is not eski_konu
+                    and mcp_server.mcp_durumu()["aktif"]):
+                break
+            time.sleep(0.1)
+        else:
+            pytest.fail("İç MCP sunucusu denetçi tarafından yeniden başlatılmadı")
+        assert mcp_server._MCP is not eski_app
+    finally:
+        mcp_server.stop_mcp_server()
 
 
 # ---------------------------------------------------------------------------
@@ -323,6 +370,112 @@ def test_http_token_yokken_mcp_404():
         kod, govde = _post(url, _INIT, "herhangi-bir-token")
         assert kod == 404
         assert "MCP_TOKEN" in govde.get("error", "")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_mcp_options_preflight_204(monkeypatch):
+    from health_server import start_render_health_server
+
+    srv = start_render_health_server({
+        "PORT": "0", "MCP_TOKEN": "test-token-123", "MCP_IC_PORT": "1",
+        "HEALTH_RATE_LIMIT_PER_MIN": "0",
+    })
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{srv.server_address[1]}/mcp", method="OPTIONS")
+        with urllib.request.urlopen(req, timeout=2) as response:
+            assert response.status == 204
+            assert response.read() == b""
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_mcp_503_contains_target_and_redacted_last_error(monkeypatch):
+    import health_server
+    from health_server import start_render_health_server
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        ic_port = sock.getsockname()[1]
+    monkeypatch.setattr(health_server, "MCP_PROXY_RETRY_SAYISI", 2)
+    monkeypatch.setattr(health_server, "MCP_PROXY_RETRY_ARALIK_SN", 0)
+    srv = start_render_health_server({
+        "PORT": "0", "MCP_TOKEN": "test-token-123",
+        "MCP_IC_PORT": str(ic_port), "HEALTH_RATE_LIMIT_PER_MIN": "0",
+    })
+    try:
+        kod, govde = _post(
+            f"http://127.0.0.1:{srv.server_address[1]}/mcp", _INIT,
+            "test-token-123")
+        assert kod == 503
+        assert govde["hedef"] == f"127.0.0.1:{ic_port}"
+        assert "ConnectionRefusedError" in govde["son_hata"]
+        assert "test-token-123" not in json.dumps(govde)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_mcp_proxy_retries_only_cold_start_connection(monkeypatch):
+    import health_server
+    from health_server import start_render_health_server
+
+    denemeler = []
+
+    class SahteYanit:
+        status = 200
+
+        def read(self):
+            return b'{"ok": true}'
+
+        def getheaders(self):
+            return [("Content-Type", "application/json")]
+
+    GercekBaglanti = health_server.http.client.HTTPConnection
+
+    class SahteBaglanti(GercekBaglanti):
+        def __init__(self, host, port=None, *args, **kwargs):
+            self._sahte = port is not None and int(port) == 1
+            if self._sahte:
+                denemeler.append((host, port, args, kwargs))
+            else:
+                # urllib'ın public health isteği gerçek bağlantı kullanmalı.
+                super().__init__(host, port, *args, **kwargs)
+
+        def request(self, *args, **kwargs):
+            if not self._sahte:
+                return super().request(*args, **kwargs)
+            if len(denemeler) < 3:
+                raise ConnectionRefusedError("cold start")
+            return None
+
+        def getresponse(self):
+            if not self._sahte:
+                return super().getresponse()
+            return SahteYanit()
+
+        def close(self):
+            if not self._sahte:
+                return super().close()
+            return None
+
+    http_client = health_server.http.client
+    monkeypatch.setattr(http_client, "HTTPConnection", SahteBaglanti)
+    monkeypatch.setattr(health_server, "MCP_PROXY_RETRY_SAYISI", 3)
+    monkeypatch.setattr(health_server, "MCP_PROXY_RETRY_ARALIK_SN", 0)
+    srv = start_render_health_server({
+        "PORT": "0", "MCP_TOKEN": "test-token-123", "MCP_IC_PORT": "1",
+        "HEALTH_RATE_LIMIT_PER_MIN": "0",
+    })
+    try:
+        kod, govde = _post(
+            f"http://127.0.0.1:{srv.server_address[1]}/mcp", _INIT,
+            "test-token-123")
+        assert kod == 200 and govde == {"ok": True}
+        assert len(denemeler) == 3
     finally:
         srv.shutdown()
         srv.server_close()

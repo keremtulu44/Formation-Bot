@@ -88,6 +88,20 @@ if __name__ == "__main__":
         # Denetim B-4: /health botun canlılığını da raporlasın (heartbeat yaşı).
         health_provider=_saglik_ozeti,
     )
+    # MCP, ana tarama preload'undan ÖNCE başlar. Public health önce portu rezerve
+    # eder; MCP_IC_PORT == PORT yanlışlığında bile bot/health kapanmaz.
+    # Smoke modunda ise MCP dahil hiçbir arka plan servisi açılmaz.
+    mcp_yonetimi_baslatildi = False
+    if os.getenv("BOT_HEALTH_SMOKE_ONLY") != "1" and config.mcp_enabled():
+        try:
+            from bot.mcp_server import start_mcp_server
+
+            mcp_yonetimi_baslatildi = True
+            if not start_mcp_server():
+                logger.warning(
+                    "MCP iç sunucusu henüz hazır değil; denetçi retry edecek")
+        except Exception as exc:  # noqa: BLE001 - MCP bot açılışını durdurmaz
+            logger.warning("MCP başlatma denemesi hatası: %s", type(exc).__name__)
     if os.getenv("BOT_HEALTH_SMOKE_ONLY") == "1":
         # CI liveness dumanı (Render parity): yalnız HTTP sunucusu ayakta kalsın.
         # Notifier kurulmaz, Telegram/Supabase'e istek gitmez, Yahoo fetch ve ana
@@ -117,6 +131,13 @@ if __name__ == "__main__":
                     except Exception as _stop_err:  # noqa: BLE001
                         logger.debug("%s kapanış hatası: %s", _ref_ad, type(_stop_err).__name__)
                     globals()[_ref_ad] = None
+            if mcp_yonetimi_baslatildi:
+                try:
+                    from bot.mcp_server import stop_mcp_server
+
+                    stop_mcp_server()
+                except Exception as _mcp_stop_err:  # noqa: BLE001
+                    logger.debug("MCP kapanış hatası: %s", type(_mcp_stop_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()

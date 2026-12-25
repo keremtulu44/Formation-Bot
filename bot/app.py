@@ -509,7 +509,9 @@ def main_loop():
         try:
             from bot.mcp_server import start_mcp_server
 
-            start_mcp_server()
+            if not start_mcp_server():
+                _pkg.logger.warning(
+                    "MCP iç sunucusu henüz hazır değil; denetçi retry edecek")
         except Exception as mcp_err:  # noqa: BLE001
             _pkg.logger.warning("MCP sunucusu başlatılamadı: %s", mcp_err)
     

@@ -329,6 +329,13 @@ def _saglik_ozeti() -> dict:
             "aktif": False,
             "hazir": False,
         }
+    try:
+        from bot.mcp_server import mcp_durumu
+
+        mcp_ozet = mcp_durumu()
+    except Exception:  # noqa: BLE001 - /health asla düşmesin
+        # Bilinmeyen durum aktif sayılmaz; sağlık ucu yine 200 kalır.
+        mcp_ozet = {"aktif": False}
     return {
         "startup_complete": bool(_pkg._startup_ready) and not _pkg._shutdown_requested,
         "heartbeat_age_s": None if yas is None else int(yas),
@@ -344,9 +351,11 @@ def _saglik_ozeti() -> dict:
         "kap_baglam": kap_baglam_ozet,
         "ai_istemci": ai_istemci_ozet,
         "mcp": {
-            "aktif": bool(getattr(config, "MCP_TOKEN", "")),
+            "aktif": bool(mcp_ozet.get("aktif")),
             "yol": "/mcp",
             "mod": "salt_okuma",
+            "hedef": mcp_ozet.get("hedef"),
+            "son_hata": mcp_ozet.get("son_hata"),
         },
         "evren": len(_pkg.ACTIVE_STOCKS),
         "son_tarama_akisi": (_pkg.last_run_stats or {}).get("flow"),
