@@ -478,6 +478,16 @@ def test_main_panel_adaptoru_ayni_metni_uretir(monkeypatch):
     import reporting.panel as rp
     monkeypatch.setattr(main_mod, "_kismi_kapsam_notu", lambda: "")
     monkeypatch.setattr(main_mod, "_bos_analiz_mesaji", lambda tamamlandi=False: "ℹ️ boş")
+    # İki çağrı saniye sınırını aşarsa göreli süre metni ("X sn önce") değişir;
+    # panelin "şimdi"sini sabitle (önceden var olan zaman flake'i).
+    _sabit_an = datetime.now(ISTANBUL_TZ)
+
+    class _SabitDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _sabit_an
+
+    monkeypatch.setattr(rp, "datetime", _SabitDatetime)
     beklenen = rp.panel_raporu(
         "", main_mod._live_state.status(), main_mod._live_state.formations(),
         list(main_mod.ACTIVE_STOCKS), tarama_suruyor=False,

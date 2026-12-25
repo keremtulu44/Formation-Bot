@@ -1,7 +1,6 @@
 """AI akışı temizliği: veri koruma, paylaşımlı soğuma ve doğrulama kapıları (ağ yok)."""
 from copy import deepcopy
 from datetime import datetime
-import json
 from types import SimpleNamespace
 
 import httpx
@@ -12,12 +11,7 @@ import config
 from ai_prompt import build_api_prompt, build_from_local_cache, parse_ai_response
 from ai_prompt import service
 from ai_prompt.budget import utf16_len
-from test_ai_live_integration import (
-    VALID_AI_REPLY,
-    VALID_ALARM_AI_REPLY,
-    _mock_router_wrapper_ok,
-    _sample_alert_data,
-)
+from test_ai_live_integration import VALID_AI_REPLY, _mock_router_wrapper_ok
 from test_ai_prompt_budget import _worst_kap_payload, _worst_trigger
 
 CUT = config.ISTANBUL_TZ.localize(datetime(2026, 9, 25, 18, 5))
@@ -72,9 +66,10 @@ def test_manual_paths_handle_prompt_and_client_exceptions(monkeypatch, packet, m
     assert f"AI analizi alınamadı ({failure})" in reply
 
 
-def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms(monkeypatch, packet):
-    """Canlı alarmlarda ApiWrapper hata verdiğinde paylaşımlı router üzerinde soğuma korunmalı
-    ve bir sonraki alarmda ApiWrapper sıkıştırılmadan doğrudan Gemini yedeğine gidilmelidir.
+def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_analyses(monkeypatch, packet):
+    """ApiWrapper hata verdiğinde paylaşımlı router üzerinde soğuma korunmalı
+    ve bir sonraki manuel analizde ApiWrapper sıkıştırılmadan doğrudan Gemini
+    yedeğine gidilmelidir.
     """
     _frames_and_packet(monkeypatch, packet, False)
     wrapper_calls = {"n": 0}
@@ -102,7 +97,7 @@ def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms
                         gem_calls.__setitem__("n", gem_calls["n"] + 1),
                         httpx.Response(
                             200,
-                            json={"candidates": [{"content": {"parts": [{"text": VALID_ALARM_AI_REPLY}]}}]},
+                            json={"candidates": [{"content": {"parts": [{"text": VALID_AI_REPLY}]}}]},
                         ),
                     )[1]
                 ),
@@ -112,11 +107,10 @@ def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_alarms
     )
     monkeypatch.setattr(service, "get_shared_live_router", lambda: live_router)
 
-    alert1 = _sample_alert_data()
-    alert2 = _sample_alert_data()
-    assert service.enrich_alarm_with_ai(alert1, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
-    assert service.enrich_alarm_with_ai(alert2, df_1h=pd.DataFrame({"close": [100.0] * 5}), as_of=CUT) is True
-    # İlk alarmda deep başarısızsa fleet bir kez denenir; ikinci alarmda cooldown atlar.
+    result1 = service.run_manual_ai_analysis("BIMAS", now=CUT)
+    result2 = service.run_manual_ai_analysis("BIMAS", now=CUT)
+    assert "🧭 KARAR" in result1 and "🧭 KARAR" in result2
+    # İlk analizde deep başarısızsa fleet bir kez denenir; ikinci analizde cooldown atlar.
     assert wrapper_calls["n"] == 2
     assert gem_calls["n"] == 2
 
@@ -146,20 +140,14 @@ def test_compact_context_compacts_labels_without_dropping_evidence(packet):
     assert kap_bundle["metadata"]["kap_rules_included"]
 
 
-def test_telegram_utf16_limit_rejects_without_cutting_conditions(monkeypatch, packet):
+def test_telegram_utf16_limit_rejects_without_cutting(monkeypatch, packet):
     _frames_and_packet(monkeypatch, packet, False)
-    payload = _sample_alert_data()
-    payload["bar_metni"] = "🕯" * 1800
-    with pytest.raises(ValueError, match="uzunluk"):
-        service.format_ai_alarm_message(payload, parse_ai_response(VALID_AI_REPLY)["visible_text"])
-    assert not service.enrich_alarm_with_ai(
-        payload,
-        df_1h=pd.DataFrame({"close": [100.0] * 5}),
-        as_of=CUT,
-        router=_mock_router_wrapper_ok(),
+    monkeypatch.setattr(service, "_format_ai_body", lambda _text: "x" * 5000)
+    reply = service.run_manual_ai_analysis(
+        "BIMAS", now=CUT, router=_mock_router_wrapper_ok(),
     )
-    assert "ai_yorum_mesaji" not in payload
-    json.dumps(payload, default=str)
+    assert "güvenli mesaj sınırını aştı" in reply
+    assert "x" * 100 not in reply
 
 
 @pytest.mark.parametrize("value", [float("inf"), -float("inf"), float("nan"), True, -1, 0])

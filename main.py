@@ -117,12 +117,6 @@ if __name__ == "__main__":
                     except Exception as _stop_err:  # noqa: BLE001
                         logger.debug("%s kapanış hatası: %s", _ref_ad, type(_stop_err).__name__)
                     globals()[_ref_ad] = None
-            try:
-                from bot.ai_alarm_bridge import durdur as _ai_kuyruk_durdur
-
-                _ai_kuyruk_durdur()
-            except Exception as _q_err:  # noqa: BLE001
-                logger.debug("AI alarm kuyruğu kapanış hatası: %s", type(_q_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()

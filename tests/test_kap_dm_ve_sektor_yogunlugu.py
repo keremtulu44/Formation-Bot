@@ -235,21 +235,26 @@ def test_sektor_yogunluk_satiri_panel_ve_sakin_ozetler():
 
 
 def test_public_alarm_kartina_kap_sizmaz(tmp_path, monkeypatch):
-    """`stabil_kuyruk_teslimi` ve `domain_kuyruk_teslimi` KAP ipucunu YALNIZ DM'e ekler."""
+    """Stabil/domain dispatch KAP ipucunu YALNIZ DM metnine ekler; public düz kart gider."""
+    from types import SimpleNamespace
+
     from bot import domain_alarm_service, stabil_service
 
     db_path = tmp_path / "kap_arsiv.sqlite"
-    simdi_utc = datetime.now(timezone.utc)
+    # İpucu olay zamanına (aday bar kapanışı 06.12 13:00 TRT) göre değerlendirilir;
+    # tohum da o kapanıştan 2 saat önceye sabitlenir (duvar saati değişkenliği yok).
+    bar_kapanis_utc = datetime(2026, 12, 6, 13, 0, tzinfo=timezone(timedelta(hours=3))).astimezone(timezone.utc)
     _kayit_ekle(
         db_path,
         index=930001,
         ticker="THYAO",
-        pub_utc=simdi_utc - timedelta(hours=2),
+        pub_utc=bar_kapanis_utc - timedelta(hours=2),
         quote="Yeni uluslararası uçuş anlaşması imzalanmıştır.",
-        scan_at=simdi_utc - timedelta(minutes=1),
+        scan_at=bar_kapanis_utc - timedelta(minutes=1),
     )
     monkeypatch.setattr(config, "KAP_BAGLAM_AKTIF", True)
     monkeypatch.setattr(config, "KAP_ARSIV_YOLU", str(db_path))
+    monkeypatch.setattr(domain_alarm_service.config, "YENI_DOMAIN_ALARM", True)
 
     yakalanan_stabil = {}
 
@@ -259,15 +264,27 @@ def test_public_alarm_kartina_kap_sizmaz(tmp_path, monkeypatch):
         return {"recorded": True, "public": False, "public_managed": True, "dm": True, "any": True}
 
     monkeypatch.setattr(stabil_service, "_deliver_stabil_message_result", _sahte_stabil_teslim)
-    duz = "🟢 THYAO · Stabil\nÖzet satır\n📌 yatırım tavsiyesi değildir"
-    stabil_service.stabil_kuyruk_teslimi(
-        notifier=object(),
-        teslim={"duz_metin": duz, "identity": {"stock_name": "THYAO"}, "isaret": {}},
-        ai_mesaj=None,
+    beh = SimpleNamespace(
+        reclaim_kind="intrabar_sweep_reclaim", rank_score=9.5, support_level=305.0,
+        close_price=310.0, dist_atr=0.4, touch_count=2, unchanged_days=12,
+        reclaim_bars_ago=0, momentum_kind=None, vol_ratio=1.4,
+    )
+    st_cand = stabil_service.StabilAlarmCandidate(
+        symbol="THYAO",
+        bar_open_ts="2026-12-06T09:00:00+03:00",
+        bar_close_ts="2026-12-06T13:00:00+03:00",
+        bar_label="06.12 13:00",
+        close_price=310.0,
+        support_level=305.0,
+        behavior=beh,
+        card_lines=("Stabil destek üstünde",),
+    )
+    stabil_service.dispatch_stabil_scan_candidates(
+        [st_cand], object(), state_path=str(tmp_path / "stabil_state.json"),
     )
     assert "📰 KAP (" in yakalanan_stabil["dm"]
     assert "📰 KAP" not in yakalanan_stabil["pub"]
-    assert yakalanan_stabil["pub"] == duz
+    assert yakalanan_stabil["pub"] == stabil_service.format_stabil_reclaim_alert_card(st_cand)
 
     yakalanan_domain = {}
 
@@ -297,18 +314,9 @@ def test_public_alarm_kartina_kap_sizmaz(tmp_path, monkeypatch):
         card_lines=(),
         rank_score=8.1,
     )
-    from dataclasses import asdict
-    domain_alarm_service.domain_kuyruk_teslimi(
-        notifier=object(),
-        teslim={
-            "aday": asdict(aday),
-            "duz_metin": duz,
-            "identity": {"stock_name": "THYAO"},
-            "state_path": str(tmp_path / "state.json"),
-        },
-        ai_mesaj=None,
+    domain_alarm_service.dispatch_domain_alarm_candidates(
+        [aday], object(), state_path=str(tmp_path / "domain_state.json"),
     )
     assert "📰 KAP (" in yakalanan_domain["dm"]
     assert "📰 KAP" not in yakalanan_domain["pub"]
-    assert yakalanan_domain["pub"] == duz
-
+    assert yakalanan_domain["pub"] == domain_alarm_service.format_domain_alarm_card(aday)

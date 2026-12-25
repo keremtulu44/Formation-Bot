@@ -220,15 +220,13 @@ def test_kart_mum_dili_kullanir():
     assert "bant 94 bar" not in _kart_metni()
 
 
-def test_kart_olcum_bloku_uc_satir_ve_dipnot():
+def test_kart_olcum_bloku_yok_b_dengesi():
+    # B dengesi (2026-12-25): ÖLÇÜ bloğu ve dipnotu kartta yok; kart yalnız
+    # ne olduğunu anlatır. Payload'daki `olcum` bölümü karta basılmaz.
     satirlar = _kart_metni().splitlines()
-    olcum = [s for s in satirlar if s.startswith("◇")]
-    assert len(olcum) == 3, olcum
-    # Dipnot TEK satır (kullanıcı 2026-10-23: "birleşik olsun"): iki yargı da
-    # aynı satırda, tam hâli 330 px olduğu için sözcük ekonomisiyle.
-    dipnot = [x for x in satirlar if "kazanç değil" in x]
-    assert len(dipnot) == 1, satirlar
-    assert "geçmiş davranıştır" in dipnot[0], dipnot
+    assert not [s for s in satirlar if s.startswith("◇")], satirlar
+    assert not [x for x in satirlar if "kazanç değil" in x], satirlar
+    assert not [x for x in satirlar if "geçmiş davranıştır" in x], satirlar
 
 
 def test_kart_satir_butcesi_ve_satir_tavani():

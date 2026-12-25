@@ -2,9 +2,8 @@
 """Örnek kart galerisi — çeşitli hisseler, çeşitli zamanlar, çeşitli biçimler.
 
 Canlı akışla AYNI biçimleyicileri çağırır (`notifier.format_kart`); payload'lar
-gerçek kart yapılarının (GÖRSEL-9) birebir kopyasıdır. Yorum katmanı yalnız
-canlı akışın anahtarı (`kart_yorum_kapisi`) açıkken çalışır — betik onu da
-yazarak gerçek kart yüzeyini gösterir.
+gerçek kart yapılarının (GÖRSEL-9 → B dengesi) birebir kopyasıdır. ÖLÇÜ/yorum
+blokları kaldırıldığından payload'lardaki `olcum` anahtarı karta basılmaz.
 
 Çalıştırma:  .venv/bin/python scripts/ornek_kartlar.py
 """
@@ -32,7 +31,6 @@ def _temel(**ek):
         "retest_seen": False,
         "mtf_destek": True,
         "mtf_uyum": 1,
-        "kart_yorum_kapisi": True,   # canlı akışın yorum anahtarı
     }
     veri.update(ek)
     return veri
@@ -174,35 +172,35 @@ def _baslik(no: str, metin: str) -> None:
 
 def main() -> None:
     _baslik("1", "ASELS · 1 saat · 29 Ekim 10:15 · KIRILIM TEYİTLİ "
-                 "(canlı sade kart — 3◇ kapı: temas, olgunluk, yön baskısı)")
+                 "(canlı sade B kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(ASELS)))
 
     _baslik("2", "GSRAY · 4 saat · 29 Ekim 13:45 · KIRILIM TEYİTLİ "
-                 "(2◇ + dikkat: boşluk/geç hedef)")
+                 "(canlı sade B kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(GSRAY)))
 
     _baslik("3", "SISE · günlük · 29 Ekim 16:00 · KIRILIM TEYİTLİ "
-                 "(3◇: zayıf ilgi, uzun bant, olgunluk)")
+                 "(canlı sade B kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(SISE)))
 
     _baslik("4", "THYAO · 4 saat · 29 Ekim 11:30 · KIRILIM TEYİTLİ "
-                 "(KAPI YOK → ek satır yok, eski kart birebir)")
+                 "(canlı sade B kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(THYAO)))
 
     _baslik("5", "XU100 · 1 saat · 29 Ekim 14:30 · KIRILIM TEYİTLİ "
-                 "(endeks: hacim yok + 3◇ + dikkat)")
+                 "(endeks: hacim yok · canlı sade B kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(XU100)))
 
     _baslik("6", "THYAO · 1 saat · 29 Ekim 15:10 · KIRILIM İPTAL "
-                 "(geçersiz kart — yorum kapısı yalnız teyitlide açık)")
+                 "(geçersiz kart)")
     print(fk._format_lifecycle_alert_kart_sade(dict(THYAO_IPTAL)))
 
     _baslik("7", "SISE · 1 saat · 29 Ekim 09:45 · SEVİYE KORUNDU "
-                 "(retest — yorum kapısı yalnız teyitlide açık)")
+                 "(retest kartı)")
     print(fk._format_lifecycle_alert_kart_sade(dict(SISE_RETEST)))
 
     _baslik("B", "AYNI ASELS — süzgeçsiz TAM kart (TELEGRAM_KART_SUZGEC=0; "
-                 "canlıda süzgeç varsayılan açık → yorum satırları bu biçimde yok)")
+                 "canlıda süzgeç varsayılan açık)")
     eski = getattr(notifier, "TELEGRAM_KART_SUZGEC", None)
     notifier.TELEGRAM_KART_SUZGEC = False
     try:

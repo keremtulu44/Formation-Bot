@@ -1,4 +1,4 @@
-"""Grafik-prompt derleme, AI istemci ve alarm/manuel yorum hizmetleri.
+"""Grafik-prompt derleme, AI istemci ve manuel yorum/sohbet hizmetleri.
 
 Derleyiciler ağsızdır; istemci/hizmet çağrıları yapılandırılmış sağlayıcılara
 istek gönderebilir. Modülün import edilmesi tek başına ağ isteği başlatmaz.
@@ -58,9 +58,6 @@ from .commentary import (
     HEADINGS,
     format_ai_commentary,
     format_telegram_ai_body,
-    format_alarm_commentary,
-    parse_alarm_ai_response,
-    parse_alarm_commentary_sections,
     parse_ai_response,
     parse_commentary_sections,
     validate_ai_commentary,
@@ -72,9 +69,6 @@ from .service import (
     ai_chat_model_revision,
     ai_health_summary,
     clear_ai_chat_history,
-    build_ai_replacement_text_for_signal,
-    enrich_alarm_with_ai,
-    format_ai_alarm_message,
     generate_ai_commentary_for_frames,
     get_ai_chat_models,
     get_shared_live_router,
@@ -138,16 +132,12 @@ __all__ = [
     "selected_ai_chat_model",
     "start_ai_chat",
     "stop_ai_chat",
-    "build_ai_replacement_text_for_signal",
     "build_api_prompt",
     "build_from_frames",
     "build_from_local_cache",
-    "enrich_alarm_with_ai",
     "estimate_tokens",
     "evaluate_api_budget",
-    "format_ai_alarm_message",
     "format_ai_commentary",
-    "format_alarm_commentary",
     "format_kap_for_prompt",
     "format_telegram_ai_body",
     "generate_ai_commentary_for_frames",
@@ -156,8 +146,6 @@ __all__ = [
     "measure_text",
     "measure_user_sections",
     "parse_ai_response",
-    "parse_alarm_ai_response",
-    "parse_alarm_commentary_sections",
     "parse_commentary_sections",
     "render_compact_prompt",
     "render_prompt",

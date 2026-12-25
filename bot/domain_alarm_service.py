@@ -45,8 +45,7 @@ from state.paths import yeni_domain_alarm_state_yolu
 
 logger = logging.getLogger(__name__)
 
-# Tarama dispatch'i ile AI kuyruğu işçisi aynı state dosyasını okur/yazar.
-# Kilit ikisini sıraya koyar; aksi halde biri diğerinin işaretini ezebilir.
+# Dispatch yolu state dosyasını okur/yazar; kilit eşzamanlı yazımları sıraya koyar.
 _STATE_LOCK = threading.RLock()
 
 
@@ -1110,62 +1109,16 @@ def _deliver_charts(notifier: Any, cand: DomainAlarmCandidate,
                 logger.warning("Yeni domain public grafiği gönderilemedi: %s", exc)
 
 
-def domain_kuyruk_teslimi(notifier: Any, teslim: Mapping[str, Any], *,
-                          ai_mesaj: str | None = None) -> str:
-    """AI kuyruğundaki teknik tetikleme işi bittiğinde kartı teslim eder.
-
-    Dönen: 'complete' (teslim edildi ya da outbox'a kaydedildi) / 'retry'
-    (hiçbir kalıcı yere yazılamadı). Outbox'lar olay kimliğiyle idempotent
-    olduğundan yeniden deneme ikinci kart üretmez.
-    """
-    from notification_delivery import snapshot_from_json
-
-    aday_veri = snapshot_from_json(teslim.get("aday") or {})
-    aday_veri["reasons"] = tuple(aday_veri.get("reasons") or ())
-    aday_veri["card_lines"] = tuple(aday_veri.get("card_lines") or ())
-    aday_veri["recent_bar_opens"] = tuple(aday_veri.get("recent_bar_opens") or ())
-    cand = DomainAlarmCandidate(**aday_veri)
-    duz = str(teslim.get("duz_metin") or "")
-    dm_ai_kullanildi = bool(ai_mesaj and config.ai_yorum_dm_enabled())
-    dm_metin = ai_mesaj if dm_ai_kullanildi else duz
-    pub_metin = ai_mesaj if (ai_mesaj and config.ai_yorum_public_enabled()) else duz
-    from kap.runtime import kap_ipucu_ekle
-    dm_metin = kap_ipucu_ekle(dm_metin, cand.symbol, skip_if_ai_mentions_kap=dm_ai_kullanildi)
-    kimlik = snapshot_from_json(teslim.get("identity") or {})
-    with _STATE_LOCK:
-        sonuc = _deliver_message(
-            notifier, duz, dm_text=dm_metin, public_text=pub_metin,
-            public_event_id=teslim.get("event_id"), public_identity=kimlik,
-            public_graphics=cand.grafik_verisi_public, dm_graphics=cand.grafik_verisi,
-        )
-        if not sonuc["recorded"]:
-            return "retry"
-        if sonuc["any"]:
-            _deliver_charts(notifier, cand, sonuc)
-        state = _load_state(teslim.get("state_path"))
-        _isaretle(state.setdefault("slots", {}), cand)
-        _save_state(state, teslim.get("state_path"))
-    try:
-        from bot.ai_alarm_bridge import gunluk_sayac_artir
-
-        gunluk_sayac_artir("yeni_domain_alerts_sent")
-    except Exception as exc:  # noqa: BLE001 - sayaç hatası teslimi bozmasın
-        logger.debug("Yeni domain günlük sayacı yazılamadı: %s", type(exc).__name__)
-    return "complete"
-
-
 @_state_kilitli
 def dispatch_domain_alarm_candidates(
     candidates: Sequence[DomainAlarmCandidate],
     notifier: Any,
     *,
     state_path: str | None = None,
-    frames_by_symbol: Mapping[str, Any] | None = None,
-    router: Any = None,
 ) -> dict[str, int]:
     """Adayları tekilleştir, burst kuralıyla gönder, state'e işaretle."""
     ozet = {"aday": len(candidates), "tekil_gonderilen": 0,
-            "toplu_ozet": 0, "filtrelendi": 0, "kuyruga_alinan": 0}
+            "toplu_ozet": 0, "filtrelendi": 0}
     if not candidates or not bool(getattr(config, "YENI_DOMAIN_ALARM", True)):
         return ozet
 
@@ -1189,16 +1142,8 @@ def dispatch_domain_alarm_candidates(
     # sembol/TF'nin cooldown içindeki ikinci barı da elenir.
     gecici_slots: dict[str, Any] = dict(slots)
     yeni_adaylar: list[DomainAlarmCandidate] = []
-    try:
-        from bot.ai_alarm_bridge import kuyrukta_anahtar
-    except Exception:  # noqa: BLE001 - köprü yoksa mevcut davranış
-        kuyrukta_anahtar = None
     for cand in sirali:
         if _zaten_gonderildi(gecici_slots.get(cand.dedup_key), cand):
-            continue
-        if kuyrukta_anahtar is not None and kuyrukta_anahtar(cand.dedup_key):
-            # Önceki barın kartı AI kuyruğunda teslim bekliyor; state henüz
-            # işaretlenmediği için cooldown'un bekleyen işi de kapsaması gerekir.
             continue
         yeni_adaylar.append(cand)
         _isaretle(gecici_slots, cand)
@@ -1214,16 +1159,6 @@ def dispatch_domain_alarm_candidates(
 
     from public_aux_outbox import auxiliary_event_id
 
-    dm_ai_hedef = bool(
-        getattr(config, "YENI_DOMAIN_ALARM_DM", True)
-        and getattr(notifier, "enabled", False)
-        and config.ai_yorum_dm_enabled()
-    )
-    pub_ai_hedef = bool(
-        getattr(config, "YENI_DOMAIN_ALARM_PUBLIC", True)
-        and getattr(notifier, "public_enabled", False)
-        and config.ai_yorum_public_enabled()
-    )
     gonderilen: list[DomainAlarmCandidate] = []
     for cand in tekil_liste:
         identity = {"stock_name": cand.symbol, "timeframe": cand.timeframe,
@@ -1231,62 +1166,8 @@ def dispatch_domain_alarm_candidates(
         duz_metin = format_domain_alarm_card(cand)
         dm_metin = duz_metin
         pub_metin = duz_metin
-        if (dm_ai_hedef or pub_ai_hedef) and not (frames_by_symbol and cand.symbol in frames_by_symbol):
-            logger.warning("Domain AI alarmı denenmedi (%s): mum snapshot'ı yok", cand.symbol)
-        if (dm_ai_hedef or pub_ai_hedef) and frames_by_symbol and cand.symbol in frames_by_symbol:
-            # Önce kalıcı AI kuyruğu: tarama beklemez, kart AI bitince (ya da
-            # bütçe dolunca düz kart olarak) işçi tarafından teslim edilir.
-            # Kuyruğa alınamazsa aşağıdaki senkron yol aynen sürer.
-            try:
-                from bot.ai_alarm_bridge import domain_alarmi_kuyruga_al
-
-                if domain_alarmi_kuyruga_al(
-                    cand, frames=frames_by_symbol[cand.symbol], notifier=notifier,
-                    state_path=state_path, duz_metin=duz_metin,
-                    dm_ai=dm_ai_hedef, pub_ai=pub_ai_hedef,
-                ):
-                    ozet["kuyruga_alinan"] += 1
-                    continue
-            except Exception as kuyruk_hata:  # noqa: BLE001 - kuyruk hatası kartı düşürmesin
-                logger.warning("Yeni domain AI kuyruğu kullanılamadı (%s %s): %s",
-                               cand.symbol, cand.timeframe, type(kuyruk_hata).__name__)
-            try:
-                from ai_prompt.service import build_ai_replacement_text_for_signal
-
-                df_1h, df_1d, as_of_dt = frames_by_symbol[cand.symbol]
-                ai_text = build_ai_replacement_text_for_signal(
-                    symbol=cand.symbol,
-                    timeframe=cand.timeframe,
-                    pattern_name="Teknik Tetikleme",
-                    state="YENI_DOMAIN",
-                    close_price=cand.close_price,
-                    bar_metni=cand.bar_label,
-                    df_1h=df_1h,
-                    df_1d=df_1d,
-                    as_of=as_of_dt,
-                    support_level=cand.support_level,
-                    relation=cand.relation,
-                    bar_open=cand.bar_open,
-                    bar_close=cand.bar_close,
-                    reasons=tuple(cand.card_lines) if cand.card_lines else cand.reasons,
-                    summary=cand.relation,
-                    router=router,
-                    senkron_yedek=True,
-                )
-                if ai_text:
-                    if config.ai_yorum_dm_enabled():
-                        dm_metin = ai_text
-                    if config.ai_yorum_public_enabled():
-                        pub_metin = ai_text
-            except Exception as ai_err:  # noqa: BLE001 - AI hatasında düz kart gider
-                logger.warning("Yeni domain AI yorumu atlandı (%s %s): %s",
-                               cand.symbol, cand.timeframe, type(ai_err).__name__)
         from kap.runtime import kap_ipucu_ekle
-        dm_metin = kap_ipucu_ekle(
-            dm_metin,
-            cand.symbol,
-            skip_if_ai_mentions_kap=(dm_metin != duz_metin),
-        )
+        dm_metin = kap_ipucu_ekle(dm_metin, cand.symbol, cand.bar_close)
         sonuc = _deliver_message(
             notifier, duz_metin,
             dm_text=dm_metin,

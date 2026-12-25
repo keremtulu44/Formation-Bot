@@ -66,10 +66,25 @@ def kap_arsiv_yolu(data_dir: str | Path | None = None) -> Path:
     return Path(_default_kap_arsiv_yolu(str(data_dir) if data_dir is not None else None))
 
 
-def _normalize_trigger_time(tetik_zamani: datetime | None) -> datetime:
+def _normalize_trigger_time(tetik_zamani: datetime | str | None) -> datetime:
+    """Tetik zamanını UTC'ye çevirir; ISO metin ve Timestamp-benzeri kabul eder.
+
+    Alarm kartları olay zamanını genelde ISO metin taşır (`bar_kapanis`,
+    `bar_close_ts`); kuyruktan dönen kayıt da metindir. Çözülemeyen değer
+    duvar saatine düşer (eski davranış).
+    """
     if tetik_zamani is None:
         return datetime.now(timezone.utc)
-    if tetik_zamani.tzinfo is None:
+    if isinstance(tetik_zamani, str):
+        try:
+            tetik_zamani = datetime.fromisoformat(tetik_zamani.replace("Z", "+00:00"))
+        except ValueError:
+            return datetime.now(timezone.utc)
+    try:
+        tz = tetik_zamani.tzinfo
+    except AttributeError:
+        return datetime.now(timezone.utc)
+    if tz is None:
         return tetik_zamani.replace(tzinfo=_TRT_TZ).astimezone(timezone.utc)
     return tetik_zamani.astimezone(timezone.utc)
 
@@ -360,7 +375,7 @@ def _kap_yas_etiketi(yayin_utc: datetime | None, simdi_utc: datetime) -> str:
 
 def kap_alarm_ipucu(
     hisse: str,
-    tetik_zamani: datetime | None = None,
+    tetik_zamani: datetime | str | None = None,
     *,
     arsiv_yolu: str | Path | None = None,
     max_age_gun: int = 2,
@@ -405,7 +420,7 @@ def kap_alarm_ipucu(
 def kap_ipucu_ekle(
     metin: str,
     hisse: str,
-    tetik_zamani: datetime | None = None,
+    tetik_zamani: datetime | str | None = None,
     *,
     arsiv_yolu: str | Path | None = None,
     max_age_gun: int = 2,

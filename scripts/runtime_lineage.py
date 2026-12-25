@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""21 runtime varlığının üretici/okuyucu sembollerini AST üzerinden doğrula.
+"""20 runtime varlığının üretici/okuyucu sembollerini AST üzerinden doğrula.
 
 Statik tüketici izi, canlıda okunduğu veya backup'ın çalıştığı kanıtı değildir.
 """
@@ -16,7 +16,6 @@ ASSETS = [
     ('V02', 'ileri_test.json', 'ileri_test.py::defter_kaydet_durumu', 'ileri_test.py::defter_yukle', 'ileri test özeti/kontrol grubu', True),
     ('V03', 'formation_history/*.json', 'state/formation_history.py::kaydet', 'state/formation_history.py::yukle', 'kimlik eşleme/sonuç bağlantısı', True),
     ('V04', 'formation_identity.json', 'state/formation_identity.py::save_anchor', 'state/formation_identity.py::load_anchor', 'yeniden başlatmada stable_id', True),
-    ('V05', 'ai_alarm_kuyrugu.sqlite', 'ai_prompt/alarm_queue.py::AlarmJobStore.submit', 'ai_prompt/alarm_queue.py::AlarmJobStore.ready_jobs', 'AI veya düz kart teslim handoff', True),
     ('V06', 'notification_delivery.json', 'notification_delivery.py::DeliveryOutbox.save', 'notification_delivery.py::DeliveryOutbox.flush', 'metin/albüm teslimi ve dedup', True),
     ('V07', 'telegram_public_aux.json', 'public_aux_outbox.py::PublicAuxOutbox.submit', 'public_aux_outbox.py::PublicAuxOutbox.flush', 'public yardımcı kart teslimi', False),
     ('V08', 'telegram_dm_aux.json', 'private_aux_outbox.py::PrivateAuxOutbox', 'public_aux_outbox.py::PublicAuxOutbox.flush', 'DM yardımcı kart teslimi (miras)', False),
@@ -25,7 +24,7 @@ ASSETS = [
     ('V11', 'telegram_digest_pending.json', 'state/persistence.py::digest_tamponu_kaydet', 'state/persistence.py::digest_tamponu_yukle', 'teslim edilmemiş özet', False),
     ('V12', 'gonderim_durumu.json', 'state/persistence.py::gonderim_durumu_kaydet', 'state/persistence.py::gonderim_durumu_yukle', 'günlük iş tekrarı kapısı', False),
     ('V13', 'stabil_alarm_state.json + yeni_domain_alarm_state.json', 'bot/stabil_service.py::_save_alarm_state', 'bot/stabil_service.py::_load_alarm_state', 'Stabil/domain ayrı alarm mühürleri; domain kaynağı sicilde', False),
-    ('V14', 'kap_arsiv.sqlite', 'kap/archive_context.py::AlarmArchive', 'kap/archive_context.py::AlarmArchive.alarm_baglami', 'AI/alarma KAP bağlamı', False),
+    ('V14', 'kap_arsiv.sqlite', 'kap/archive_context.py::AlarmArchive', 'kap/archive_context.py::AlarmArchive.alarm_baglami', 'alarma KAP bağlamı ve /kap özeti', False),
     ('V15', 'market_commentary/daily|weekly', 'market_commentary/store.py::MarketCommentaryRepository.save_daily', 'market_commentary/store.py::MarketCommentaryRepository.load_daily', 'günlük/haftalık piyasa yorumu', False),
     ('V16', 'weekend_decisions', 'weekend_analysis/followup.py::save_decision', 'weekend_analysis/followup.py::load_decision', 'hafta sonu karar takibi', False),
     ('V17', 'scan_evidence.json', 'bot/scan_evidence.py::save_evidence', 'bot/scan_evidence.py::command_report', '/akis teşhis çıktısı', False),
@@ -50,7 +49,7 @@ def reference(spec):
 
 
 def report():
-    return {'scope': '21 sicil grubu; referanslar temsilidir, tam çağrı grafiği değildir',
+    return {'scope': '20 sicil grubu; referanslar temsilidir, tam çağrı grafiği değildir',
             'live_observed': False, 'remote_backup_verified': False,
             'unused_classification': 'Kaynakta okuyucu bulunması gerçek kullanım sıklığını kanıtlamaz; silme önerilmez',
             'assets': [{'id': i, 'record': name, 'producer': reference(writer),
@@ -71,7 +70,7 @@ def main():
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text)
-    print('21 üretici/okuyucu referans grubu doğrulandı; canlı kullanım iddiası yok.')
+    print('20 üretici/okuyucu referans grubu doğrulandı; canlı kullanım iddiası yok.')
 
 
 if __name__ == '__main__':

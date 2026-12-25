@@ -1,22 +1,12 @@
-"""Alarm denetimi: v3 karar/kanıt/eşik çıktısı, 140 kelime tavanı ve TF kapanış sırası."""
-import json
-
+"""v3 karar/kanıt/eşik çıktısı, 140 kelime tavanı ve TF kapanış sırası."""
 import pytest
 
-from ai_prompt import API_MAX_WORDS, build_api_prompt, parse_ai_response, parse_alarm_ai_response
+from ai_prompt import API_MAX_WORDS, parse_ai_response
 from ai_prompt.api_messages import _build_system_prompt
 from ai_prompt.budget import API_STANDARD_BUDGET, utf16_len
 from ai_prompt.commentary import format_telegram_ai_body, validate_ai_commentary
-from ai_prompt.service import enrich_alarm_with_ai, format_ai_alarm_message
 from notification_delivery import DeliveryOutbox, _olay_zamani
-from test_ai_live_integration import (
-    OVERLONG_AI_REPLY,
-    VALID_AI_REPLY,
-    VALID_ALARM_AI_REPLY,
-    _load_bimas_1h_frame,
-    _mock_router_wrapper_ok,
-    _sample_alert_data,
-)
+from test_ai_live_integration import OVERLONG_AI_REPLY, VALID_AI_REPLY
 from test_notification_delivery import _bar, alert, owner
 
 
@@ -52,56 +42,6 @@ def test_blank_paragraphs_cannot_hide_words_or_unsafe_directives():
     assert "cok_uzun" in checked["warnings"]
     assert "yasak_tavsiye_veya_kesin_tahmin" in checked["warnings"]
     assert not parse_ai_response(text)["ok_for_telegram"]
-
-
-def test_enrichment_sends_human_direction_and_breakout_levels_in_trigger(monkeypatch):
-    import ai_prompt.service as service
-
-    bundles = []
-
-    def capture(*args, **kwargs):
-        bundle = build_api_prompt(*args, **kwargs)
-        bundles.append(bundle)
-        return bundle
-
-    monkeypatch.setattr(service, "build_api_prompt", capture)
-    payload = _sample_alert_data()
-    assert enrich_alarm_with_ai(
-        payload,
-        df_1h=_load_bimas_1h_frame(),
-        as_of="2026-09-25 18:05+03:00",
-        router=_mock_router_wrapper_ok(VALID_ALARM_AI_REPLY),
-    )
-    assert bundles[0]["metadata"]["has_trigger"] is True
-    assert bundles[0]["metadata"]["compact_context"] is True
-    # Alarm paketi yalnızca tetik olayını ve ona göreli bağlamı taşır.
-    assert bundles[0]["response_contract"] == "alarm_focus_v1"
-    assert "Tetik: 4s" in bundles[0]["user"]
-    assert "Kırılım teyitli" in bundles[0]["user"]
-    assert "yön yukarı" in bundles[0]["user"]
-    assert "Tetik TF kapanışı:" in bundles[0]["user"]
-    assert "<alarm_olayi>" in bundles[0]["user"]
-    assert "<karar_verisi>" not in bundles[0]["user"]
-
-
-def test_alarm_commentary_over_100_words_is_rejected_without_truncation():
-    overlong = (
-        "🧠 BAĞLAM\n" + "olay " * 60
-        + "\n\n⚠️ İZLENECEK\n" + "sınırlama " * 60
-    )
-    parsed = parse_alarm_ai_response(overlong)
-    assert parsed["ok_for_telegram"] is False
-    assert "cok_uzun" in parsed["validation"]["fatal_warnings"]
-
-    payload = _sample_alert_data()
-    assert enrich_alarm_with_ai(
-        payload,
-        df_1h=_load_bimas_1h_frame(),
-        as_of="2026-09-25 18:05+03:00",
-        router=_mock_router_wrapper_ok(overlong),
-    ) is False
-    assert "ai_yorum_mesaji" not in payload
-    assert payload["ai_yorum_durum"] == "validation_failed"
 
 
 @pytest.mark.parametrize("destination", ["dm", "public"])
@@ -155,20 +95,3 @@ def test_telegram_ai_body_collapses_inner_blank_lines_and_rejects_missing_headin
         format_telegram_ai_body("KARAR\nEksik ikinci başlık")
 
 
-@pytest.mark.parametrize("tf,label", [("1h", "1 saat"), ("2h", "2 saat"), ("4h", "4 saat"), ("1d", "Günlük")])
-def test_compact_alarm_is_readable_prose_for_dm_and_public(tf, label):
-    from notifier.api import _ai_duzyazi_mesaji_mi, _metin_govdesi
-
-    payload = _sample_alert_data()
-    payload["timeframe"] = tf
-    parsed = parse_ai_response(VALID_AI_REPLY)
-    message = format_ai_alarm_message(payload, parsed["visible_text"])
-    assert f"🤖 BIMAS · {label} ·" in message
-    assert "Kapanış: 421,50 TL" in message
-    assert payload["bar_metni"] in message
-    assert message.count("🧭 KARAR") == message.count("📊 KANIT") == message.count("📌 Eşikler") == 1
-    assert "423,50 altı" in message
-    assert "AI_SONUC" not in message
-    assert message.endswith("yatırım tavsiyesi değildir")
-    assert _ai_duzyazi_mesaji_mi(message)
-    assert _metin_govdesi(message) == message

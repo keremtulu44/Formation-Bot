@@ -430,7 +430,6 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
     domain_results_by_stock = {}
     stabil_adaylari = []
     domain_alarm_adaylari = []
-    ai_frames_by_symbol = {}
     _pkg._live_state.begin_scan(
         simdiki_zaman,
         manuel=manuel,
@@ -979,10 +978,24 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                         'critical_price': (active.upper_now if break_dir == 1 else active.lower_now),
                         'break_strength': getattr(active, 'break_strength', None),
                         'contraction': getattr(active, 'contraction', None),
+                        # Kalite alt puanları (MCP özeti + /formasyonlar için):
+                        # slope_shape = şekil/simetri bileşeni; geometry ve
+                        # contraction_score motorun formasyon tipine göre birleştirilir.
+                        'slope_shape_score': getattr(active, 'slope_shape_score', None),
+                        'geometry_score': getattr(active, 'geometry_score', None),
+                        'touch_score': getattr(active, 'touch_score', None),
+                        'contraction_score': getattr(active, 'contraction_score', None),
+                        'maturity_score': getattr(active, 'maturity_score', None),
+                        'upper_slope': getattr(active, 'upper_slope', None),
+                        'lower_slope': getattr(active, 'lower_slope', None),
+                        'start_width': getattr(active, 'start_width', None),
+                        'current_width': getattr(active, 'current_width', None),
+                        'progress': getattr(active, 'progress', None),
                         'upper_touches': getattr(active, 'upper_touches', None),
                         'lower_touches': getattr(active, 'lower_touches', None),
                         'age_bars': yas_bar,
                         'mtf_destek': False,
+                        'mtf_uyum': mtf_uyum,
                         'bar_time': str(df_tf.index[-1]),
                         # Kapanan mumun damgası + güvenlik kapısı sonucu: mesajda
                         # gösterilir ve push öncesi son kontrol olarak kullanılır.
@@ -1282,10 +1295,6 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                 # tek bloktaki hata domain_context'i boşaltıyordu).
                                 if getattr(config, "TELEGRAM_ALERT_STYLE", "kart") != "klasik":
                                     try:
-                                        # Yorum kapısı (S01–S32): yalnız canlı
-                                        # akış bu anahtarı yazar — harici/test
-                                        # çağrıları eski kartla kalır.
-                                        payload['kart_yorum_kapisi'] = True
                                         from domain_engines.stabil.structure_context import pattern_is_active
                                         from domain_engines.stabil.signals import _causal_atr14
                                         try:
@@ -1375,67 +1384,8 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                                     stock, tf_name, exc,
                                 )
                             _grafik_koprusu(payload, outputs)
-                            # Canlı AI alarm yorumu (senkron: yalnız DM veya Public
-                            # hedefinden en az biri gerçekten gönderecekse çalışır;
-                            # başarırsa ana kart yerine gider, sorunda düz kart gider).
-                            dm_ai_gerekli = bool(
-                                not (dm_gecersiz_engel or dm_dev_engel)
-                                and getattr(notifier, "enabled", False)
-                                and config.ai_yorum_dm_enabled()
-                            )
-                            pub_kabul_fn = getattr(notifier, "public_kabul_eder_mi", None)
-                            pub_ai_gerekli = bool(
-                                config.ai_yorum_public_enabled()
-                                and getattr(notifier, "public_enabled", False)
-                                and (pub_kabul_fn(payload) if callable(pub_kabul_fn) else True)
-                            )
-                            if not (dm_ai_gerekli or pub_ai_gerekli):
-                                _pkg.logger.info(
-                                    "AI formasyon alarmı denenmedi: %s %s %s (uygun AI hedefi yok)",
-                                    stock, tf_name, payload.get("state"),
-                                )
-                            if dm_ai_gerekli or pub_ai_gerekli:
-                                # Önce kalıcı AI alarm kuyruğu: tarama AI'ı
-                                # beklemez; kart AI bitince (ya da bütçe dolunca
-                                # düz kart olarak) işçi tarafından teslim edilir.
-                                # Kuyruğa alınamazsa aşağıdaki senkron yol sürer.
-                                try:
-                                    from bot.ai_alarm_bridge import formasyon_alarmi_kuyruga_al
-
-                                    if formasyon_alarmi_kuyruga_al(
-                                        payload,
-                                        df_1h=df_1h,
-                                        df_1d=df_gunluk_ham,
-                                        as_of=simdiki_zaman,
-                                        notifier=notifier,
-                                        dm_gerekli=dm_ai_gerekli,
-                                        public_gerekli=pub_ai_gerekli,
-                                        dm_engel=bool(dm_gecersiz_engel or dm_dev_engel),
-                                    ):
-                                        return
-                                except Exception as kuyruk_hata:  # noqa: BLE001 - kuyruk hatası kartı düşürmesin
-                                    _pkg.logger.warning(
-                                        "AI alarm kuyruğu kullanılamadı (%s %s); senkron yol: %s",
-                                        stock, tf_name, type(kuyruk_hata).__name__,
-                                    )
-                                try:
-                                    from ai_prompt.service import enrich_alarm_with_ai
-
-                                    enrich_alarm_with_ai(
-                                        payload,
-                                        df_1h=df_1h,
-                                        df_1d=df_gunluk_ham,
-                                        as_of=simdiki_zaman,
-                                        senkron_yedek=True,
-                                    )
-                                    _pkg.write_heartbeat(notifier=notifier)
-                                except Exception as ai_hata:  # noqa: BLE001 - AI hatası alarmı düşürmesin
-                                    _pkg.logger.warning(
-                                        "AI alarm yorumu atlandı (%s %s); düz kart kullanılacak: %s",
-                                        stock, tf_name, type(ai_hata).__name__,
-                                    )
                             # Public kuyruk: bülten kartı hazır olduktan SONRA
-                            # (kart bağlamı + varsa AI yorumu + public karesi kayda girer).
+                            # (kart bağlamı + public karesi kayda girer).
                             try:
                                 notifier.public_kuyruk(payload)
                             except Exception as public_hata:  # noqa: BLE001
@@ -1568,7 +1518,6 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                     )
                     if st_cand is not None:
                         stabil_adaylari.append(st_cand)
-                        ai_frames_by_symbol[stock] = (df_1h, df_gunluk_ham, simdiki_zaman)
                 except Exception as st_err:  # noqa: BLE001 - Stabil ayrı sinyali ana taramayı düşürmez
                     _pkg.logger.warning("%s Stabil 4s aday kontrolü hatası: %s", stock, st_err)
 
@@ -1598,7 +1547,6 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                         )
                         if yeni_cands:
                             domain_alarm_adaylari.extend(yeni_cands)
-                            ai_frames_by_symbol[stock] = (df_1h, df_gunluk_ham, simdiki_zaman)
                     except Exception as yeni_err:  # noqa: BLE001 - yeni kanal ana taramayı düşürmez
                         _pkg.logger.warning("%s yeni domain aday kontrolü hatası: %s", stock, yeni_err)
 
@@ -1778,18 +1726,16 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
             from bot.stabil_service import dispatch_stabil_scan_candidates
 
             st_ozet = dispatch_stabil_scan_candidates(
-                stabil_adaylari, notifier, frames_by_symbol=ai_frames_by_symbol,
+                stabil_adaylari, notifier,
             )
             _pkg.daily_stats['stabil_alerts_sent'] = int(
                 _pkg.daily_stats.get('stabil_alerts_sent') or 0
             ) + int(st_ozet.get('tekil_gonderilen') or 0) + int(st_ozet.get('toplu_ozet') or 0)
             _pkg.logger.info(
-                "🟢 Stabil 4s güçlü geri alım: %d aday · %d tekil kart · %d toplu özet · "
-                "%d AI kuyruğunda",
+                "🟢 Stabil 4s güçlü geri alım: %d aday · %d tekil kart · %d toplu özet",
                 int(st_ozet.get('aday') or 0),
                 int(st_ozet.get('tekil_gonderilen') or 0),
                 int(st_ozet.get('toplu_ozet') or 0),
-                int(st_ozet.get('kuyruga_alinan') or 0),
             )
         except Exception as st_disp_err:  # noqa: BLE001
             _pkg.logger.warning("Stabil 4s bildirim gönderim hatası: %s", st_disp_err)
@@ -1798,7 +1744,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
     if send_alerts and domain_alarm_adaylari:
         try:
             dy_ozet = dispatch_domain_alarm_candidates(
-                domain_alarm_adaylari, notifier, frames_by_symbol=ai_frames_by_symbol,
+                domain_alarm_adaylari, notifier,
             )
             flow_domain['dispatch_filtered'] += int(dy_ozet.get('filtrelendi') or 0)
             flow_domain['dispatch_ok'] += int(dy_ozet.get('tekil_gonderilen') or 0) + int(dy_ozet.get('toplu_ozet') or 0)
@@ -1806,13 +1752,11 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
                 _pkg.daily_stats.get('yeni_domain_alerts_sent') or 0
             ) + int(dy_ozet.get('tekil_gonderilen') or 0) + int(dy_ozet.get('toplu_ozet') or 0)
             _pkg.logger.info(
-                "🆕 Yeni domain tetikleme: %d aday · %d tekil kart · %d toplu özet · %d filtrelendi · "
-                "%d AI kuyruğunda",
+                "🆕 Yeni domain tetikleme: %d aday · %d tekil kart · %d toplu özet · %d filtrelendi",
                 int(dy_ozet.get('aday') or 0),
                 int(dy_ozet.get('tekil_gonderilen') or 0),
                 int(dy_ozet.get('toplu_ozet') or 0),
                 int(dy_ozet.get('filtrelendi') or 0),
-                int(dy_ozet.get('kuyruga_alinan') or 0),
             )
         except Exception as dy_disp_err:  # noqa: BLE001
             _pkg.logger.warning("Yeni domain bildirim gönderim hatası: %s", dy_disp_err)
