@@ -186,6 +186,33 @@ def kap_arsiv_durumu(
     return out
 
 
+class _ShutdownKapClient:
+    """Korunan KAP collector'ı için ağ metodlarına SIGTERM kapısı ekler."""
+
+    _NETWORK_METHODS = frozenset({
+        "get_text", "light", "detail", "member_history_raw", "fetch_history", "fetch_body",
+    })
+
+    def __init__(self, client: Any, on_shutdown: Any) -> None:
+        self._client = client
+        self._on_shutdown = on_shutdown
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(self._client, name)
+        if name not in self._NETWORK_METHODS or not callable(attr):
+            return attr
+
+        async def guarded(*args: Any, **kwargs: Any) -> Any:
+            if config.shutdown_requested():
+                self._on_shutdown()
+                from .client import KapError
+
+                raise KapError("shutdown_requested")
+            return await attr(*args, **kwargs)
+
+        return guarded
+
+
 class KapBackgroundRunner:
     """`KapCollectorService.run_forever()` için senkron bot uyumlu daemon thread sarmalayıcı."""
 
@@ -232,7 +259,11 @@ class KapBackgroundRunner:
 
     def start(self) -> bool:
         """Arka plan KAP toplayıcısını başlatır (zaten çalışıyorsa `False`)."""
+        if config.shutdown_requested():
+            return False
         with self._lock:
+            if config.shutdown_requested():
+                return False
             if self._thread is not None and self._thread.is_alive():
                 return False
             self.archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -249,6 +280,9 @@ class KapBackgroundRunner:
         return True
 
     def _run_thread(self) -> None:
+        if config.shutdown_requested():
+            self._ready.set()
+            return
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         stop_event = asyncio.Event()
@@ -256,16 +290,29 @@ class KapBackgroundRunner:
             self._loop = loop
             self._stop_event = stop_event
         self._ready.set()
+        owned_kap = None
 
-        service = KapCollectorService(
-            self.archive_path,
-            universe=self.universe,
-            statements=self.statements,
-            kap=self._kap,
-            origin=self.origin,
-            logger=self._log,
-        )
+        def request_stop() -> None:
+            try:
+                loop.call_soon_threadsafe(stop_event.set)
+            except RuntimeError:
+                pass
+
         try:
+            kap = self._kap
+            if kap is None:
+                from .client import KapClient
+
+                owned_kap = KapClient()
+                kap = owned_kap
+            service = KapCollectorService(
+                self.archive_path,
+                universe=self.universe,
+                statements=self.statements,
+                kap=_ShutdownKapClient(kap, request_stop),
+                origin=self.origin,
+                logger=self._log,
+            )
             loop.run_until_complete(
                 service.run_forever(
                     interval_seconds=self.interval_seconds,
@@ -277,6 +324,11 @@ class KapBackgroundRunner:
             self._last_error = f"{type(exc).__name__}: {exc}"
             self._log.warning("KAP arka plan toplayıcısı durdu: %s", self._last_error)
         finally:
+            if owned_kap is not None:
+                try:
+                    loop.run_until_complete(owned_kap.aclose())
+                except Exception as exc:  # noqa: BLE001
+                    self._log.debug("KAP istemcisi kapatma uyarısı: %s", exc)
             try:
                 loop.close()
             except Exception as exc:  # noqa: BLE001

@@ -178,6 +178,11 @@ def _gate(arac: str) -> dict | None:
             "MCP işlem araçları varsayılan olarak kapalıdır. Operatör "
             "MCP_ACTIONS_ENABLED=1 yapmalı; mevcut MCP_TOKEN tek başına yazma yetkisi vermez.",
         )
+    if config.shutdown_requested():
+        return _error(
+            arac, "mcp_kapanis_istendi",
+            "MCP işlemi SIGTERM sonrasında başlatılamaz.",
+        )
     return None
 
 
@@ -277,6 +282,11 @@ class _ActionManager:
 
     def submit(self, action: str, handler: Callable[[str, dict], Any], params: dict) -> dict:
         with self._lock:
+            if config.shutdown_requested():
+                return _error(
+                    action, "mcp_kapanis_istendi",
+                    "MCP işlemi SIGTERM sonrası başlatılamaz.",
+                )
             self._prune_locked()
             # Ana-döngüye teslim edilen job worker'ı serbest bıraksa da canlı
             # sayılır; aksi hâlde sonsuz bekleyen tarama/timer birikebilir.
@@ -331,6 +341,13 @@ class _ActionManager:
                 job["islem_durumu"] = "calisiyor"
                 job["aciklama"] = "İşleniyor; uzun sağlayıcı/AI çağrısı MCP thread'ini bloke etmiyor."
                 job["guncellendi"] = _now()
+            if config.shutdown_requested():
+                self._apply_result(
+                    job, generation,
+                    _error(job["action"], "mcp_kapanis_istendi",
+                           "İşçi SIGTERM sonrasında yeni işlem başlatmadı."),
+                )
+                return
             try:
                 sonuc = handler(job["job_id"], params)
             except BaseException as exc:  # noqa: BLE001 - SystemExit dahil job'u kilitleme
@@ -387,6 +404,15 @@ class _ActionManager:
 
     def set_scan_context(self, job_id: str, context: dict, request_ref: Any = None) -> None:
         with self._lock:
+            if config.shutdown_requested():
+                job = self._jobs.get(job_id)
+                if job is not None:
+                    self._apply_result(
+                        job, job.get("_generation", self._generation),
+                        _error("request_scan", "mcp_kapanis_istendi",
+                               "Tarama isteği SIGTERM sonrası başlatılamadı."),
+                    )
+                return
             job = self._jobs.get(job_id)
             if job is None or job.get("islem_durumu") not in {
                     "kuyrukta", "calisiyor", "ana_dongude_bekliyor"}:
@@ -409,6 +435,13 @@ class _ActionManager:
             eski = job.get("_scan_timer")
             if eski is not None:
                 eski.cancel()
+            if config.shutdown_requested():
+                self._apply_result(
+                    job, job.get("_generation", self._generation),
+                    _error("request_scan", "mcp_kapanis_istendi",
+                           "Tarama zamanlayıcısı SIGTERM sonrasında başlatılamadı."),
+                )
+                return
             timer = threading.Timer(
                 _SCAN_JOB_TIMEOUT_SN, self._expire_scan,
                 args=(job_id, job.get("_generation", self._generation)))
@@ -578,6 +611,9 @@ def _submit(action: str, handler: Callable[[str, dict], Any], params: dict) -> d
     kapali = _gate(action)
     if kapali:
         return kapali
+    if config.shutdown_requested():
+        return _error(action, "mcp_kapanis_istendi",
+                      "MCP işlemi SIGTERM sonrası başlatılamaz.")
     try:
         return _MANAGER.submit(action, handler, params)
     except Exception as exc:  # noqa: BLE001

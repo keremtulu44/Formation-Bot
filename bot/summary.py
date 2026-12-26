@@ -845,11 +845,11 @@ def morning_preload(deque_manager, pacer):
     _pkg.logger.info("=== SABAH ÖN-YÜKLEME BAŞLIYOR (08:30) ===")
     try:
         for stock in _pkg.ACTIVE_STOCKS[:10]:  # ilk 10 hisse, yavaşça
-            if _pkg._shutdown_requested:
+            if _pkg._shutdown_requested or config.shutdown_requested():
                 break
             try:
                 with pacer.request(f"{stock} preload"):
-                    if _pkg._shutdown_requested:
+                    if _pkg._shutdown_requested or config.shutdown_requested():
                         break
                     taze = fetch_last_bar(stock)
                 if taze is not None and len(taze) > 0:
@@ -989,18 +989,18 @@ def gece_mum_temizligi_ve_yenileme(deque_manager, pacer=None, *, stocks=None) ->
         df_1d = None
         try:
             with aktif_pacer.request(f"{stock} gece 1D"):
-                if _pkg._shutdown_requested:
+                if _pkg._shutdown_requested or config.shutdown_requested():
                     break
                 df_1d = _pkg.fetch_yfinance_1d(stock)
         except Exception as exc:
             basarisiz_1d[stock] = f"{type(exc).__name__}: {exc}"
 
-        if df_1d is None and not _pkg._shutdown_requested:
+        if df_1d is None and not _pkg._shutdown_requested and not config.shutdown_requested():
             try:
                 from bot.app import _shutdown_bekle
                 _shutdown_bekle(2.0)
                 with aktif_pacer.request(f"{stock} gece 1D retry"):
-                    if not _pkg._shutdown_requested:
+                    if not _pkg._shutdown_requested and not config.shutdown_requested():
                         df_1d = _pkg.fetch_yfinance_1d(stock)
             except Exception as exc:
                 basarisiz_1d[stock] = f"{type(exc).__name__}: {exc}"

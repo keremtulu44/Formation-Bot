@@ -507,7 +507,7 @@ SON_TARAMA_SUPABASE_KEY = _state_paths.SON_TARAMA_SUPABASE_KEY
 
 def son_tarama_kaydet(store=None, data_dir=None) -> bool:
     """Son listeyi yerel diske ve (kapanış dışıysa) Supabase'e kaydeder."""
-    if getattr(_pkg, "_shutdown_requested", False):
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
         store = None  # Kapanışta yerel snapshot korunur; yeni uzak yazma başlatılmaz.
     elif store is None:
         store = _pkg._supabase_store_ref
@@ -520,7 +520,7 @@ def son_tarama_kaydet(store=None, data_dir=None) -> bool:
 
 def son_tarama_yukle(store=None, data_dir=None) -> int:
     """Yerel snapshotı her zaman okur; kapanışta uzak okumayı atlar."""
-    if getattr(_pkg, "_shutdown_requested", False):
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
         store = None
     elif store is None:
         store = _pkg._supabase_store_ref
@@ -565,7 +565,7 @@ def _karne_al() -> KarneDefteri:
     if _pkg._karne_defteri is None:
         setattr(_pkg, "_karne_defteri", KarneDefteri())
         try:
-            if not getattr(_pkg, "_shutdown_requested", False):
+            if not getattr(_pkg, "_shutdown_requested", False) and not config.shutdown_requested():
                 _state_persistence.karne_defteri_yukle(_pkg._karne_defteri, _pkg._supabase_store_ref)
         except Exception as exc:  # noqa: BLE001 - yedek sorunu karneyi engellemesin
             _pkg.logger.debug("Karne uzak yedeği yüklenemedi: %s", exc)
@@ -586,7 +586,7 @@ DIGEST_PENDING_DOSYA = _state_paths.DIGEST_PENDING_DOSYA
 
 def digest_tamponu_kaydet(store=None, data_dir=None) -> bool:
     """Yerel tamponu kaydeder; kapanışta uzak yedek yazmasını atlar."""
-    if getattr(_pkg, "_shutdown_requested", False):
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
         store = None
     elif store is None:
         store = _pkg._supabase_store_ref
@@ -601,7 +601,7 @@ def digest_tamponu_kaydet(store=None, data_dir=None) -> bool:
 def digest_tamponu_yukle(store=None, data_dir=None) -> int:
     """Yerel tamponu yükler; kapanışta yalnız yerel kopya kullanılır."""
     global _digest_son_gonderim_gun
-    if getattr(_pkg, "_shutdown_requested", False):
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
         store = None
     elif store is None:
         store = _pkg._supabase_store_ref

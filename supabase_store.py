@@ -22,13 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 def _kapanis_istendi() -> bool:
-    """Ana süreçte SIGTERM bayrağı varsa yeni PostgREST işi başlatma.
+    """SIGTERM bayrağı varken yeni PostgREST işi başlatma."""
+    from config import shutdown_requested
 
-    Geç import yerine `sys.modules` kullanılır; script modunda `main` ve
-    `__main__` aynı nesne olduğu için iki kez import/çevrim riski yoktur.
-    """
-    main = sys.modules.get("main")
-    return bool(main is not None and getattr(main, "_shutdown_requested", False))
+    return shutdown_requested()
 
 
 def _anahtari_temizle(deger: Any) -> str:

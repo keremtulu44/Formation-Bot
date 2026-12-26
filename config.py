@@ -4,8 +4,58 @@
 
 import math
 import os
+import sys
+import threading
 from datetime import date, time
 import pytz
+
+
+# SIGTERM bayrağı main/__main__ alias'ından bağımsız, hafif bir süreç ortak
+# durumudur. Bu modül bot paketini import etmediği için Supabase, Telegram,
+# provider ve veri katmanları da aynı kapıyı kullanabilir.
+_SHUTDOWN_EVENT = threading.Event()
+
+
+def shutdown_requested() -> bool:
+    """Yeni uzak işi başlatıp başlatamayacağımızı fail-closed bildirir.
+
+    Gerçek `python main.py` girişinde `main` ve `__main__` aynı nesne olsa da,
+    import/test bağlamlarında ayrılabilirler. Her ikisini ve süreç olayını
+    okumak, yalnız `sys.modules["main"]`'a bağlı kalan eski kapıları kapatır.
+    """
+    if _SHUTDOWN_EVENT.is_set():
+        return True
+    for module_name in ("main", "__main__", "bot.app", "bot.statestore"):
+        module = sys.modules.get(module_name)
+        if module is not None and bool(getattr(module, "_shutdown_requested", False)):
+            return True
+    return False
+
+
+def _shutdown_modules():
+    """Yüklenmiş giriş/statestore modüllerini yan etki yaratmadan bulur."""
+    for module_name in ("main", "__main__", "bot.statestore", "bot.app"):
+        module = sys.modules.get(module_name)
+        if module is not None:
+            yield module
+
+
+def request_shutdown() -> None:
+    """SIGTERM/SIGINT işleyicisinde ortak kapanış kapısını açar."""
+    _SHUTDOWN_EVENT.set()
+    # Mevcut main-loop kapıları da aynı anda görür; worker thread'leri
+    # bayrağın güncellenmesini beklemek zorunda kalmaz.
+    for module in _shutdown_modules():
+        if hasattr(module, "_shutdown_requested"):
+            setattr(module, "_shutdown_requested", True)
+
+
+def reset_shutdown() -> None:
+    """Test izolasyonu için süreç olayını sıfırlar; üretimde kullanılmaz."""
+    _SHUTDOWN_EVENT.clear()
+    for module in _shutdown_modules():
+        if hasattr(module, "_shutdown_requested"):
+            setattr(module, "_shutdown_requested", False)
 
 
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))

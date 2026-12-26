@@ -51,8 +51,9 @@ logger = logging.getLogger("notifier")  # eski kayıt adıyla aynı
 
 def _kapanis_istendi() -> bool:
     """Ana süreçte SIGTERM bayrağı varken yeni Telegram işi başlatma."""
-    main = sys.modules.get("main")
-    return bool(main is not None and getattr(main, "_shutdown_requested", False))
+    from config import shutdown_requested
+
+    return shutdown_requested()
 
 
 #: v3 başlıkları (`🧭 KARAR` / `📊 KANIT` / `⚖️ İTİRAZ` / `📌 Eşikler`) ve eski
@@ -2588,7 +2589,11 @@ class TelegramNotifier:
         akış "bir metin, ardından o metnin görselleri". Kuyruk boşalınca işçi
         çıkar; yeni kare geldiğinde yeni bir işçi başlar.
         """
+        if _kapanis_istendi():
+            return
         with self._grafik_gonderim_lck:
+            if _kapanis_istendi():
+                return
             mevcut = getattr(self, "_grafik_gonderim_isi", None)
             if mevcut is not None and mevcut.is_alive():
                 return
@@ -2600,7 +2605,7 @@ class TelegramNotifier:
     def _grafik_gonderim_dongusu(self) -> None:
         """İşçi gövdesi: kuyruk boşalana kadar parça parça gönderir; sızdırmaz."""
         try:
-            while True:
+            while not _kapanis_istendi():
                 ozet = self.grafikleri_gonder()
                 if int(ozet.get("kare") or 0) == 0:
                     return
@@ -3184,6 +3189,8 @@ class TelegramNotifier:
 
         try:
             import requests
+            if _kapanis_istendi():
+                return False
             url = f"https://api.telegram.org/bot{self.token}/sendMessage"
             payload = {'chat_id': self.chat_id, 'text': message}
             resp = requests.post(url, json=payload, timeout=10)

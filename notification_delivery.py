@@ -26,8 +26,9 @@ KEY = "state:notification_delivery"
 
 def _kapanis_istendi() -> bool:
     """SIGTERM sonrası yeni uzak teslim yedek işlemi başlatma."""
-    main = sys.modules.get("main")
-    return bool(main is not None and getattr(main, "_shutdown_requested", False))
+    from config import shutdown_requested
+
+    return shutdown_requested()
 
 
 # --- Zehirli satır koruması (T5) ---------------------------------------------
@@ -662,7 +663,11 @@ class DeliveryOutbox:
                     "retry_at": pending[0].get("retry_at") if pending else None}
 
     def flush(self, *, force=False):
+        if _kapanis_istendi():
+            return 0
         with self.lock:
+            if _kapanis_istendi():
+                return 0
             delivered = 0
             blocked_stocks = set()
             for row in self.state["rows"]:
@@ -734,6 +739,8 @@ class DeliveryOutbox:
                     if row["images"]:
                         self.owner._grafik_pace()  # pace BEFORE text, not between text and album
                     if not row["text_sent"]:
+                        if _kapanis_istendi():
+                            break
                         if not self.owner._gonder_metin(row["data"]):
                             # Eskiden retry_at basılmadan break ediliyordu:
                             # ana döngü her turda aynı satırı anında yeniden
@@ -744,6 +751,8 @@ class DeliveryOutbox:
                         row["text_sent"] = True
                         self.save()
                     if row["images"]:
+                        if _kapanis_istendi():
+                            break
                         self.send_images(row)
                     row["done"] = True
                     row.pop("retry_at", None)

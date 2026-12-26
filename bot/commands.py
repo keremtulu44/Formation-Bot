@@ -543,6 +543,8 @@ def _komut_kap(arguman: str) -> str:
 
 def _komut_haber(arguman: str):
     """DM'e özel tekniksiz KAP + web gündem AI yorumu (`/haber` veya `/haber SEMBOL`)."""
+    if config.shutdown_requested():
+        return None
     from ai_prompt.service import is_ai_configured
     from market_commentary.haber import parse_haber_target
 
@@ -561,7 +563,11 @@ def _komut_haber(arguman: str):
     hedef = symbol or "genel BIST"
 
     def _start():
+        if config.shutdown_requested():
+            return
         try:
+            if config.shutdown_requested():
+                return
             threading.Thread(
                 target=_haber_isi_calistir,
                 args=(arguman, notifier),
@@ -585,6 +591,8 @@ def _haber_isi_calistir(arguman: str, notifier) -> None:
     from market_commentary.haber import format_haber_message, generate_haber_commentary
 
     try:
+        if config.shutdown_requested():
+            return
         outcome = generate_haber_commentary(
             arguman,
             as_of=_pkg.datetime.now(ISTANBUL_TZ),
@@ -611,6 +619,8 @@ def _haber_isi_calistir(arguman: str, notifier) -> None:
 
 def _komut_piyasa(arguman: str):
     """DM'e özel günlük/haftalık XAUUSD, XAGUSD ve XU100 piyasa yorumu."""
+    if config.shutdown_requested():
+        return None
     from market_commentary.formatting import (
         format_daily_report_message,
         format_weekly_report_message,
@@ -665,7 +675,11 @@ def _komut_piyasa(arguman: str):
         return "Telegram sahibi DM teslimi kapalı; /piyasa raporu gönderilemiyor."
 
     def _start():
+        if config.shutdown_requested():
+            return
         try:
+            if config.shutdown_requested():
+                return
             threading.Thread(
                 target=_piyasa_isi_calistir,
                 args=(task, notifier, _pkg._deque_manager_ref),
@@ -695,6 +709,8 @@ def _piyasa_isi_calistir(task: str, notifier, yonetici) -> None:
     )
 
     try:
+        if config.shutdown_requested():
+            return
         repository = create_repository(remote_reader=getattr(_pkg, "_supabase_store_ref", None))
         now = _pkg.datetime.now(ISTANBUL_TZ)
         if task in {"weekly", "weekly_force"}:
@@ -746,10 +762,14 @@ def _piyasa_isi_calistir(task: str, notifier, yonetici) -> None:
 
 def _komut_ai(arguman: str):
     """Yalnız özel sahip DM'inde çalışan canlı AI teknik yorum komutu (`/ai HISSE [TF]`)."""
+    if config.shutdown_requested():
+        return None
     return _ai._komut_ai(sys.modules[__name__], arguman)
 
 
 def _ai_isi_calistir(istek, notifier, yonetici):
+    if config.shutdown_requested():
+        return
     return _ai._ai_isi_calistir(sys.modules[__name__], istek, notifier, yonetici)
 
 
@@ -2317,13 +2337,23 @@ def _public_hedef_bilgisini_yenile(sohbetler=None) -> list:
 
 def _public_hedef_bilgisi_baslat(sohbetler=None) -> None:
     """Teşhisi daemon thread'de başlat (açılışı bloklamaz, hata yutulur)."""
+    if config.shutdown_requested():
+        return
+
     def _calis():
         try:
+            if config.shutdown_requested():
+                return
             _pkg._public_hedef_bilgisini_yenile(sohbetler)
         except Exception as exc:  # noqa: BLE001 - teşhis asla botu düşürmesin
             _pkg.logger.warning("Public hedef teşhisi çalıştırılamadı: %s", exc)
 
-    threading.Thread(target=_calis, name="public-hedef-teshis", daemon=True).start()
+    if config.shutdown_requested():
+        return
+    isci = threading.Thread(target=_calis, name="public-hedef-teshis", daemon=True)
+    if config.shutdown_requested():
+        return
+    isci.start()
 
 
 def _redakte(deger, token: str = "") -> str:

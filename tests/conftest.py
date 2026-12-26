@@ -172,6 +172,10 @@ def isolated_main_runtime_gate(monkeypatch):
     """
     import threading
     from bot.runtime_lifecycle import MAIN_RUNTIME
+    from config import reset_shutdown
 
+    reset_shutdown()
     monkeypatch.setattr(MAIN_RUNTIME, "_lock", threading.Lock())
     monkeypatch.setattr(MAIN_RUNTIME, "_failed", False)
+    yield
+    reset_shutdown()

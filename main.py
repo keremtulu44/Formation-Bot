@@ -113,6 +113,12 @@ if __name__ == "__main__":
             while not _shutdown_requested:
                 time.sleep(0.25)
         finally:
+            try:
+                from research.replay_egitim import havuz_kapat
+
+                havuz_kapat()
+            except Exception as _replay_stop_err:  # noqa: BLE001
+                logger.debug("Replay havuzu kapanış hatası: %s", type(_replay_stop_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()
@@ -139,6 +145,12 @@ if __name__ == "__main__":
                     stop_mcp_server()
                 except Exception as _mcp_stop_err:  # noqa: BLE001
                     logger.debug("MCP kapanış hatası: %s", type(_mcp_stop_err).__name__)
+            try:
+                from research.replay_egitim import havuz_kapat
+
+                havuz_kapat()
+            except Exception as _replay_stop_err:  # noqa: BLE001
+                logger.debug("Replay havuzu kapanış hatası: %s", type(_replay_stop_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()

@@ -26,7 +26,7 @@ from config import (
     BOSLUK_TAMIR_TEKRAR_DK,
     ALLOW_TRUSTED_PICKLE_CACHE,
     TV_YEDEK_AKTIF, TV_GERCEK_4S_AKTIF, TV_EXCHANGE, TV_BAR_SAYISI,
-    TV_ZAMAN_ASIMI_SN, TV_ARALIK, TV_SEMBOL_TURLERI,
+    TV_ZAMAN_ASIMI_SN, TV_ARALIK, TV_SEMBOL_TURLERI, shutdown_requested,
 )
 
 import data as _pkg  # geç bağlama (plan §3)
@@ -138,6 +138,8 @@ def _tv_yedek_dene(
     çağıranın beklemesi `TV_ZAMAN_ASIMI_SN` ile sınırlıdır. İş iptal edilmiş
     sayılmaz; dönen worker kotasını bitene kadar tutar (en fazla iki iş).
     """
+    if shutdown_requested():
+        return None, "kapanis_istendi"
     if not TV_YEDEK_AKTIF:
         return None, "TV yedeği kapalı (TV_YEDEK_AKTIF=0)"
     if sembol_turu(stock) not in TV_SEMBOL_TURLERI:
@@ -158,6 +160,9 @@ def _tv_yedek_dene(
     def _cek() -> None:
         global _TV_AKTIF_ISCI
         try:
+            if shutdown_requested():
+                sonuc["hata"] = "kapanis_istendi"
+                return
             from scripts import tvdatafeed_client as tv_client
             sonuc["frame"] = tv_client.get_hist(
                 symbol=sembol, exchange=TV_EXCHANGE,
@@ -230,6 +235,8 @@ def _veri_zinciri(
     verdiyse `retryable` korunur (mevcut tek yeniden deneme sözleşmesi bozulmaz);
     TV o anda kurtarırsa veri geldiği için yeniden denemeye gerek kalmaz.
     """
+    if shutdown_requested():
+        return None, False, "kapanis_istendi"
     try:
         frame, retryable, reason = _fetch_yfinance_adaylari(
             stock, period, tf, frame_validator=frame_validator,
@@ -247,6 +254,8 @@ def _veri_zinciri(
         return frame, False, ""
 
     _saglayici_kaydet(stock, "yahoo", reason)
+    if shutdown_requested():
+        return None, retryable, f"{reason} | tv: kapanis_istendi"
     tv, tv_hata = _tv_yedek_dene(stock, tf, period)
     if tv is None:
         _saglayici_kaydet(stock, "tvdatafeed", tv_hata)
@@ -291,6 +300,8 @@ def fetch_tv_4h(stock: str) -> Optional[pd.DataFrame]:
     Yalnızca TV yedeğinin kullanıldığı sembollerde, tarama katmanı tarafından
     çağrılır. Kapalıysa/kurulu değilse None döner; üretim akışı bozulmaz.
     """
+    if shutdown_requested():
+        return None
     if not TV_GERCEK_4S_AKTIF or son_veri_kaynagi(stock, "1h") != "tvdatafeed":
         return None
     frame, hata = _tv_yedek_dene(stock, "4h", "60d")
@@ -425,10 +436,14 @@ def _fetch_yfinance_adaylari(
 
     reasons = []
     for sira, ticker in enumerate(saglayici_adaylari(stock)):
+        if shutdown_requested():
+            return None, False, "; ".join(reasons + [f"{ticker}: kapanis_istendi"])
         captured = io.StringIO()
         try:
             context = request_context(ticker) if callable(request_context) else nullcontext()
             with context:
+                if shutdown_requested():
+                    return None, False, f"{ticker}: kapanis_istendi"
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(captured):
                     ham = yf.Ticker(ticker).history(period=period, interval=interval, auto_adjust=False)
             if ham is None or ham.empty:

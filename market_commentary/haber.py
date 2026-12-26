@@ -242,6 +242,12 @@ def search_haber_web_news(
     clock: Any = None,
 ) -> dict[str, Any]:
     """ApiWrapper web modelinden bağımsız doğrulanmamış kaynak adayları ister."""
+    if config.shutdown_requested():
+        return {
+            "status": "shutdown_requested", "provider": WEB_PROVIDER,
+            "days": days or 0, "results": [], "search_verified": False,
+            "error_codes": ["shutdown_requested"],
+        }
     cutoff_ist = _as_istanbul(as_of)
     cutoff_utc = cutoff_ist.astimezone(timezone.utc)
     if days is not None:
@@ -296,14 +302,25 @@ def search_haber_web_news(
         if symbol
         else _general_queries(include_kap_domain=include_kap_domain)
     )
+    if config.shutdown_requested():
+        if close_searcher and hasattr(searcher, "close"):
+            searcher.close()
+        return {
+            "status": "shutdown_requested", "provider": WEB_PROVIDER,
+            "days": window_days, "results": [], "search_verified": False,
+            "error_codes": ["shutdown_requested"],
+        }
     collected: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
         with ThreadPoolExecutor(
             max_workers=min(4, len(queries)), thread_name_prefix="haber-web"
         ) as pool:
-            pending = {
-                pool.submit(
+            pending = {}
+            for q in queries:
+                if config.shutdown_requested():
+                    break
+                future = pool.submit(
                     searcher.search,
                     q["query"],
                     max_results=int(q.get("max_results") or 3),
@@ -311,9 +328,8 @@ def search_haber_web_news(
                     include_domains=q.get("include_domains"),
                     start_published_date=start_iso,
                     end_published_date=end_iso,
-                ): q
-                for q in queries
-            }
+                )
+                pending[future] = q
             for future in as_completed(pending):
                 q = pending[future]
                 try:
@@ -503,6 +519,8 @@ def generate_haber_commentary(
     clock: Any = None,
 ) -> dict[str, Any]:
     """Tekniksiz KAP + web gündem AI yorumu üretir (yalnızca özel DM)."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     symbol, parse_err = parse_haber_target(arguman)
     if parse_err:
         return {"ok": False, "reason": "invalid_target", "message": parse_err}
@@ -510,6 +528,8 @@ def generate_haber_commentary(
     if not _HABER_SEMAPHORE.acquire(blocking=False):
         return {"ok": False, "reason": "busy"}
     try:
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested"}
         cutoff = _as_istanbul(as_of if as_of is not None else datetime.now(ISTANBUL_TZ))
         sector = SEKTOR_HARITASI.get(symbol) if symbol else None
         kap_data = kap_haber_baglami_topla(
@@ -567,6 +587,8 @@ def generate_haber_commentary(
         )
         system = _STOCK_SYSTEM if symbol else _GENERAL_SYSTEM
         max_chars = _MAX_STOCK_TEXT_CHARS if symbol else _MAX_GENERAL_TEXT_CHARS
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested", "kap": kap_data, "web": web_data}
         try:
             asked = active_router.ask(
                 prompt,

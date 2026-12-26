@@ -15,6 +15,7 @@ import stat
 from urllib.parse import urlsplit
 
 from secrets_redaction import redact_sensitive_text
+from config import shutdown_requested
 from health_server import WEBHOOK_YOL, WEBHOOK_YOL_ONEK
 from telegram_commands import IZLENEN_GUNCELLEMELER
 
@@ -79,7 +80,9 @@ def token_al(token=None, notifier=None) -> str:
 
 
 def api_cagri(method: str, token: str, payload: dict, timeout: int = 15):
-    """Telegram Bot API POST çağrısı (test edilebilirlik için tek nokta)."""
+    """Yeni bir Telegram POST başlatır; kapanış isteği varsa fail-closed reddeder."""
+    if shutdown_requested():
+        return None
     import requests
     return requests.post(f"https://api.telegram.org/bot{token}/{method}",
                          json=payload, timeout=timeout)
@@ -173,6 +176,8 @@ def foto_gonder(yol, chat_id=None, token=None, notifier=None, caption="", *,
     Görsel gönderimi hiçbir koşulda alarmı düşürmez: çağıran taraf sonucu yalnız
     sayaça yazar.
     """
+    if shutdown_requested():
+        return False, "kapanis_istendi"
     if not yol or not os.path.exists(yol):
         return False, "png yok"
     metin_token = token_al(token=token, notifier=notifier)
@@ -207,6 +212,8 @@ def medya_grubu_gonder(yollar, captions=None, chat_id=None, token=None, notifier
     """
     import json
 
+    if shutdown_requested():
+        return False, "kapanis_istendi"
     yollar = [y for y in (yollar or []) if y]
     if not (2 <= len(yollar) <= 10):
         return False, MedyaHatasi("albüm 2-10 kare ister", kesin_red=True)
@@ -247,7 +254,9 @@ def medya_grubu_gonder(yollar, captions=None, chat_id=None, token=None, notifier
 
 def _multipart_cagri(method: str, token: str, alanlar: dict, dosyalar: dict,
                      timeout: int = 20):
-    """`api_cagri`nın çok-parçalı kardeşi (test noktası: tek yerden çıkış)."""
+    """`api_cagri`nın çok-parçalı kardeşi; kapanışta ağ isteği oluşturmaz."""
+    if shutdown_requested():
+        return None
     import requests
 
     return requests.post(f"https://api.telegram.org/bot{token}/{method}",
@@ -266,6 +275,8 @@ def set_webhook(url=None, secret=None, token=None, *, api=None, yanit_oku_fn=Non
     - `secret_token`: Telegram her istekte `X-Telegram-Bot-Api-Secret-Token`
       başlığını gönderir; health_server sırsız yolda bu başlığı ZORUNLU tutar (A7).
     """
+    if shutdown_requested():
+        return False
     secret = secret_ayikla_fn(secret)
     token = token_al_fn(token)
     adres = (url or "").strip() or adres_olustur_fn(secret=secret)
@@ -312,6 +323,8 @@ def delete_webhook(token=None, *, api=None, yanit_oku_fn=None, token_al_fn=None)
     silinmez; polling listener açılışta 15 dakikadan eski backlog'u sınıflandırır,
     taze komutları korur ve bayat komutları kullanıcıya bildirerek atlar.
     """
+    if shutdown_requested():
+        return False
     token = token_al_fn(token)
     if not token:
         return False
@@ -361,6 +374,8 @@ def komut_katmanini_kur(notifier, isleyici=None, *, komutlar, yardim_metni, tara
 
     `isleyici` yalnızca testler için verilir (ağa çıkmayan sahte dinleyici).
     """
+    if shutdown_requested():
+        return {"mod": "kapali", "listener": None, "processor": None}
     token_var = bool((getattr(notifier, "token", "") or "").strip()) if notifier is not None else False
     dm_hedef = str(getattr(notifier, "chat_id", "") or "").strip() if notifier is not None else ""
     if dm_hedef and (not dm_hedef.isdecimal() or int(dm_hedef) <= 0):

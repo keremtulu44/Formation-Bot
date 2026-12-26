@@ -161,6 +161,10 @@ def _ayna_nufus(store):
     """
     if store is None or not hasattr(store, "request_table"):
         return None
+    from config import shutdown_requested
+
+    if shutdown_requested():
+        return None
     try:
         yanit = store.request_table(
             "f2_formations", "GET",

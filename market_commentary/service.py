@@ -9,6 +9,7 @@ import threading
 from datetime import date, datetime, timedelta
 from typing import Any, Mapping, Sequence
 
+import config
 from config import ISTANBUL_TZ, MARKET_COMMENTARY_TIME
 
 from .market_data import MARKET_SYMBOLS, build_market_snapshots
@@ -290,9 +291,13 @@ def generate_daily_commentary(
     clock=None,
 ) -> dict[str, Any]:
     """Üç piyasa için güncel, kaynaklı günlük rapor üret ve arşivle."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     if not _DAILY_LOCK.acquire(blocking=False):
         return {"ok": False, "reason": "already_running"}
     try:
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested"}
         cutoff = _as_istanbul(as_of)
         active_router = _router_or_default(router)
         if not getattr(active_router, "providers", ()):
@@ -330,6 +335,8 @@ def generate_daily_commentary(
             previous=previous,
             weekly=weekly,
         )
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested", "news": news}
         try:
             asked = active_router.ask(
                 prompt,
@@ -395,9 +402,13 @@ def generate_weekly_commentary(
     clock=None,
 ) -> dict[str, Any]:
     """Kaydedilmiş günlük AI raporlarını haftalık sentezle, bağlamıyla arşivle."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     if not _WEEKLY_LOCK.acquire(blocking=False):
         return {"ok": False, "reason": "already_running"}
     try:
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested"}
         reports = [dict(report) for report in daily_reports if isinstance(report, Mapping) and report.get("date")]
         reports.sort(key=lambda item: str(item.get("date")))
         if not reports:
@@ -435,6 +446,8 @@ def generate_weekly_commentary(
         active_router = _router_or_default(router)
         if not getattr(active_router, "providers", ()):
             return {"ok": False, "reason": "no_ai_provider"}
+        if config.shutdown_requested():
+            return {"ok": False, "reason": "shutdown_requested"}
         try:
             asked = active_router.ask(
                 prompt,
@@ -494,6 +507,8 @@ def ensure_previous_weekly_context(
     router: Any = None,
 ) -> dict[str, Any] | None:
     """Önceki haftanın sentezi eksikse günlük arşivden üretip döndür."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     cutoff = _as_istanbul(as_of)
     active_router = _router_or_default(router)
     return _ensure_previous_weekly(cutoff, repository, active_router)
@@ -507,6 +522,8 @@ def generate_latest_weekly_commentary(
     force: bool = False,
 ) -> dict[str, Any]:
     """Son tamamlanmış haftayı seç; eksik güncel rapor varsa önceki haftaya dön."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     cutoff = _as_istanbul(as_of)
     week_monday = cutoff.date() - timedelta(days=cutoff.date().weekday())
     friday_close_reached = (

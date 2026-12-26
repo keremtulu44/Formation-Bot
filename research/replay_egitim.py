@@ -34,8 +34,9 @@ log = logging.getLogger(__name__)
 
 
 def _kapanis_istendi() -> bool:
-    main = sys.modules.get("main")
-    return bool(main is not None and getattr(main, "_shutdown_requested", False))
+    from config import shutdown_requested
+
+    return shutdown_requested()
 
 
 @dataclass
@@ -413,6 +414,9 @@ def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False,
 
 
 _PARALEL_KILIT = threading.Lock()
+_HAVUZ_IS_KILIT = threading.RLock()
+_HAVUZ_FUTURES_LOCK = threading.Lock()
+_HAVUZ_FUTURES: dict[int, set] = {}
 _HAVUZ = None  # süreç havuzu (EGITIM_PARALEL=surec veya otomatik-açık)
 _MOD: str | None = None  # süreç başına bir kez çözülen otomatik mod
 
@@ -446,16 +450,140 @@ def _paralel_mod() -> str:
 
 
 def _havuz():
-    """Tembel süreç havuzu (spawn); ilk albümde worker + modül importu öder."""
+    """Tembel süreç havuzu (spawn); kapanışta yeni havuz oluşturmaz."""
     global _HAVUZ
-    with _PARALEL_KILIT:
-        if _HAVUZ is None:
-            import multiprocessing as mp
-            from concurrent.futures import ProcessPoolExecutor
+    if _kapanis_istendi():
+        return None
+    # submit/teardown ile aynı kilidi kullanmak, pool değiştirme yarışını da
+    # kapatır. Test runtime sıfırlandığında yeni bir pool oluşturulabilir.
+    with _HAVUZ_IS_KILIT:
+        if _kapanis_istendi():
+            return None
+        with _PARALEL_KILIT:
+            if _HAVUZ is None:
+                import multiprocessing as mp
+                from concurrent.futures import ProcessPoolExecutor
 
-            _HAVUZ = ProcessPoolExecutor(max_workers=len(TFS),
-                                         mp_context=mp.get_context("spawn"))
-        return _HAVUZ
+                _HAVUZ = ProcessPoolExecutor(max_workers=len(TFS),
+                                             mp_context=mp.get_context("spawn"))
+            return _HAVUZ
+
+
+def _havuz_future_tamam(pool_id: int, future) -> None:
+    """Tamamlanan future'ı yalnızca kendi havuzunun registry'sinden çıkarır."""
+    with _HAVUZ_FUTURES_LOCK:
+        futures = _HAVUZ_FUTURES.get(pool_id)
+        if futures is None:
+            return
+        futures.discard(future)
+        if not futures:
+            _HAVUZ_FUTURES.pop(pool_id, None)
+
+
+def _submit_havuz(havuz, islev, *args):
+    """Pool submit'i kapanışla atomik kapılar; closed-pool race'ini yutmaz."""
+    if havuz is None or _kapanis_istendi():
+        return None
+    with _HAVUZ_IS_KILIT:
+        # Teardown havuzu global referanstan ayırabilir; eski referansla yeni
+        # iş gönderilmesine izin verme.
+        if havuz is not _HAVUZ or _kapanis_istendi():
+            return None
+        try:
+            future = havuz.submit(islev, *args)
+        except RuntimeError as exc:
+            # ProcessPoolExecutor.shutdown() ile submit arasındaki yarışı
+            # kapatır; başka RuntimeError'ları sessizce yutmayız.
+            if _kapanis_istendi() or "cannot schedule new futures after shutdown" in str(exc):
+                return None
+            raise
+        pool_id = id(havuz)
+        with _HAVUZ_FUTURES_LOCK:
+            _HAVUZ_FUTURES.setdefault(pool_id, set()).add(future)
+        add_done_callback = getattr(future, "add_done_callback", None)
+        if callable(add_done_callback):
+            add_done_callback(
+                lambda done, pool_id=pool_id: _havuz_future_tamam(pool_id, done)
+            )
+        return future
+
+
+def _havuz_calisan_isci_leri_durdur(havuz) -> None:
+    """Python 3.11 executor kilit döngüsünde kalan çalışanları sonlandırır.
+
+    Normal kapanışta `Future.cancel()` ve `shutdown(wait=False)` kullanılır.
+    Yalnız running durumdaki bir future yüzünden executor manager kilidi
+    çözülemediğinde, ProcessPoolExecutor'ın public API'si çalışanları zorla
+    durdurmadığı için process handle'ları kullanılır.
+    """
+    processes = getattr(havuz, "_processes", None)
+    if processes is None:
+        return
+    try:
+        candidates = list(processes.values())
+    except AttributeError:
+        candidates = list(processes)
+    for process in candidates:
+        try:
+            if process.is_alive():
+                process.terminate()
+        except (AttributeError, OSError, RuntimeError) as exc:
+            log.debug("Replay işçi terminate edilemedi: %s", exc)
+    for process in candidates:
+        try:
+            process.join(timeout=0.2)
+            if process.is_alive() and hasattr(process, "kill"):
+                process.kill()
+                process.join(timeout=0.2)
+        except (AttributeError, OSError, RuntimeError) as exc:
+            log.debug("Replay işçi beklenemedi: %s", exc)
+
+
+def havuz_kapat() -> None:
+    """Replay havuzunu idempotent ve submit'lerle yarışmayacak şekilde kapatır."""
+    global _HAVUZ
+    with _HAVUZ_IS_KILIT:
+        with _PARALEL_KILIT:
+            havuz = _HAVUZ
+            _HAVUZ = None
+    if havuz is None:
+        return
+
+    # Executor'ın iç _shutdown_lock'ını beklemeden önce kuyudaki işleri
+    # açıkça iptal et. Özellikle havuz ısıtma thread'i future.result() beklerken
+    # shutdown'a girmek, executor manager thread'i ile kilit döngüsü oluşturur.
+    pool_id = id(havuz)
+    with _HAVUZ_FUTURES_LOCK:
+        futures = tuple(_HAVUZ_FUTURES.pop(pool_id, ()))
+    for future in futures:
+        try:
+            future.cancel()
+        except Exception as exc:  # noqa: BLE001 - teardown diğer işlere devam etsin
+            log.debug("Replay future iptali başarısız: %s", exc)
+    # Havuz artık global referanstan ayrıldı; kalan çalışanları durdurmak,
+    # running durumuna rağmen kuyuda asılı kalan future'ların manager kilidini
+    # tutmasını önler.
+    _havuz_calisan_isci_leri_durdur(havuz)
+
+    # Executor'ın kendi shutdown kilidi bazı Python 3.11 süreç havuzu
+    # durumlarında manager thread'i ile kilitlenebilir. Ana bot döngüsünü
+    # sonsuza dek bloke etmemek için kapatmayı kısa süreli bir daemon thread'e
+    # ver; normal durumda zaten hemen tamamlanır.
+    def _shutdown() -> None:
+        try:
+            havuz.shutdown(wait=False, cancel_futures=True)
+        except RuntimeError:
+            log.debug("Replay havuzu zaten kapatılmış", exc_info=True)
+        except Exception as exc:  # noqa: BLE001 - kapanış diğer adımları engellemesin
+            log.debug("Replay havuzu kapatılamadı: %s", exc)
+
+    closer = threading.Thread(
+        target=_shutdown, name="replay-havuz-kapatma", daemon=True,
+    )
+    closer.start()
+    closer.join(timeout=1.0)
+    if closer.is_alive():
+        log.warning("Replay havuzu kapatma zaman aşımında; çalışanlar durduruldu")
 
 
 def _isit_isci() -> str:
@@ -478,10 +606,15 @@ def havuz_baslat() -> None:
     def _isit():
         try:
             h = _havuz()
+            if h is None:
+                return
             for _ in range(len(TFS)):
                 if _kapanis_istendi():
                     break
-                h.submit(_isit_isci).result(timeout=180)
+                gelecek = _submit_havuz(h, _isit_isci)
+                if gelecek is None:
+                    break
+                gelecek.result(timeout=180)
             log.info("Eğitim süreç havuzu ısıtıldı (%d işçi).", len(TFS))
         except Exception:  # noqa: BLE001 - ısınma botu düşürmesin
             log.warning("Eğitim süreç havuzu ısıtılamadı", exc_info=True)
@@ -510,11 +643,22 @@ def _motor_on_basla(soru: Soru):
     ``katil()`` — hataları loglar, domain albümü eksik snapshot'ı kendi yolundan
     yeniden hesaplar.
     """
+    if _kapanis_istendi():
+        return lambda: None
     if _paralel_mod() == "surec":
         h = _havuz()
-        gelecek = [h.submit(_motor_isci, soru, tf) for tf in TFS]
+        if h is None:
+            return lambda: None
+        gelecek = []
+        for tf in TFS:
+            future = _submit_havuz(h, _motor_isci, soru, tf)
+            if future is None:
+                break
+            gelecek.append(future)
 
         def katil():
+            if _kapanis_istendi():
+                return
             for g in gelecek:
                 try:
                     tf, snap = g.result()
@@ -536,6 +680,8 @@ def _motor_on_hesap(soru: Soru) -> None:
     import egitim_grafik
 
     for tf in TFS:
+        if _kapanis_istendi():
+            return
         try:
             _soru_goruntusu(soru, tf, kare_mum=egitim_grafik.mum_sayisi(),
                             formasyon_tara=False, stabil=False)
@@ -563,6 +709,8 @@ def album_hazirla(soru: Soru, tmp, *, answer=None, domain: bool = False,
     (katmansız hızlı kare — zone katmanı `domain` albümünde hesaplanır),
     diğer albümler tam motordur. Paralellik `EGITIM_PARALEL` ile seçilir.
     """
+    if _kapanis_istendi():
+        return [], []
     if motorlar is None:
         motorlar = not (answer is None and not domain)
     isler = []
@@ -586,12 +734,26 @@ def album_hazirla(soru: Soru, tmp, *, answer=None, domain: bool = False,
         paketler = [(soru, tf, end, path, answer is not None, answer,
                      domain and answer is None, motorlar)
                     for tf, end, path in isler]
+        h = _havuz()
+        if h is None:
+            return [], []
+        futures = []
+        for paket in paketler:
+            future = _submit_havuz(h, _album_isci, paket)
+            if future is None:
+                return [], []
+            futures.append(future)
         sonuclar = []
-        for tf, end, path, snap in _havuz().map(_album_isci, paketler):
+        for future in futures:
+            if _kapanis_istendi():
+                return [], []
+            tf, end, path, snap = future.result()
             if snap is not None and tf not in soru.snapshots:
                 soru.snapshots[tf] = snap  # işçi önbelleği ana sürece taşınır
             sonuclar.append((tf, end, path, None, snap))
     else:
+        if _kapanis_istendi():
+            return [], []
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=len(isler)) as executor:
             sonuclar = list(executor.map(_tek, isler))
@@ -614,7 +776,7 @@ def _album_gonder(paths, captions, notifier, halen_gecerli) -> int | None:
     """Kesin ret dışında tekil tekrar yapma; belirsiz teslimde None döndür."""
     from transport.telegram import foto_gonder, medya_grubu_gonder, medya_kesin_reddedildi
 
-    if not halen_gecerli():
+    if _kapanis_istendi() or not halen_gecerli():
         return 0
     if len(paths) >= 2:
         try:
@@ -670,8 +832,10 @@ class Session:
         self.pending = None
 
     def _schedule(self, job, generation):
+        if _kapanis_istendi():
+            return
         with self.lock:
-            if generation != self.generation:
+            if _kapanis_istendi() or generation != self.generation:
                 return
             if self.busy:
                 self.pending = (job, generation)
@@ -687,6 +851,8 @@ class Session:
                 self._schedule(*pending)
 
     def yeni(self, arg, notifier):
+        if _kapanis_istendi():
+            return None
         from telegram_commands import ArkaPlanYaniti
         symbol = str(arg or "").strip().upper()
         if symbol and not re.fullmatch(r"[A-Z0-9]{1,12}", symbol):
@@ -769,6 +935,8 @@ class Session:
                               lambda: self._schedule(job, generation))
 
     def cevap(self, text, notifier):
+        if _kapanis_istendi():
+            return None
         from telegram_commands import ArkaPlanYaniti
         raw_parts = str(text or "").strip().split()
         if not raw_parts:

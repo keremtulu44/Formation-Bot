@@ -137,6 +137,11 @@ def setup_logging():
 
 def signal_handler(signum, frame):
     global _shutdown_requested
+    # Ortak olay önce açılsın; sinyal sırasında başlatılan bir worker, main
+    # bayrağı güncellenmeden yeni bir uzak çağrı açamasın.
+    from bot.runtime_lifecycle import request_shutdown
+
+    request_shutdown()
     _pkg.logger.info(f"Sinyal alındı: {signum} - güvenli kapanış hazırlanıyor...")
     setattr(_pkg, "_startup_ready", False)
     setattr(_pkg, "_shutdown_requested", True)
@@ -144,8 +149,10 @@ def signal_handler(signum, frame):
 
 def _shutdown_bekle(seconds):
     """Hata geri beklemesini /tara ile erken bitirmeden SIGTERM'e duyarlı tut."""
+    from bot.runtime_lifecycle import shutdown_requested
+
     bitis = time.monotonic() + seconds
-    while not _pkg._shutdown_requested:
+    while not shutdown_requested():
         kalan = bitis - time.monotonic()
         if kalan <= 0:
             break
@@ -584,11 +591,11 @@ def main_loop():
 
     # 1D derin veri de eksikse aynı pacing kuyruğundan geçir.
     for stock in _pkg.ACTIVE_STOCKS:
-        if _pkg._shutdown_requested:
+        if _pkg._shutdown_requested or config.shutdown_requested():
             break
         if deque_manager.gunluk_veri_eksik_mi(stock):
             with pacer.request(f"{stock} initial 1D"):
-                if _pkg._shutdown_requested:
+                if _pkg._shutdown_requested or config.shutdown_requested():
                     break
                 taze_gunluk = fetch_yfinance_1d(stock)
             if taze_gunluk is not None and len(taze_gunluk) >= 30:
@@ -1350,6 +1357,12 @@ def main_loop():
         stop_mcp_server()
     except Exception as e:  # noqa: BLE001 - kapanışta sorun çıkarma
         _pkg.logger.debug("MCP sunucusu kapatılamadı: %s", e)
+    try:
+        from research.replay_egitim import havuz_kapat
+
+        havuz_kapat()
+    except Exception as e:  # noqa: BLE001 - yerel kapanış kayıtları yine yapılsın
+        _pkg.logger.debug("Replay havuzu kapatılamadı: %s", e)
     finally:
         # Timeout ile hâlâ çalışan işçinin sahiplik referansını kaybetme.
         if _kap_runner is None or not getattr(_kap_runner, "is_running", False):

@@ -211,6 +211,8 @@ def fetch_1h_stocks_paced(stocks, pacer: YahooRequestPacer, phase: str, periods=
     retry ile kurtarılan sembol sayısı. Her sağlayıcı yanıtının tamamlanma zamanı
     ve çağrı süresi yalnızca bu tarama içinde profiling/tazelik denetimi için tutulur.
     """
+    if config.shutdown_requested():
+        return {}, {}, 0, 0
     return _scan_data.fetch_1h_stocks_paced(sys.modules[__name__], stocks, pacer, phase, periods, validate_freshness=validate_freshness)
 
 
@@ -539,7 +541,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
         flow_data[source if source in ("yahoo", "tvdatafeed") else "source_unknown"] += 1
 
     for idx, stock in enumerate(scan_stocks):
-        if _pkg._shutdown_requested:
+        if _pkg._shutdown_requested or config.shutdown_requested():
             _pkg.logger.info("Kapanış istendi, tarama durduruluyor")
             break
         try:
@@ -729,7 +731,7 @@ def scan_all_stocks(deque_manager: StockDequeManager, lifecycle_manager: Pattern
             if deque_manager.gunluk_veri_eksik_mi(stock, simdiki_zaman):
                 daily_fetch_started = time.monotonic()
                 with pacer.request(f"{stock} 1D"):
-                    if _pkg._shutdown_requested:
+                    if _pkg._shutdown_requested or config.shutdown_requested():
                         break
                     taze_gunluk = fetch_yfinance_1d(stock)
                 daily_fetch_wall_seconds += max(0.0, time.monotonic() - daily_fetch_started)

@@ -37,8 +37,9 @@ _YONETICI_CONTROLLER_WAIT_SN = 1.0
 
 
 def _kapanis_istendi() -> bool:
-    main = sys.modules.get("main")
-    return bool(main is not None and getattr(main, "_shutdown_requested", False))
+    from config import shutdown_requested
+
+    return shutdown_requested()
 
 
 def _araclari_kaydet(mcp: Any) -> None:
@@ -232,6 +233,8 @@ def _sunucu_hazir(sunucu: Any, konu: threading.Thread | None) -> bool:
 
 def _yeni_sunucu_ve_konu() -> tuple[Any, threading.Thread]:
     global _MCP
+    if _kapanis_istendi():
+        raise RuntimeError("kapanis_istendi")
     import uvicorn
 
     # StreamableHTTPSessionManager instance başına yalnız bir kez çalıştırılır.
@@ -261,6 +264,9 @@ def _yonetici_dongu() -> None:
                     _SUNUCU = sunucu
                     _KONUYU = konu
                     _SON_HATA = None
+                    if _kapanis_istendi():
+                        sunucu.should_exit = True
+                        return
                     konu.start()
                 except Exception as exc:  # noqa: BLE001 - retry botu düşürmesin
                     _SUNUCU = None
@@ -295,6 +301,8 @@ def start_mcp_server() -> bool:
         logger.info("MCP kapalı (MCP_TOKEN tanımlı değil); /mcp yolu kapalı.")
         return False
     with _KILIT:
+        if _kapanis_istendi():
+            return False
         if _DURDUR.is_set():
             # Önceki stop hâlâ denetçisini kapatıyorsa aynı Event'i erken açmayız.
             if _YONETICI is not None and _YONETICI.is_alive():
@@ -312,7 +320,7 @@ def start_mcp_server() -> bool:
     bitis = time.monotonic() + _BASLANGIC_BEKLEME_SN
     while time.monotonic() < bitis:
         with _KILIT:
-            if _DURDUR.is_set():
+            if _DURDUR.is_set() or _kapanis_istendi():
                 return False
             if _sunucu_hazir(_SUNUCU, _KONUYU):
                 logger.info(

@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-from config import DATA_DIR
+from config import DATA_DIR, shutdown_requested
 from state import formation_history as fh
 from state import formation_schema as schema
 from state.paths import formation_history_yolu
@@ -406,6 +406,8 @@ class FormationMirrorQueue:
                 return 0
 
     def flush(self, store=None, max_batches: int = 10) -> int:
+        if shutdown_requested():
+            return 0
         if store is None or not getattr(store, "enabled", False) or not getattr(store, "writable", True):
             return 0
         if time.monotonic() < self._retry_after:
@@ -416,6 +418,8 @@ class FormationMirrorQueue:
             for table, (conflict, prefer) in self._CONFLICTS.items():
                 batches = 0
                 while batches < max_batches:
+                    if shutdown_requested():
+                        return sent
                     batch = self._db.execute(
                         "SELECT id,key,payload FROM queue WHERE tab=? ORDER BY id LIMIT ?",
                         (table, FLUSH_BATCH_SIZE)).fetchall()
@@ -541,6 +545,8 @@ def hydrate_stock_tf(
 
     defter_yerel = fh.yukle(stock, tf, data_dir)
     mevcut_kayitlar = fh._kayitlar(defter_yerel)
+    if shutdown_requested():
+        return 0
 
     # Local doluysa ve zorlama yoksa dokunma
     if mevcut_kayitlar and not force:
@@ -569,6 +575,8 @@ def hydrate_stock_tf(
             return 0
 
         # 2) Snapshots çek
+        if shutdown_requested():
+            return 0
         snap_rows = []
         resp_snap = store.request_table(
             "f2_snapshots",
@@ -589,6 +597,8 @@ def hydrate_stock_tf(
         snap_rows = res_json
 
         # 3) Events çek
+        if shutdown_requested():
+            return 0
         event_rows = []
         resp_ev = store.request_table(
             "f2_events",
@@ -609,6 +619,8 @@ def hydrate_stock_tf(
         event_rows = res_json
 
         # 4) Outcome links çek
+        if shutdown_requested():
+            return 0
         out_rows = {}
         resp_out = store.request_table(
             "f2_outcome_links",

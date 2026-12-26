@@ -290,6 +290,11 @@ class _HealthHandler(BaseHTTPRequestHandler):
         için ikinci bir kapı gerekmez. Token tanımlı değilse yol 404 ile
         tamamen kapalıdır (varlığı belli edilmez).
         """
+        from config import shutdown_requested
+
+        if shutdown_requested():
+            self._send_json(503, {"ok": False, "error": "kapanis_istendi"})
+            return
         expected = self._mcp_token()
         if not expected:
             self._send_json(404, {
@@ -322,6 +327,9 @@ class _HealthHandler(BaseHTTPRequestHandler):
         son_hata = None
         sonuc = None
         for deneme in range(MCP_PROXY_RETRY_SAYISI):
+            if shutdown_requested():
+                self._send_json(503, {"ok": False, "error": "kapanis_istendi"})
+                return
             baglanti = None
             try:
                 baglanti = http.client.HTTPConnection(
@@ -496,6 +504,11 @@ class _HealthHandler(BaseHTTPRequestHandler):
             return
 
         isleyici = self._webhook_handler()
+        from config import shutdown_requested
+
+        if shutdown_requested():
+            self._send_json(503, {"ok": False, "error": "kapanis_istendi"})
+            return
         if isleyici is None:
             # Bot henüz komutları kurmadı (açılış sırasındaki ilk veri yüklemesi).
             # 503 -> Telegram tekrar dener, komut kaybolmaz.

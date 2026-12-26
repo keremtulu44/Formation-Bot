@@ -123,6 +123,8 @@ class ApiWrapperWebClient:
         start_published_date: str | None = None,
         end_published_date: str | None = None,
     ) -> list[dict[str, Any]]:
+        if config.shutdown_requested():
+            raise WebSearchError("shutdown_requested")
         limit = max(1, min(10, int(max_results)))
         # Chat completions has no documented server-side category filter.
         del category
@@ -160,6 +162,8 @@ class ApiWrapperWebClient:
             "max_tokens": 1536,
         }
         try:
+            if config.shutdown_requested():
+                raise WebSearchError("shutdown_requested")
             response = self._client.post(self.chat_url, json=payload)
             if response.status_code != 200:
                 raise WebSearchError(f"http_{response.status_code}")
@@ -359,6 +363,12 @@ def search_market_news(
     clock=None,
 ) -> dict[str, Any]:
     """Üç enstrüman + resmi KAP alanı için haber ara; tüm kaynaklara as-of damgası koy."""
+    if config.shutdown_requested():
+        return {
+            "status": "shutdown_requested", "provider": WEB_PROVIDER,
+            "results": [], "search_verified": False,
+            "error_codes": ["shutdown_requested"],
+        }
     pd_timestamp = pd.Timestamp(as_of)
     if pd_timestamp.tzinfo is None:
         pd_timestamp = pd_timestamp.tz_localize(ISTANBUL_TZ)
@@ -410,14 +420,25 @@ def search_market_news(
         close_searcher = False
 
     queries = _queries()
+    if config.shutdown_requested():
+        if close_searcher:
+            searcher.close()
+        return {
+            "status": "shutdown_requested", "provider": WEB_PROVIDER,
+            "results": [], "search_verified": False,
+            "error_codes": ["shutdown_requested"],
+        }
     collected: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
         with ThreadPoolExecutor(
             max_workers=min(4, len(queries)), thread_name_prefix="market-news"
         ) as pool:
-            pending = {
-                pool.submit(
+            pending = {}
+            for query in queries:
+                if config.shutdown_requested():
+                    break
+                future = pool.submit(
                     searcher.search,
                     query["query"],
                     max_results=3,
@@ -425,9 +446,8 @@ def search_market_news(
                     include_domains=query.get("include_domains"),
                     start_published_date=start_published_date,
                     end_published_date=end_published_date,
-                ): query
-                for query in queries
-            }
+                )
+                pending[future] = query
             for future in as_completed(pending):
                 query = pending[future]
                 try:

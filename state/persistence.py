@@ -16,7 +16,7 @@ import tempfile
 import threading
 from datetime import datetime
 
-from config import ISTANBUL_TZ
+from config import ISTANBUL_TZ, shutdown_requested
 from state.paths import (
     DIGEST_PENDING_SUPABASE_KEY,
     GONDERIM_DURUMU_DOSYA,
@@ -64,7 +64,7 @@ def son_tarama_kaydet(live_state, store=None, data_dir=None) -> bool:
             except Exception as exc:
                 logger.warning("Son tarama geçici dosyası temizlenemedi: %s", exc)
 
-    if store is not None and getattr(store, "writable", True):
+    if store is not None and not shutdown_requested() and getattr(store, "writable", True):
         try:
             supabase_var = bool(store.upsert(SON_TARAMA_SUPABASE_KEY, veri))
         except Exception as exc:
@@ -79,7 +79,7 @@ def son_tarama_kaydet(live_state, store=None, data_dir=None) -> bool:
 def son_tarama_yukle(live_state, store=None, data_dir=None) -> int:
     """Supabase/yerel dosyanın en yenisini yükler; ilk kurulumda sessizce 0 döner."""
     uzak_veri, yerel_veri = None, None
-    if store is not None:
+    if store is not None and not shutdown_requested():
         try:
             satirlar = store.get_many([SON_TARAMA_SUPABASE_KEY])
             if isinstance(satirlar, dict):
@@ -132,7 +132,7 @@ def digest_tamponu_kaydet(tampon, store=None, data_dir=None, son_digest_gun=None
         dosya_var = True
     except Exception as exc:
         logger.warning("Digest tamponu dosyaya kaydedilemedi: %s", exc)
-    if store is not None and getattr(store, "writable", True):
+    if store is not None and not shutdown_requested() and getattr(store, "writable", True):
         try:
             uzak_var = bool(store.upsert(DIGEST_PENDING_SUPABASE_KEY, veri))
         except Exception as exc:
@@ -152,7 +152,7 @@ def digest_tamponu_yukle(tampon, store=None, data_dir=None):
     Döner: (yüklenen aday sayısı, kayıttaki `son_digest_gun` ya da None).
     """
     uzak_veri, yerel_veri = None, None
-    if store is not None:
+    if store is not None and not shutdown_requested():
         try:
             satirlar = store.get_many([DIGEST_PENDING_SUPABASE_KEY])
             if isinstance(satirlar, dict):
@@ -198,7 +198,7 @@ def digest_tamponu_yukle(tampon, store=None, data_dir=None):
 
 def karne_defteri_yukle(defter, store=None) -> int:
     """Uzak yedek varsa yerel defterle birleştirir. Eklenen kayıt sayısını döner."""
-    if store is None:
+    if store is None or shutdown_requested():
         return 0
     try:
         satirlar = store.get_many([KARNE_DEFTERI_SUPABASE_KEY])
@@ -220,6 +220,10 @@ def karne_defteri_yukle(defter, store=None) -> int:
 
 def karne_defteri_kaydet(defter, store=None) -> bool:
     """Defteri uzak yedeğe yazar (yerel dosya `KarneDefteri.kaydet` ile zaten yazıldı)."""
+    if shutdown_requested():
+        # Yerel atomik kayıt kapanışta da korunur; yalnız uzak yedek atlanır.
+        defter.kaydet()
+        return False
     if store is None or not getattr(store, "writable", True):
         return False
     try:
@@ -235,7 +239,7 @@ def karne_defteri_kaydet(defter, store=None) -> bool:
 
 def not_defteri_yukle(defter, store=None) -> int:
     """Uzak ayna varsa yerel defterle birleştirir. Eklenen kayıt sayısını döner."""
-    if store is None:
+    if store is None or shutdown_requested():
         return 0
     try:
         satirlar = store.get_many([NOTLAR_SUPABASE_KEY])
@@ -257,6 +261,9 @@ def not_defteri_yukle(defter, store=None) -> int:
 
 def not_defteri_kaydet(defter, store=None) -> bool:
     """Not defterini uzak aynaya yazar."""
+    if shutdown_requested():
+        defter.kaydet()
+        return False
     if store is None or not getattr(store, "writable", True):
         return False
     try:
