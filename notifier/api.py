@@ -7,6 +7,7 @@ import notifier as _pkg  # yamalı adlar için geç bağlama (plan §3)
 
 import os
 import re
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -46,6 +47,12 @@ from secrets_redaction import redact_sensitive_text
 
 
 logger = logging.getLogger("notifier")  # eski kayıt adıyla aynı
+
+
+def _kapanis_istendi() -> bool:
+    """Ana süreçte SIGTERM bayrağı varken yeni Telegram işi başlatma."""
+    main = sys.modules.get("main")
+    return bool(main is not None and getattr(main, "_shutdown_requested", False))
 
 
 #: v3 başlıkları (`🧭 KARAR` / `📊 KANIT` / `⚖️ İTİRAZ` / `📌 Eşikler`) ve eski
@@ -408,6 +415,8 @@ class TelegramNotifier:
         """
         if not self.enabled:
             return False, "Telegram notifier pasif (token/chat_id env'de yok)"
+        if _kapanis_istendi():
+            return False, "kapanış istendi; Telegram gönderimi başlatılmadı"
 
         from telegram_commands import kirp  # döngüsel import yok: telegram_commands notifier'ı import etmez
         # Satır bütçesi burada, tek noktadan: özetler, sistem uyarıları, /test ve
@@ -418,6 +427,8 @@ class TelegramNotifier:
         deneme = max(1, int(deneme))
         son_hata = ""
         for i in range(deneme):
+            if _kapanis_istendi():
+                return False, "kapanış istendi; Telegram retry başlatılmadı"
             try:
                 import requests
                 resp = requests.post(
@@ -463,10 +474,12 @@ class TelegramNotifier:
         return False, son_hata
 
     def check_connection(self) -> bool:
-        if not self.enabled:
+        if not self.enabled or _kapanis_istendi():
             return False
         try:
             import requests
+            if _kapanis_istendi():
+                return False
             resp = requests.get(
                 f"https://api.telegram.org/bot{self.token}/getMe", timeout=10
             )
@@ -499,17 +512,31 @@ class TelegramNotifier:
             bilgi["hata"] = "public hedef tanımlı değil"
             self.public_hedef_bilgi = bilgi
             return bilgi
+
+        def _kapat():
+            bilgi["hata"] = "kapanış istendi; public doğrulama durduruldu"
+            self.public_hedef_bilgi = bilgi
+            return bilgi
+
+        if _kapanis_istendi():
+            return _kapat()
         try:
             import requests
             temel = f"https://api.telegram.org/bot{self.token}"
 
             def _cagri(method, **params):
+                if _kapanis_istendi():
+                    return None, None
                 yanit = requests.post(f"{temel}/{method}", json=params, timeout=10)
                 veri = yanit.json() if yanit.status_code == 200 else {}
                 return veri.get("result") if veri.get("ok") else None, yanit
 
             ben, _ = _cagri("getMe")
+            if _kapanis_istendi():
+                return _kapat()
             sohbet, yanit = _cagri("getChat", chat_id=self.public_chat_id)
+            if _kapanis_istendi():
+                return _kapat()
             if sohbet is None:
                 ipucu = telegram_hata_ipucu(yanit.status_code,
                                      redact_sensitive_text(getattr(yanit, "text", ""), self.token))
@@ -523,6 +550,8 @@ class TelegramNotifier:
             bilgi["tip"] = sohbet.get("type")
             uye, _ = _cagri("getChatMember", chat_id=self.public_chat_id,
                             user_id=(ben or {}).get("id"))
+            if _kapanis_istendi():
+                return _kapat()
             durum = str((uye or {}).get("status") or "")
             bilgi["yonetici"] = durum in ("administrator", "creator") if durum else None
             if bilgi["tip"] == "channel" and durum:
@@ -759,6 +788,9 @@ class TelegramNotifier:
             self._son_public_deneme = "hedef_yok"
             logger.info(f"[MOCK PUBLIC] {text[:120]}")
             return True
+        if _kapanis_istendi():
+            self._son_public_deneme = "kapanis"
+            return False
         if not self._public_kap_gec():
             self._son_public_deneme = "butce"
             self.public_engel += 1
@@ -770,6 +802,9 @@ class TelegramNotifier:
             import requests
             self._public_pace()
             for deneme_no in range(max(0, int(deneme)) + 1):
+                if _kapanis_istendi():
+                    self._son_public_deneme = "kapanis"
+                    return False
                 resp = requests.post(
                     f"https://api.telegram.org/bot{self.token}/sendMessage",
                     json={"chat_id": self.public_chat_id, "text": govde},
@@ -854,7 +889,7 @@ class TelegramNotifier:
           * başka bir sohbet → aynı kırpma + pacing ile doğrudan `sendMessage`
         """
         hedef = str(chat_id or "").strip()
-        if not hedef:
+        if not hedef or _kapanis_istendi():
             return False
         dm = str(getattr(self, "chat_id", "") or "").strip()
         if dm and hedef == dm:
@@ -869,6 +904,8 @@ class TelegramNotifier:
         try:
             import requests
             self._public_pace()
+            if _kapanis_istendi():
+                return False
             resp = requests.post(
                 f"https://api.telegram.org/bot{self.token}/sendMessage",
                 json={"chat_id": hedef, "text": govde},
@@ -2373,6 +2410,9 @@ class TelegramNotifier:
         olaylarda domain motorları hiç çalıştırılmaz. Cooldown/kap nedeniyle
         kuyruğa girecek yeni olayın bağlamı da kuyruk kaydına alınır.
         """
+        if _kapanis_istendi():
+            self._son_engel = "kapanis"
+            return False
         stock = data.get("stock_name", "")
         pattern = data.get("pattern_name", "")
         timeframe = data.get("timeframe", "")
@@ -3060,6 +3100,8 @@ class TelegramNotifier:
             return False
 
     def _gonder(self, data: Dict) -> bool:
+        if _kapanis_istendi():
+            return False
         # İçerik kopyası kapısı: mühür kimliğe bağlı olduğu için kimlik değişince
         # birebir aynı kart yeniden gidebiliyordu. Gönderimden ÖNCE bakılır.
         if self._kart_kopyasi_mi(data):
@@ -3083,6 +3125,8 @@ class TelegramNotifier:
         return ok
 
     def teslimleri_dene(self) -> int:
+        if _kapanis_istendi():
+            return 0
         return self._delivery.flush() if self.enabled else 0
 
     def teyit_teslim_edildi_mi(self, formation_id) -> bool:
@@ -3091,6 +3135,8 @@ class TelegramNotifier:
 
     def _gonder_metin(self, data: Dict) -> bool:
         """can_send kapısı geçildikten sonraki gerçek gönderim (kuyruk bunu çağırır)."""
+        if _kapanis_istendi():
+            return False
         stock = data.get('stock_name', '')
         pattern = data.get('pattern_name', '')
         timeframe = data.get('timeframe', '')

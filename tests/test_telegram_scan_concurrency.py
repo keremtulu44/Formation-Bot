@@ -325,6 +325,70 @@ def test_old_and_unauthorized_scan_commands_stay_blocked_while_busy(environment)
     assert M._scan_job_request is None and not M._scan_job_queue
 
 
+def test_mcp_scan_completes_in_main_loop_without_telegram(environment, monkeypatch):
+    from bot import mcp_actions as actions
+    import config
+
+    _listener, _session, notifier = environment
+    monkeypatch.setattr(config, "MCP_ACTIONS_ENABLED", True)
+    monkeypatch.setattr(config, "ACTIVE_STOCKS", list(M.ACTIVE_STOCKS))
+    monkeypatch.setattr(actions, "_main", lambda: M)
+    monkeypatch.setattr(M, "komut_sohbeti", lambda: "")
+    monkeypatch.setattr(M, "_komut_formasyonlar", lambda *_args, **_kwargs: "formasyon")
+    monkeypatch.setattr(M, "_veri_durumu_satiri", lambda *_args, **_kwargs: "")
+    actions.reset_action_manager_for_tests()
+    try:
+        accepted = actions.request_scan(["THYAO"])
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            pending = actions.get_action_status(accepted["job_id"])
+            if pending.get("islem_durumu") == "ana_dongude_bekliyor":
+                break
+            time.sleep(0.01)
+        else:
+            pytest.fail(f"MCP tarama ana döngüye alınamadı: {pending}")
+
+        def scan_without_notifier_side_effects(
+                _manager, _lifecycle, scan_notifier, *, manuel, stocks, send_alerts):
+            assert manuel is True and send_alerts is False
+            assert scan_notifier is not notifier
+            assert scan_notifier.enabled is False
+            assert scan_notifier.send_with_prepare is None
+            assert scan_notifier.send("gizli") is None
+            scan_notifier.public_bosalt()
+            scan_notifier.son_alert_sifirla("THYAO", "1h")
+            assert scan_notifier.teslimleri_dene is None
+            assert scan_notifier.grafikleri_gonder is None
+            assert scan_notifier.kap_durumu() == {}
+            return {"status": "tamamlandi", "processed": len(stocks),
+                    "requested": len(stocks), "failed": 0}
+
+        monkeypatch.setattr(M, "scan_all_stocks", scan_without_notifier_side_effects)
+        assert M._calistir_istek_taramasi(None, None, notifier)
+        final = actions.get_action_status(accepted["job_id"])
+        assert final["islem_durumu"] == "tamamlandi"
+        assert final["sonuc"]["scan"]["processed"] == 1
+        assert notifier.dm == [] and notifier.groups == []
+    finally:
+        actions.reset_action_manager_for_tests()
+
+
+def test_mcp_notifier_proxy_delegates_after_fifo_handoff(environment):
+    from bot import mcp_actions as actions
+
+    _listener, _session, notifier = environment
+    current = {"mcp_kaynak": "mcp"}
+    proxy = actions.mcp_scan_notifier(notifier, lambda: current)
+
+    assert proxy.send_text("gizli") == (False, "mcp_scan_no_delivery")
+    assert notifier.dm == [] and notifier.groups == []
+
+    current.clear()
+    current["mcp_kaynak"] = "telegram"
+    assert proxy.send_text("görünür")[0] is True
+    assert notifier.dm == ["görünür"]
+
+
 def test_progress_is_thread_safe_and_not_persisted_as_a_running_scan():
     state = LiveState()
     state.begin_scan(beklenen_hisse=3)

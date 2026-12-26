@@ -1,4 +1,4 @@
-"""Dış MCP istemcisi için salt-okunur araç gövdeleri (2026-12-25).
+"""Dış MCP istemcisi için salt-okunur veri aracı gövdeleri (2026-12-25).
 
 Her araç JSON'a çevrilebilir bir sözlük döner. Veri yoksa ya da henüz
 hazır değilse istisna fırlatmak yerine dürüst bir durum etiketi döner:
@@ -8,7 +8,8 @@ hazır değilse istisna fırlatmak yerine dürüst bir durum etiketi döner:
 - ``hazir_degil``: bot açılışı / ilk tarama sürüyor; tekrar denenmeli.
 - ``hata``: beklenmedik bir hata oluştu (yalnız hata tipi döner, ayrıntı logda).
 
-Hiçbir araç Telegram'a mesaj göndermez, tarama tetiklemez veya diske yazmaz.
+Bu modüldeki hiçbir araç Telegram'a mesaj göndermez, tarama tetiklemez veya
+diske yazmaz; işlemler ayrı `mcp_actions` modülündedir.
 Erişimciler (`_canli_formasyonlar` vb.) testlerde yamalanabilir olsun diye
 ayrı fonksiyonlardır; geç bağlama `_pkg` (main) üzerinden yapılır.
 """
@@ -274,7 +275,9 @@ def bot_status() -> dict:
         "mcp": {
             "aktif": bool(mcp_ozet.get("aktif")),
             "yol": "/mcp",
-            "mod": "salt_okuma",
+            "mod": mcp_ozet.get("mod") or ("okuma_islem" if getattr(config, "MCP_ACTIONS_ENABLED", False) else "salt_okuma"),
+            "islemler_aktif": bool(mcp_ozet.get("islemler_aktif", getattr(config, "MCP_ACTIONS_ENABLED", False))),
+            "islem_isleri": mcp_ozet.get("islem_isleri", 0),
             "hedef": mcp_ozet.get("hedef"),
             "son_hata": mcp_ozet.get("son_hata"),
         },

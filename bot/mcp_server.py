@@ -1,9 +1,10 @@
-"""Salt-okuma MCP sunucusu: kayıt, iç HTTP sunucusu ve yaşam döngüsü.
+"""MCP sunucusu: okuma araçları, opt-in işlemler ve yaşam döngüsü.
 
 Dış dünya `/mcp` yoluna yalnız `health_server.py` proxy'si ve `MCP_TOKEN`
 kapısından erişir; bu modülün sunucusu yalnız localhost'ta dinler. Token
-tanımlı değilse sunucu hiç başlamaz (varsayılan kapalı). Ayrıntı ve
-kullanım kılavuzu: docs/mimari/MCP_KULLANIMI.md
+tanımlı değilse sunucu hiç başlamaz (varsayılan kapalı). İşlem araçları ayrıca
+``MCP_ACTIONS_ENABLED=1`` ister. Ayrıntı ve kullanım kılavuzu:
+docs/mimari/MCP_KULLANIMI.md
 """
 
 from __future__ import annotations
@@ -12,12 +13,14 @@ import asyncio
 import json
 import logging
 import socket
+import sys
 import threading
 import time
 from typing import Any
 
 import config
 from bot import mcp_tools as tools
+from bot import mcp_actions as actions
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,11 @@ _SON_HATA: str | None = None
 _MCP_IC_HOST = "127.0.0.1"
 _BASLANGIC_BEKLEME_SN = 5.0
 _YONETICI_CONTROLLER_WAIT_SN = 1.0
+
+
+def _kapanis_istendi() -> bool:
+    main = sys.modules.get("main")
+    return bool(main is not None and getattr(main, "_shutdown_requested", False))
 
 
 def _araclari_kaydet(mcp: Any) -> None:
@@ -114,6 +122,28 @@ def _araclari_kaydet(mcp: Any) -> None:
                          "domainler hesaplanır.")(tools.get_symbol_detail)
 
 
+def _islem_araclarini_kaydet(mcp: Any) -> None:
+    """Yazma araçları kayıtlı ama kapalıysa fail-closed; yetki anlık okunur."""
+    mcp.tool(description="Ana tarama döngüsüne tam evren veya açık hisse listesi "
+                         "alır. symbols=null tam evren; sonuç job_id ile sorulur. "
+                         "Yalnız MCP_ACTIONS_ENABLED=1 iken çalışır.")(actions.request_scan)
+    mcp.tool(description="Gerçek çoklu zaman dilimli AI analizini arka planda "
+                         "çalıştırır; metni MCP yanıtına alır, Telegram'a göndermez. "
+                         "Yalnız MCP_ACTIONS_ENABLED=1 iken çalışır.")(actions.run_ai_analysis)
+    mcp.tool(description="Tek TF grafik PNG'sini mevcut /grafik motoruyla üretir; "
+                         "base64 olarak döner, Telegram'a göndermez. detail=false sade "
+                         "görünümdür. Yalnız MCP_ACTIONS_ENABLED=1 iken çalışır.")(actions.generate_chart)
+    mcp.tool(description="Beklenti notu oluşturur ve kaydı doğrular; horizon örnek: "
+                         "'3 gün'. Yalnız MCP_ACTIONS_ENABLED=1 ve NOT_AKTIF=1 iken çalışır.")(actions.create_note)
+    mcp.tool(description="Beklenti notunu oldu veya olmadı olarak işaretler.")(actions.set_note_result)
+    mcp.tool(description="Beklenti notunu kalıcı defterden siler.")(actions.delete_note)
+    mcp.tool(description="Tek beklenti notunun structured JSON kaydını döner.")(actions.get_note)
+    mcp.tool(description="Asenkron MCP işleminin job_id ile güncel durumunu ve "
+                         "sonucunu döner; salt okuma.")(actions.get_action_status)
+    mcp.tool(description="Bellekteki MCP job geçmişini listeler; action filtresi ve "
+                         "include_completed=false ile yalnız canlı işleri gösterir.")(actions.list_action_jobs)
+
+
 def _kaynaklari_kaydet(mcp: Any) -> None:
     @mcp.resource("bot://status", description="Bot sağlık ve tarama özeti (JSON).")
     def _bot_durumu() -> str:
@@ -146,10 +176,11 @@ def get_mcp():
         _MCP = FastMCP(
             "formation-bot",
             instructions=(
-                "Formation-Bot'un salt-okuma MCP kapısı. Bütün araçlar "
-                "yalnız okur; veri yoksa istisna yerine durum etiketi "
-                "(yok/hazir_degil/hata) döner. Zaman dilimleri: 1h,2h,4h,1d "
-                "(1s/2s/4s/1g yazımı da kabul edilir)."),
+                "Formation-Bot MCP kapısı. Veri araçları salt-okunur; işlem "
+                "araçları yalnız MCP_ACTIONS_ENABLED=1 ile etkinleşir ve asenkron "
+                "job_id/get_action_status ile takip edilir. Veri yoksa istisna "
+                "yerine durum etiketi (yok/hazir_degil/hata) döner. Zaman "
+                "dilimleri: 1h,2h,4h,1d (1s/2s/4s/1g yazımı da kabul edilir)."),
             host="127.0.0.1",
             port=int(config.MCP_IC_PORT),
             stateless_http=True,
@@ -157,6 +188,7 @@ def get_mcp():
             log_level="WARNING",
         )
         _araclari_kaydet(_MCP)
+        _islem_araclarini_kaydet(_MCP)
         _kaynaklari_kaydet(_MCP)
     return _MCP
 
@@ -218,9 +250,9 @@ def _yeni_sunucu_ve_konu() -> tuple[Any, threading.Thread]:
 def _yonetici_dongu() -> None:
     """İç sunucunun tek sahibi; beklenmedik çıkışta aynı localhost portunu yeniler."""
     global _SUNUCU, _KONUYU, _SON_HATA
-    while not _DURDUR.is_set():
+    while not _DURDUR.is_set() and not _kapanis_istendi():
         with _KILIT:
-            if _DURDUR.is_set():
+            if _DURDUR.is_set() or _kapanis_istendi():
                 break
             if config.mcp_enabled() and (
                     _KONUYU is None or not _KONUYU.is_alive()):
@@ -247,6 +279,9 @@ def mcp_durumu() -> dict:
         "ic_port": port,
         "hedef": f"{_MCP_IC_HOST}:{port}",
         "token_tanimli": bool(config.MCP_TOKEN),
+        "mod": "okuma_islem" if getattr(config, "MCP_ACTIONS_ENABLED", False) else "salt_okuma",
+        "islemler_aktif": bool(getattr(config, "MCP_ACTIONS_ENABLED", False)),
+        "islem_isleri": actions.action_active_count(),
         "son_hata": son_hata,
     }
 
@@ -254,6 +289,8 @@ def mcp_durumu() -> dict:
 def start_mcp_server() -> bool:
     """İç MCP sunucusunu denetçi altında başlatır ve gerçek hazırlığını bekler."""
     global _YONETICI
+    if _kapanis_istendi():
+        return False
     if not config.mcp_enabled():
         logger.info("MCP kapalı (MCP_TOKEN tanımlı değil); /mcp yolu kapalı.")
         return False
@@ -279,9 +316,10 @@ def start_mcp_server() -> bool:
                 return False
             if _sunucu_hazir(_SUNUCU, _KONUYU):
                 logger.info(
-                    "MCP iç sunucusu %s:%s üzerinde başladı (salt-okuma, "
+                    "MCP iç sunucusu %s:%s üzerinde başladı (%s, "
                     "dış erişim /mcp proxy + token ile).",
-                    _MCP_IC_HOST, config.MCP_IC_PORT)
+                    _MCP_IC_HOST, config.MCP_IC_PORT,
+                    "okuma+işlem" if getattr(config, "MCP_ACTIONS_ENABLED", False) else "salt-okuma")
                 return True
         time.sleep(0.1)
     return False
@@ -290,6 +328,7 @@ def start_mcp_server() -> bool:
 def stop_mcp_server() -> None:
     global _SUNUCU, _KONUYU, _YONETICI
     _DURDUR.set()
+    actions.action_manager_shutdown()
     with _KILIT:
         sunucu, konu, yonetici = _SUNUCU, _KONUYU, _YONETICI
     if sunucu is not None:

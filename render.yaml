@@ -28,6 +28,9 @@ services:
     # Yalnizca Blueprint ile yonetilen servise uygulanir; mevcut Dashboard ayarini kontrol edin.
     autoDeployTrigger: checksPass
     envVars:
+      # Build/runtime Python major.minor eşleşmesini sıkı denetle.
+      - key: FORMATION_BOT_STRICT_PYTHON
+        value: "1"
       # Telegram — @BotFather'dan alınan token, Secret olarak işaretlenir
       - key: TELEGRAM_BOT_TOKEN
         sync: false
@@ -237,9 +240,16 @@ services:
         sync: false
       - key: GEMINI_API_KEY_2
         sync: false
-      # Dış MCP salt-okuma kapısı (yoksa /mcp kapalı): uzun rastgele token.
+      # Dış MCP kapısı (yoksa /mcp kapalı): uzun rastgele token.
       - key: MCP_TOKEN
         sync: false
+      # İşlem araçları ayrı opt-in; 0 = salt-okuma. 1 yapmadan önce kılavuza bakın.
+      - key: MCP_ACTIONS_ENABLED
+        value: "0"
+      - key: MCP_ACTION_WORKERS
+        value: "3"
+      - key: MCP_ACTION_QUEUE_LIMIT
+        value: "20"
       # Manuel /ai analizinde sağlayıcı başına üst bekleme (sn): 0 = 420 sn.
       - key: AI_YORUM_MAX_BEKLEME_SN
         value: "0"

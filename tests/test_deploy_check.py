@@ -106,6 +106,28 @@ def test_kontrol_env_normal_mod_uyari(monkeypatch):
     assert "EXA_API_KEY" not in degerler
 
 
+@pytest.mark.parametrize("deger, beklenen_mod, uyari", [
+    ("1", "okuma+işlem", False),
+    ("garbage", "salt-okuma", True),
+])
+def test_mcp_actions_enabled_is_read_and_validated(monkeypatch, deger, beklenen_mod, uyari):
+    monkeypatch.delenv("MCP_TOKEN", raising=False)
+    monkeypatch.delenv("MCP_ACTIONS_ENABLED", raising=False)
+    kayit = []
+    monkeypatch.setattr(
+        dc, "satir",
+        lambda seviye, baslik, detay="": kayit.append((seviye, baslik)),
+    )
+    degerler = dc.kontrol_env({
+        "MCP_TOKEN": "fixture-mcp-token",
+        "MCP_ACTIONS_ENABLED": deger,
+    })
+    assert degerler["MCP_ACTIONS_ENABLED"] == deger
+    assert any(beklenen_mod in baslik for _, baslik in kayit)
+    assert any("MCP_ACTIONS_ENABLED değeri tanınmıyor" in baslik
+               for _, baslik in kayit) is uyari
+
+
 def test_wrapper_web_warning_tracks_commentary_switch_and_key(monkeypatch, capsys):
     monkeypatch.delenv("AI_WRAPPER_API_KEY", raising=False)
     monkeypatch.delenv("MARKET_COMMENTARY_ENABLED", raising=False)

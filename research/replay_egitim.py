@@ -12,6 +12,7 @@ import os
 import random
 import re
 import secrets
+import sys
 import tempfile
 import threading
 from copy import deepcopy
@@ -30,6 +31,11 @@ TFS = ("1h", "2h", "4h", "1d")
 HORIZONS = (8, 10, 20)
 MIN_HISTORY = 80
 log = logging.getLogger(__name__)
+
+
+def _kapanis_istendi() -> bool:
+    main = sys.modules.get("main")
+    return bool(main is not None and getattr(main, "_shutdown_requested", False))
 
 
 @dataclass
@@ -466,13 +472,15 @@ def _isit_isci() -> str:
 
 def havuz_baslat() -> None:
     """Süreç havuzunu arka planda ısıt — ilk /test hazır worker bulsun."""
-    if _paralel_mod() != "surec":
+    if _kapanis_istendi() or _paralel_mod() != "surec":
         return
 
     def _isit():
         try:
             h = _havuz()
             for _ in range(len(TFS)):
+                if _kapanis_istendi():
+                    break
                 h.submit(_isit_isci).result(timeout=180)
             log.info("Eğitim süreç havuzu ısıtıldı (%d işçi).", len(TFS))
         except Exception:  # noqa: BLE001 - ısınma botu düşürmesin

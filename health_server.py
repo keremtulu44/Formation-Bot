@@ -61,8 +61,9 @@ TEST_MESSAGE = (
 
 # Sırsız webhook yolu: doğrulama `X-Telegram-Bot-Api-Secret-Token` başlığıyla yapılır.
 WEBHOOK_YOL = "/webhook"
-# Salt-okuma MCP yolu: iç sunucuya (127.0.0.1) vekalet edilir; dış kapı Bearer
-# token ister. Token yoksa yol hiç açılmaz (404). Bkz. docs/mimari/MCP_KULLANIMI.md
+# MCP yolu: iç sunucuya (127.0.0.1) vekalet edilir; dış kapı Bearer token ister.
+# Token yoksa yol hiç açılmaz (404). İşlem araçları iç sunucuda ayrıca
+# MCP_ACTIONS_ENABLED=1 opt-in'ine tabidir. Bkz. docs/mimari/MCP_KULLANIMI.md
 MCP_YOL = "/mcp"
 MCP_PROXY_ZAMAN_ASIMI_SN = 120
 # Cold-start connection-refused için kısa retry; JSON-RPC/HTTP hata retryı yok.
@@ -272,7 +273,7 @@ class _HealthHandler(BaseHTTPRequestHandler):
             return
         self.send_error(404)
 
-    # --- Salt-okuma MCP proxy ---------------------------------------------
+    # --- MCP proxy (okuma + opt-in işlem araçları) -------------------------
     def _mcp_token(self):
         return (getattr(self.server, "mcp_token", "") or "").strip()
 
@@ -647,7 +648,7 @@ def start_render_health_server(environ=None, test_sender=None,
     if webhook_secret is None:
         webhook_secret = environ.get("TELEGRAM_WEBHOOK_SECRET")
     server.webhook_secret = (webhook_secret or "").strip()
-    # MCP salt-okuma kapısı: token env'den; yoksa /mcp yolu kapalı kalır.
+    # MCP kapısı: token env'den; yoksa /mcp yolu kapalı kalır. İşlemler ayrıca opt-in.
     server.mcp_token = (environ.get("MCP_TOKEN") or "").strip().strip('"').strip("'")
     try:
         server.mcp_ic_port = max(1, int((environ.get("MCP_IC_PORT") or "18765").strip()))

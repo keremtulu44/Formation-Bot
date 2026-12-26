@@ -6,7 +6,7 @@
 
 **KAP kullanımı:** [KAP kullanım planı](KAP_KULLANIM_PLANI.md) — alarm AI sonrası KAP'ın dört yüzeyi (DM ipucu, `/ai` promptu, `/kap`, `/haber`), nedensellik kuralı ve kalan işler.
 
-**Dış MCP erişimi:** [MCP kullanım kılavuzu](MCP_KULLANIMI.md) — buluttaki yapay zeka ajanının HTTP ile salt-okuma sorgulaması (araç kataloğu, token kapısı, hazır-olmayan veri davranışı).
+**Dış MCP erişimi:** [MCP kullanım kılavuzu](MCP_KULLANIMI.md) — buluttaki yapay zeka ajanının HTTP ile veri sorgulaması ve opt-in asenkron işlemler (araç kataloğu, token/işlem kapıları, job takibi).
 
 ## İhtiyaca göre giriş
 

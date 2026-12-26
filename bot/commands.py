@@ -102,6 +102,28 @@ from transport import telegram as _transport_telegram
 
 import main as _pkg  # geç bağlama: yamalı adlar _pkg.X (plan §3)
 
+def _public_hedefler_health(ham):
+    """`/health` için public hedef teşhisini kimlik sızdırmadan kopyala.
+
+    `/durum` operatörün bağlı tartışma grubunu bulması için ham `bagli_grup`
+    alanını korur. `/health` herkese açık bir uç olduğu için aynı kaydı doğrudan
+    döndürmek yerine kimliği maskele; kaynak listeyi de değiştirme.
+    """
+    if not isinstance(ham, list):
+        return ham
+    guvenli = []
+    for kayit in ham:
+        if not isinstance(kayit, dict):
+            guvenli.append(kayit)
+            continue
+        temiz = dict(kayit)
+        bagli = temiz.get("bagli_grup")
+        if bagli is not None and str(bagli):
+            temiz["bagli_grup"] = _pkg.TelegramCommandListener._maskele(str(bagli))
+        guvenli.append(temiz)
+    return guvenli
+
+
 def _komut_durumu() -> dict:
     """`/health` için komut katmanı özeti (mod + sayaçlar).
 
@@ -115,7 +137,8 @@ def _komut_durumu() -> dict:
         "hedef_tanimli": bool(getattr(_pkg._notifier_ref, "chat_id", "")),
         # Public hedeflerin GERÇEK tipi (getChat). Kanal hedefi komut alamaz;
         # bu alan "neden public'te komut çalışmıyor" sorusunun cevabını taşır.
-        "public_hedefler": getattr(_pkg, "_public_hedef_bilgisi", None),
+        "public_hedefler": _public_hedefler_health(
+            getattr(_pkg, "_public_hedef_bilgisi", None)),
     }
     try:
         if dinleyici is not None and hasattr(dinleyici, "durum"):
@@ -353,7 +376,9 @@ def _saglik_ozeti() -> dict:
         "mcp": {
             "aktif": bool(mcp_ozet.get("aktif")),
             "yol": "/mcp",
-            "mod": "salt_okuma",
+            "mod": mcp_ozet.get("mod") or ("okuma_islem" if getattr(config, "MCP_ACTIONS_ENABLED", False) else "salt_okuma"),
+            "islemler_aktif": bool(mcp_ozet.get("islemler_aktif", getattr(config, "MCP_ACTIONS_ENABLED", False))),
+            "islem_isleri": mcp_ozet.get("islem_isleri", 0),
             "hedef": mcp_ozet.get("hedef"),
             "son_hata": mcp_ozet.get("son_hata"),
         },
@@ -1986,17 +2011,61 @@ def _komut_tara(arguman: str) -> str:
 
 def _manuel_tarama_mesaji_gonder(request: dict, mesaj: str, notifier) -> None:
     """Sonucu komutun geldiği hedefe gönder; public hatasında DM'e düşme."""
+    # MCP istekleri job yanıtı kullanır; Telegram notifier'ına teslim edilmez.
+    if request.get("mcp_kaynak") == "mcp":
+        # MCP isteği ana döngüde de çalışsa Telegram'a gerçek notifier verilmez.
+        # Sonuç get_action_status üzerinden döndürülür; grup/DM sızıntısı olmaz.
+        return None
     return _manual_scan._manuel_tarama_mesaji_gonder(sys.modules[__name__], request, mesaj, notifier)
 
 
 def _manuel_istegi_bitir(request: dict) -> None:
     """Yalnız biten işi çıkar; bu sırada gelen sonraki istekleri koru."""
-    return _manual_scan._manuel_istegi_bitir(sys.modules[__name__], request)
+    try:
+        return _manual_scan._manuel_istegi_bitir(sys.modules[__name__], request)
+    finally:
+        # Normal MCP tamamlanmasında extracted gövde önce _manuel_istegi_bitir'i
+        # çağırır. Sonuç kancası daha sonra geldiği için burada job'u erkenden
+        # hataya çevirme; dış _manuel_tarama_tamamla finally bloğu kesin sonucu yazar.
+        # Diğer çıkışlarda (zaman aşımı/beklenmedik çıkış) fail-closed kalır.
+        if not (request.get("mcp_kaynak") == "mcp"
+                and request.get("_mcp_tamamlama_kancali")):
+            try:
+                from bot import mcp_actions
+
+                mcp_actions.scan_istegi_bitti(request)
+            except Exception as exc:  # noqa: BLE001 - ana döngüyü bozmasın
+                _pkg.logger.debug("MCP tarama bitiş kancası: %s", type(exc).__name__)
 
 
 def _manuel_tarama_tamamla(request: dict, result: dict, notifier) -> None:
     """Manuel iş tamamlanınca başlatan isteğe tek final mesajı gönder."""
-    return _manual_scan._manuel_tarama_tamamla(sys.modules[__name__], request, result, notifier)
+    mcp_istek = request.get("mcp_kaynak") == "mcp"
+    if mcp_istek:
+        # extracted gövdenin iç finally'sindeki kuyruk temizliği bu işaretle
+        # MCP hata kancasını tetiklemez; dış finally kesin job sonucunu yazar.
+        request["_mcp_tamamlama_kancali"] = True
+    sonuc = {"status": "hata", "aciklama": "Tarama tamamlama gövdesi beklenmedik biçimde çıktı."}
+    try:
+        deger = _manual_scan._manuel_tarama_tamamla(
+            sys.modules[__name__], request, result, None if mcp_istek else notifier)
+        sonuc = result if result is not None else {"status": "hata"}
+        return deger
+    finally:
+        # MCP job'ları için sonuç kancası; Telegram isteklerinde eşleşen job
+        # olmadığından davranış değişmez. Beklenmedik çıkışta sahte başarı yazılmaz.
+        try:
+            from bot import mcp_actions
+
+            try:
+                mcp_actions.scan_tamamlandi(request, sonuc)
+            finally:
+                if mcp_istek:
+                    request.pop("_mcp_tamamlama_kancali", None)
+                    # Sonuç eşleşmezse açık job'ı da açıkça başarısız kapat.
+                    mcp_actions.scan_istegi_bitti(request)
+        except Exception as exc:  # noqa: BLE001 - komut teslimini bozmasın
+            _pkg.logger.debug("MCP tarama tamamlama kancası: %s", type(exc).__name__)
 
 
 def _komut_oneri_cevabi(cevap: str) -> str:
@@ -2425,6 +2494,13 @@ def _istek_tam_evrende_tamamlandi(result: dict, evren_boyutu: int = None) -> boo
 
 def _calistir_istek_taramasi(deque_manager, lifecycle_manager, notifier) -> bool:
     """Sıradaki taze isteği ana döngüde, seans saatinden bağımsız çalıştır."""
+    if notifier is not None:
+        # Proxy her çağrıda güncel FIFO request'ine bakar; Telegram→MCP ve
+        # MCP→Telegram geçişlerinde de gerçek notifier sızıntısı olmaz.
+        from bot.mcp_actions import mcp_scan_notifier
+
+        notifier = mcp_scan_notifier(
+            notifier, lambda: getattr(_pkg, "_scan_job_request", None))
     return _manual_scan._calistir_istek_taramasi(sys.modules[__name__], deque_manager, lifecycle_manager, notifier)
 
 

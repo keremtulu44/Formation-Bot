@@ -574,11 +574,13 @@ Başka sohbetlerden gelen mesajlar sessizce yok sayılır.
 >
 > **Kesin teşhis:** bot sahibi DM'den `/teshis` yazar (ya da sunucuda
 > `python scripts/diagnostics/public_komut_teshis.py`) → hedefin `channel` mı `supergroup` mu olduğu,
-> webhook teslimi ve bot üyeliği tek mesajda söylenir. `/health` → `komut.public_hedefler`.
+> webhook teslimi ve bot üyeliği tek mesajda söylenir. `/health` → `komut.public_hedefler`
+> (sohbet ve bağlı grup kimlikleri maskelidir).
 >
 > **Kimliği elle aramayın:** kanala bağlı bir tartışma grubu varsa `/teshis` onun
 > `-100…` kimliğini `getChat.linked_chat_id` ile okur ve yapıştırılacak satırı
-> hazır verir: `PUBLIC_COMMAND_CHATS=-100…` (`komut.public_hedefler[*].bagli_grup`).
+> hazır verir: `PUBLIC_COMMAND_CHATS=-100…` (operatör teşhisindeki `bagli_grup`;
+> herkese açık `/health` çıktısında aynı alan maskelidir).
 >
 > ⚠️ **Kimlik biçimi:** `getChat`/`getChatMember` kullanıcı adını `@` ile ister.
 > Config eşleştirme için `@`yı atar, API sınırında `telegram_sohbet_kimligi()`

@@ -92,7 +92,8 @@ if __name__ == "__main__":
     # eder; MCP_IC_PORT == PORT yanlışlığında bile bot/health kapanmaz.
     # Smoke modunda ise MCP dahil hiçbir arka plan servisi açılmaz.
     mcp_yonetimi_baslatildi = False
-    if os.getenv("BOT_HEALTH_SMOKE_ONLY") != "1" and config.mcp_enabled():
+    if (os.getenv("BOT_HEALTH_SMOKE_ONLY") != "1" and config.mcp_enabled()
+            and not _shutdown_requested):
         try:
             from bot.mcp_server import start_mcp_server
 

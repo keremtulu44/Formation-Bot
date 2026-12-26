@@ -226,8 +226,10 @@ def supabase_basliklari(service_key: str) -> dict:
 
 
 def kontrol_repo() -> None:
-    """Uyum girişi; bağımlılıklar çağrı anında bu modülden çözülür."""
-    return _doctor_local.kontrol_repo(sys.modules[__name__])
+    """Repo ve çalışan interpreter uyumunu raporla."""
+    context = sys.modules[__name__]
+    _doctor_local.kontrol_repo(context)
+    return _doctor_local.kontrol_python_ortami(context)
 
 
 def kontrol_bagimlilik_guvenligi() -> None:
@@ -296,7 +298,8 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
         ("KAP_TARAMA_ARALIK_SN", False, "KAP tarama aralığı, saniye (varsayılan 180)"),
         ("KAP_MAX_YAS_GUN", False, "Alarm anında kabul edilecek azami KAP bildirim yaşı, gün (varsayılan 7)"),
         ("KAP_WARMUP_ACILISTA", False, "Açılışta boş KAP arşivini son 7 günle doldur (varsayılan 1 = açık)"),
-        ("MCP_TOKEN", False, "Dış salt-okuma MCP kapısı (/mcp); tanımsızsa kapı kapalı"),
+        ("MCP_TOKEN", False, "Dış MCP kapısı (/mcp); tanımsızsa kapı kapalı"),
+        ("MCP_ACTIONS_ENABLED", False, "MCP işlemlerini ayrı opt-in ile açar (varsayılan 0; 1 = okuma+işlem)"),
         ("MCP_IC_PORT", False, "MCP iç sunucu localhost portu (varsayılan 18765)"),
         # --- Yahoo birincil / TV reaktif yedek (üretim zinciri) ---------------
         ("TV_YEDEK_AKTIF", False, "Yahoo boş/geçersiz dönerse tvDatafeed yedeği (varsayılan 1; 0 = Yahoo-only)"),
@@ -435,11 +438,17 @@ def kontrol_env(dosya_env: dict, canli_mod: bool = False) -> dict:
     elif kap_ham and kap_ham not in {"0", "false", "no", "off", "kapali", "kapalı", "hayir", "hayır"}:
         satir(WARN, f"KAP_BAGLAM_AKTIF değeri tanınmıyor ({kap_ham})",
               "Belirsizliği önlemek için 0 veya 1 kullanın.")
-    # --- Dış MCP (salt-okuma; token yoksa kapı kapalı) -----------------------
+    # --- Dış MCP (okuma + ayrı opt-in işlemler; token yoksa kapı kapalı) -----
+    mcp_islem = str(degerler.get("MCP_ACTIONS_ENABLED") or "0").strip().lower()
+    if mcp_islem not in {"", "0", "1", "true", "false", "on", "off", "yes", "no"}:
+        satir(WARN, f"MCP_ACTIONS_ENABLED değeri tanınmıyor ({mcp_islem})",
+              "0/1 kullanın; tanınmayan değer fail-closed sayılır.")
     if (degerler.get("MCP_TOKEN") or "").strip():
-        satir(OK, "MCP salt-okuma kapısı tanımlı (/mcp, Bearer token gerekli)",
+        mod = "okuma+işlem" if mcp_islem in {"1", "true", "on", "yes"} else "salt-okuma"
+        satir(OK, f"MCP {mod} kapısı tanımlı (/mcp, Bearer token gerekli)",
               "Token uzunluğu/güvenliği ve ajan erişimi burada doğrulanmaz; "
-              "kılavuz: docs/mimari/MCP_KULLANIMI.md.")
+              "işlemler ayrıca MCP_ACTIONS_ENABLED=1 ister; kılavuz: "
+              "docs/mimari/MCP_KULLANIMI.md.")
     else:
         satir(OK, "MCP_TOKEN tanımlı değil (opsiyonel)",
               "/mcp yolu kapalı kalır; alarmlar ve komutlar etkilenmez.")

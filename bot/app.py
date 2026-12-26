@@ -277,13 +277,14 @@ def main_loop():
     setattr(_pkg, "_startup_ready", False)
     _pkg.setup_logging()   # Batch 8 / C2: handler'lar burada bağlanır (import yan etkisi yok)
     _pkg.logger.info("=== BIST FORMASYON BOTU BAŞLATILIYOR ===")
-    try:
-        # /test süreç havuzu: açılışta arka planda ısıtılsın ki ilk soru
-        # hazır işçiyle karşılaşsın (otomatik mod dar bellekte zaten seri).
-        from research.replay_egitim import havuz_baslat
-        havuz_baslat()
-    except Exception as exc:  # noqa: BLE001 - ısınma botu düşürmesin
-        _pkg.logger.debug("Eğitim havuzu ısıtma atlandı: %s", exc)
+    if not _pkg._shutdown_requested:
+        try:
+            # /test süreç havuzu: açılışta arka planda ısıtılsın ki ilk soru
+            # hazır işçiyle karşılaşsın (otomatik mod dar bellekte zaten seri).
+            from research.replay_egitim import havuz_baslat
+            havuz_baslat()
+        except Exception as exc:  # noqa: BLE001 - ısınma botu düşürmesin
+            _pkg.logger.debug("Eğitim havuzu ısıtma atlandı: %s", exc)
     render_runtime = _pkg._render_runtime_status_init()
     previous_heartbeat = render_runtime.get("previous_heartbeat_at")
     if previous_heartbeat:
@@ -310,7 +311,10 @@ def main_loop():
     # bildirimi fonksiyon başında olmalı (Python kuralı).
     global _digest_son_gonderim_gun
     # Ana store eski verileri salt okunur açar; dar yazıcılar ayrıca kurulur.
-    supabase_store = SupabaseStore.from_env(read_only=True)
+    supabase_store = (
+        None if _pkg._shutdown_requested
+        else SupabaseStore.from_env(read_only=True)
+    )
     from state.formation_mirror import set_mirror_writes_enabled
     set_mirror_writes_enabled(False)
     _pkg.logger.warning(
@@ -318,7 +322,7 @@ def main_loop():
         "not, teslim ve piyasa yorumu için dar yazıcılar ayrı ayarlanır."
     )
     setattr(_pkg, "_supabase_store_ref", supabase_store)
-    if config.NOT_AKTIF:
+    if config.NOT_AKTIF and not _pkg._shutdown_requested:
         # Beklenti notu aynası: genel store SALT OKUNUR kalır; notlar için
         # yalnız `state:beklenti_notlari` anahtarını yazan dar cephe kullanılır.
         try:
@@ -338,14 +342,15 @@ def main_loop():
                     "yazılabilir Supabase anahtarı yok)")
         except Exception as exc:  # noqa: BLE001 - ayna sorunu açılışı durdurmasın
             _pkg.logger.debug("Beklenti notu aynası kurulamadı: %s", exc)
-    if supabase_store is not None:
+    if supabase_store is not None and not _pkg._shutdown_requested:
         # Ortam değişkenleri yanlışsa teşhis loga düşsün; hata halinde bot durmaz.
         supabase_store.ping()
     # Teslim yedeği varsayılan kapalıdır. Açılırsa bu yazıcı YALNIZCA
     # `state:notification_delivery` için kurulur; not ve piyasa yorumlarının
     # dar yazıcıları ayrı ayarlanır, genel okuyucu read_only kalır.
     delivery_store = None
-    if config.supabase_delivery_writes_enabled() and supabase_store is not None:
+    if (config.supabase_delivery_writes_enabled() and supabase_store is not None
+            and not _pkg._shutdown_requested):
         try:
             from notification_delivery import DeliveryOnlyStore
             writer = SupabaseStore.from_env(read_only=False)
@@ -368,6 +373,8 @@ def main_loop():
     # Restart/uyku sonrası son başarılı tarama listesi geri yüklenir (Supabase ve
     # yerel dosyanın EN YENİ kopyası). Bu çağrı olmadan /panel, /canli, /durum ve
     # sabah özeti her yeniden başlatmada boş görünür; kalıcılık yazılır ama okunmaz.
+    # Yerel snapshot her zaman geri yüklenir; adaptör kapanışta store=None
+    # geçirerek yalnız uzak okumayı atlar.
     _pkg.son_tarama_yukle(supabase_store)
     # Faz 2.1: çoklu formasyon history defteri. Registry lazy okunur (tarama
     # anında doğum eşleşmesi için diskten yüklenir), bu yüzden bu adım ZORUNLU
@@ -376,17 +383,19 @@ def main_loop():
     # Faz 1 yoluyla devam eder.
     _pkg._formation_history_baslangic_kontrolu()
     # Faz 2.6: Local history boşsa ve Supabase store varsa hydrate et
-    if supabase_store is not None:
+    if supabase_store is not None and not _pkg._shutdown_requested:
         try:
             from state.formation_mirror import hydrate_all_open
             hydrate_all_open(store=supabase_store)
         except Exception as _hyd_err:
             _pkg.logger.debug("Startup hydration sessizce atlandı: %s", _hyd_err)
     # Çoklu kopya koruması: aynı anahtarlarla başka bir canlı örnek var mı?
-    _pkg._tekil_ornek_kontrolu(supabase_store, force=True)
+    if not _pkg._shutdown_requested:
+        _pkg._tekil_ornek_kontrolu(supabase_store, force=True)
     # Bekleyen gün içi aday tamponu da kalıcıdır (Batch 5): 18:45'ten önce
     # restart olursa adaylar kaybolmaz. Telafi gönderimi notifier kurulduktan
     # hemen sonra yapılır (tampon günü eskiyse).
+    # Yerel aday tamponu kapanışta da geri yüklenir; uzak okuma adaptörde kapatılır.
     _pkg.digest_tamponu_yukle(supabase_store)
     # Analiz snapshot'ı komutların güncel kaynağı değildir. Her /panel ve
     # /tara isteği yeni veriyle yeniden hesaplanır. OHLCV önbelleği Supabase
@@ -397,7 +406,7 @@ def main_loop():
     # Başlangıçta tüm cache ve notifier durumlarını tek Supabase isteğiyle al.
     # Supabase boş/erişilemezse mevcut bot_data JSON/pickle fallback'i kullanılır.
     remote_rows = None
-    if supabase_store is not None:
+    if supabase_store is not None and not _pkg._shutdown_requested:
         remote_keys = [
             key
             for stock in _pkg.ACTIVE_STOCKS
@@ -414,7 +423,7 @@ def main_loop():
             "state:telegram_son_alerts",
         ]
         remote_rows = supabase_store.get_many(remote_keys)
-        if remote_rows is not None:
+        if remote_rows is not None and not _pkg._shutdown_requested:
             deque_manager.hydrate_from_supabase(_pkg.ACTIVE_STOCKS, remote_rows)
     lifecycle_manager = PatternLifecycleManager(profile=PROFILE)
     setattr(_pkg, "_lifecycle_manager_ref", lifecycle_manager)
@@ -429,7 +438,9 @@ def main_loop():
     }
     # Eski test/çağrı sözleşmelerini bozmamak için ek anahtar yalnızca gerçekten
     # dar yazıcı kurulduysa gönderilir.
-    if delivery_store is not None:
+    if delivery_store is not None and not _pkg._shutdown_requested:
+        # DeliveryOutbox constructor uzak kuyruğu da okur; SIGTERM sonrası
+        # yeni uzak okuma başlatmamak için dar yazıcıyı bu yolda iletme.
         notifier_kwargs["remote_delivery_store"] = delivery_store
     notifier = TelegramNotifier(**notifier_kwargs)
     setattr(_pkg, "_notifier_ref", notifier)
@@ -449,13 +460,20 @@ def main_loop():
         try:
             from telegram_komut_menusu import acilista_senkronize_et
 
-            threading.Thread(
-                target=acilista_senkronize_et,
-                kwargs={"token": getattr(notifier, "token", ""),
-                        "dm_chat_id": getattr(notifier, "chat_id", "")},
+            def _menu_isini_calistir():
+                if not _pkg._shutdown_requested:
+                    acilista_senkronize_et(
+                        token=getattr(notifier, "token", ""),
+                        dm_chat_id=getattr(notifier, "chat_id", ""),
+                    )
+
+            _menu_thread = threading.Thread(
+                target=_menu_isini_calistir,
                 name="telegram-komut-menusu",
                 daemon=True,
-            ).start()
+            )
+            if not _pkg._shutdown_requested:
+                _menu_thread.start()
         except Exception as exc:  # noqa: BLE001 - açılışı bozmasın
             _pkg.logger.warning("Telegram komut menüsü eşitlenemedi (%s)", type(exc).__name__)
 
@@ -470,6 +488,7 @@ def main_loop():
         _pkg._kacirilan_digest_ozeti(notifier, _pkg.datetime.now(ISTANBUL_TZ))
     # Özet işaretini ilk preload/fetch'ten önce al: seans öncesi kuyruk engeli
     # açılışta hemen çözülsün; kapanış özeti sonrası eski kuyruk ayrı push olmasın.
+    # Yerel özet mühürleri korunur; helper kapanışta uzak okumayı atlar.
     _dm_isaretler, _public_isaretler = _pkg._ozet_isaretlerini_yukle()
     _acilis_zamani = _pkg.datetime.now(ISTANBUL_TZ)
     _acilis_digest_saati = _pkg._parse_deferred_alert_digest_time()
@@ -597,14 +616,16 @@ def main_loop():
     # Haftalık karne defteri: açılışta bir kez hazırlanır (uzak yedek varsa
     # Supabase'den birleştirilir). Böylece tarama döngüsü içinde ağ beklemesi
     # olmaz; Supabase yoksa yalnız yerel dosya okunur.
-    if not _pkg._shutdown_requested:
-        try:
-            kd = _pkg._karne_al()
+    try:
+        # KarneDefteri constructor'ı yerel JSON'u okur; SIGTERM sonrasında da
+        # bu yerel durum geri yüklenir, budama/uzak yedek ise başlatılmaz.
+        kd = _pkg._karne_al()
+        if not _pkg._shutdown_requested:
             kd.buda()
             _pkg._karne_uzak_kaydet(zorla=True)
-            _pkg.logger.info("Karne defteri hazır: %d kayıt (%s)", kd.boyut(), kd.dosya)
-        except Exception as e:
-            _pkg.logger.warning(f"Karne defteri hazırlanamadı (devam ediliyor): {e}")
+        _pkg.logger.info("Karne defteri hazır: %d kayıt (%s)", kd.boyut(), kd.dosya)
+    except Exception as e:
+        _pkg.logger.warning(f"Karne defteri hazırlanamadı (devam ediliyor): {e}")
 
     # Aynı mum iki kez taranmasın (drift koruması). Restart'ta None -> bir sonraki
     # kapanışta tazelenir, son mum gerekiyorsa bir kez daha taranır (zararsız).
@@ -1224,7 +1245,8 @@ def main_loop():
                     # Karne defteri yedeği (varsa Supabase; aralıklı, en fazla 5 dk'da bir).
                     _pkg._karne_uzak_kaydet()
                     # Faz 2.6: Formation mirror kuyruğunu Supabase'e flush et
-                    if _pkg._supabase_store_ref is not None and getattr(_pkg._supabase_store_ref, "writable", True):
+                    if (not _pkg._shutdown_requested and _pkg._supabase_store_ref is not None
+                            and getattr(_pkg._supabase_store_ref, "writable", True)):
                         try:
                             from state.formation_mirror import get_mirror_queue
                             get_mirror_queue().flush(_pkg._supabase_store_ref)
@@ -1283,7 +1305,8 @@ def main_loop():
                 _pkg._gece_denetimi(now)
                 # P2: BIST kapalıyken de mirror kuyruğu boşalt (tatil/hafta sonu 48s idle'da queue 0 kalsın)
                 try:
-                    if _pkg._supabase_store_ref is not None and getattr(_pkg._supabase_store_ref, "writable", True):
+                    if (not _pkg._shutdown_requested and _pkg._supabase_store_ref is not None
+                            and getattr(_pkg._supabase_store_ref, "writable", True)):
                         from state.formation_mirror import get_mirror_queue
                         get_mirror_queue().flush(_pkg._supabase_store_ref)
                 except Exception:  # noqa: BLE001
@@ -1353,7 +1376,8 @@ def main_loop():
             adim()
         except Exception as e:  # noqa: BLE001 - diğer kayıtlar yine denenmeli
             _pkg.logger.error("Kapanış kaydı başarısız (%s): %s", ad, e)
-    if _pkg._supabase_store_ref is not None and getattr(_pkg._supabase_store_ref, "writable", True):
+    if (not _pkg._shutdown_requested and _pkg._supabase_store_ref is not None
+            and getattr(_pkg._supabase_store_ref, "writable", True)):
         try:
             from state.formation_mirror import get_mirror_queue
             get_mirror_queue().flush(_pkg._supabase_store_ref)
