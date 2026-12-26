@@ -4,8 +4,58 @@
 
 import math
 import os
+import sys
+import threading
 from datetime import date, time
 import pytz
+
+
+# SIGTERM bayrağı main/__main__ alias'ından bağımsız, hafif bir süreç ortak
+# durumudur. Bu modül bot paketini import etmediği için Supabase, Telegram,
+# provider ve veri katmanları da aynı kapıyı kullanabilir.
+_SHUTDOWN_EVENT = threading.Event()
+
+
+def shutdown_requested() -> bool:
+    """Yeni uzak işi başlatıp başlatamayacağımızı fail-closed bildirir.
+
+    Gerçek `python main.py` girişinde `main` ve `__main__` aynı nesne olsa da,
+    import/test bağlamlarında ayrılabilirler. Her ikisini ve süreç olayını
+    okumak, yalnız `sys.modules["main"]`'a bağlı kalan eski kapıları kapatır.
+    """
+    if _SHUTDOWN_EVENT.is_set():
+        return True
+    for module_name in ("main", "__main__", "bot.app", "bot.statestore"):
+        module = sys.modules.get(module_name)
+        if module is not None and bool(getattr(module, "_shutdown_requested", False)):
+            return True
+    return False
+
+
+def _shutdown_modules():
+    """Yüklenmiş giriş/statestore modüllerini yan etki yaratmadan bulur."""
+    for module_name in ("main", "__main__", "bot.statestore", "bot.app"):
+        module = sys.modules.get(module_name)
+        if module is not None:
+            yield module
+
+
+def request_shutdown() -> None:
+    """SIGTERM/SIGINT işleyicisinde ortak kapanış kapısını açar."""
+    _SHUTDOWN_EVENT.set()
+    # Mevcut main-loop kapıları da aynı anda görür; worker thread'leri
+    # bayrağın güncellenmesini beklemek zorunda kalmaz.
+    for module in _shutdown_modules():
+        if hasattr(module, "_shutdown_requested"):
+            setattr(module, "_shutdown_requested", True)
+
+
+def reset_shutdown() -> None:
+    """Test izolasyonu için süreç olayını sıfırlar; üretimde kullanılmaz."""
+    _SHUTDOWN_EVENT.clear()
+    for module in _shutdown_modules():
+        if hasattr(module, "_shutdown_requested"):
+            setattr(module, "_shutdown_requested", False)
 
 
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -120,6 +170,12 @@ def _env_bayrak(ad: str, varsayilan: str = "1") -> bool:
     deger = str(os.getenv(ad, varsayilan)).strip().lower()
     return deger not in ("", "0", "false", "off", "no", "none", "hayir",
                          "hayır", "kapali", "kapalı", "kapali")
+
+
+def _env_opt_in(ad: str, varsayilan: str = "0") -> bool:
+    """Yalnız açıkça izin verilen true değerleriyle etkinleşen güvenlik kapısı."""
+    deger = str(os.getenv(ad, varsayilan)).strip().lower()
+    return deger in {"1", "true", "on", "yes"}
 
 
 def _env_saat(ad: str, varsayilan: time) -> time:
@@ -1028,15 +1084,21 @@ GEMINI_API_KEY_1 = (
 GEMINI_API_KEY_2 = _env_str_temiz("GEMINI_API_KEY_2")
 GEMINI_MODEL = _env_str_temiz("GEMINI_MODEL") or "gemini-2.5-flash"
 
-# --- Dış MCP (salt-okuma; varsayılan KAPALI) ----------------------------------
+# --- Dış MCP (okuma + opt-in işlemler; varsayılan KAPALI) ----------------------
 # Buluttaki yapay zeka ajanı HTTP üzerinden `/mcp` yolundan botun canlı
-# verisini (formasyonlar, kartlar, KAP, mumlar, karne...) salt-okunur
-# sorgulayabilir. `bot/mcp_server.py` iç sunucuyu yalnız token varsa başlatır;
-# `health_server.py` aynı kapıyı Bearer token ile korur. Ayrıntı:
-# docs/mimari/MCP_KULLANIMI.md
+# verisini (formasyonlar, kartlar, KAP, mumlar, karne...) sorgulayabilir.
+# `bot/mcp_server.py` iç sunucuyu yalnız token varsa başlatır;
+# `health_server.py` aynı kapıyı Bearer token ile korur. Yazma/işlem araçları
+# ayrıyeten MCP_ACTIONS_ENABLED=1 ister; böylece eski salt-okuma kurulumları
+# sessizce yeni yetkiye kavuşmaz. Ayrıntı: docs/mimari/MCP_KULLANIMI.md
 MCP_TOKEN = _env_str_temiz("MCP_TOKEN")
 # İç MCP sunucusunun yalnız localhost'ta dinlediği port (dışa health proxy açar).
 MCP_IC_PORT = _env_int("MCP_IC_PORT", 18765, minimum=1)
+# İşlemler ayrı bir operatör onayı ister. Varsayılan 0 = salt-okuma.
+MCP_ACTIONS_ENABLED = _env_opt_in("MCP_ACTIONS_ENABLED", "0")
+# Uzun AI/grafik işleri için sınırlı daemon worker ve kuyruk; ana döngüyü bloke etmez.
+MCP_ACTION_WORKERS = _env_int("MCP_ACTION_WORKERS", 3, minimum=1)
+MCP_ACTION_QUEUE_LIMIT = _env_int("MCP_ACTION_QUEUE_LIMIT", 20, minimum=1)
 
 
 def mcp_enabled() -> bool:

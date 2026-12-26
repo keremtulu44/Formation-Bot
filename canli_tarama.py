@@ -18,7 +18,7 @@ import pandas as pd
 
 from config import (ACTIVE_STOCKS, ISTANBUL_TZ, SCAN_REQUEST_BATCH_SIZE,
                     SCAN_REQUEST_DELAY_MIN_SEC, SCAN_REQUEST_DELAY_MAX_SEC,
-                    SCAN_BATCH_PAUSE_MIN_SEC, SCAN_BATCH_PAUSE_MAX_SEC)
+                    SCAN_BATCH_PAUSE_MIN_SEC, SCAN_BATCH_PAUSE_MAX_SEC, shutdown_requested)
 from data import (StockDequeManager, resample_all_timeframes, fetch_yfinance_1h,
                   fetch_yfinance_1d, tamamlanmis_mumlar)
 from scan_pacer import YahooRequestPacer
@@ -78,11 +78,15 @@ def main():
     veri_son_barlari = []  # veri tazeligi icin (hisse basina son bar zamani)
 
     for i, stock in enumerate(ACTIVE_STOCKS):
+        if shutdown_requested():
+            break
         kaynak = "-"
         try:
             if not force_cache:
                 try:
                     with pacer.request(f"{stock} 1H"):
+                        if shutdown_requested():
+                            raise RuntimeError("kapanis_istendi")
                         fetched_1h = taze_veri_cek(stock)
                 except Exception as e:
                     df_1h = cache_veri_al(deque_manager, stock)
@@ -106,7 +110,10 @@ def main():
         # 1D için derin veri (FAZ 2): resample sadece ~40 bar verir, ayrı deque ~500.
         if not force_cache and deque_manager.gunluk_veri_eksik_mi(stock):
             with pacer.request(f"{stock} 1D"):
-                taze_gunluk = fetch_yfinance_1d(stock)
+                if shutdown_requested():
+                    taze_gunluk = None
+                else:
+                    taze_gunluk = fetch_yfinance_1d(stock)
             if (taze_gunluk is not None and len(taze_gunluk) >= 30
                     and deque_manager.append_gunluk_dataframe(stock, taze_gunluk)):
                 try:

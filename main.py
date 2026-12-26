@@ -92,7 +92,8 @@ if __name__ == "__main__":
     # eder; MCP_IC_PORT == PORT yanlışlığında bile bot/health kapanmaz.
     # Smoke modunda ise MCP dahil hiçbir arka plan servisi açılmaz.
     mcp_yonetimi_baslatildi = False
-    if os.getenv("BOT_HEALTH_SMOKE_ONLY") != "1" and config.mcp_enabled():
+    if (os.getenv("BOT_HEALTH_SMOKE_ONLY") != "1" and config.mcp_enabled()
+            and not _shutdown_requested):
         try:
             from bot.mcp_server import start_mcp_server
 
@@ -112,6 +113,12 @@ if __name__ == "__main__":
             while not _shutdown_requested:
                 time.sleep(0.25)
         finally:
+            try:
+                from research.replay_egitim import havuz_kapat
+
+                havuz_kapat()
+            except Exception as _replay_stop_err:  # noqa: BLE001
+                logger.debug("Replay havuzu kapanış hatası: %s", type(_replay_stop_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()
@@ -138,6 +145,12 @@ if __name__ == "__main__":
                     stop_mcp_server()
                 except Exception as _mcp_stop_err:  # noqa: BLE001
                     logger.debug("MCP kapanış hatası: %s", type(_mcp_stop_err).__name__)
+            try:
+                from research.replay_egitim import havuz_kapat
+
+                havuz_kapat()
+            except Exception as _replay_stop_err:  # noqa: BLE001
+                logger.debug("Replay havuzu kapanış hatası: %s", type(_replay_stop_err).__name__)
             if _health_server_ref is not None:
                 _health_server_ref.shutdown()
                 _health_server_ref.server_close()

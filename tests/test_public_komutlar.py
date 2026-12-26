@@ -797,6 +797,20 @@ def test_komut_durumu_hedef_tiplerini_tasir(monkeypatch):
     assert durum["public_hedefler"][0]["komut"] is False
 
 
+def test_komut_durumu_bagli_grup_kimligini_maskeler(monkeypatch):
+    import json
+    import main as main_mod
+
+    ham = [{"sohbet": "…7890", "tur": "channel", "komut": False,
+            "okundu": True, "bagli_grup": "-100777"}]
+    monkeypatch.setattr(main_mod, "_public_hedef_bilgisi", ham)
+    durum = main_mod._komut_durumu()
+    hedef = durum["public_hedefler"][0]
+    assert hedef["bagli_grup"] == "…0777"
+    assert "-100777" not in json.dumps(durum["public_hedefler"])
+    assert ham[0]["bagli_grup"] == "-100777"  # /durum teşhisi kaynak kaydı bozmaz
+
+
 def test_komut_durumu_webhookta_thread_yoklugunu_hazirliksizlik_sanmaz(monkeypatch):
     import main as main_mod
 

@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, Iterable, Optional
 
 from state.paths import NOTLAR_SUPABASE_KEY
+from config import shutdown_requested
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,8 @@ class NotesOnlyStore:
         return bool(getattr(self._store, "writable", False))
 
     def get_many(self, store_keys: Iterable[str]) -> Optional[Dict[str, Any]]:
+        if shutdown_requested():
+            return None
         anahtarlar = [k for k in (store_keys or []) if k == ANAHTAR]
         reddedilen = [k for k in (store_keys or []) if k != ANAHTAR]
         if reddedilen:
@@ -47,6 +50,8 @@ class NotesOnlyStore:
         return satirlar if isinstance(satirlar, dict) else None
 
     def upsert(self, store_key: str, payload: Any) -> bool:
+        if shutdown_requested():
+            return False
         if store_key != ANAHTAR:
             logger.error("Not aynası izinsiz anahtar yazımını reddetti: %s", store_key)
             return False
@@ -63,6 +68,8 @@ class NotesOnlyStore:
 def not_yazici() -> Optional[NotesOnlyStore]:
     """Yazılabilir not aynası; ortamda Supabase yoksa None (bir kez denenir)."""
     global _YAZICI, _KURULDU
+    if shutdown_requested():
+        return None
     if not _KURULDU:
         _KURULDU = True
         try:

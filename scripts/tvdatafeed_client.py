@@ -30,6 +30,7 @@ from typing import Dict, Tuple
 
 import pandas as pd
 from dateutil.tz import tzlocal
+from config import shutdown_requested
 
 LOGGER = logging.getLogger(__name__)
 
@@ -114,6 +115,8 @@ def get_hist(
     Boş/geçersiz yanıt, doğrulanmamış sürüm veya kapalı bağlantı sessizce
     kabul edilmez; çağıran hata olarak raporlar.
     """
+    if shutdown_requested():
+        raise RuntimeError("kapanis_istendi: yeni TradingView isteği başlatılmadı")
     dogrulanmis_surum()
     try:
         from tvDatafeed import Interval, TvDatafeed
@@ -131,6 +134,8 @@ def get_hist(
     ham = None
     son_hata: Exception | None = None
     for deneme in range(1, DENEME_SINIRI + 1):
+        if shutdown_requested():
+            raise RuntimeError("kapanis_istendi: TradingView retry başlatılmadı")
         client = None
         try:
             client = TvDatafeed()  # Anonim: kullanıcı adı/parola/token istenmez.

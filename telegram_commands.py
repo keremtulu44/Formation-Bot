@@ -434,6 +434,11 @@ class TelegramCommandListener:
         return bool(self.token and (self.allowed_chat_id or self.public_enabled))
 
     def start(self) -> bool:
+        from config import shutdown_requested
+
+        if shutdown_requested():
+            logger.warning("Telegram komut dinleyicisi SIGTERM sonrasında başlatılamadı")
+            return False
         if not self.token:
             logger.warning("Telegram komut dinleyicisi kapalı (token yok)")
             return False
@@ -542,6 +547,11 @@ class TelegramCommandListener:
                 "uykudaydı/kapalıydı (servis 15 dk hareketsizlikte uyur).")
 
     # --- HTTP ----------------------------------------------------------
+    def _kapanis_istendi(self) -> bool:
+        from config import shutdown_requested
+
+        return shutdown_requested()
+
     def _session_obj(self):
         if self._session is None:
             import requests
@@ -550,6 +560,8 @@ class TelegramCommandListener:
         return self._session
 
     def _api(self, method: str, params: Optional[dict] = None, timeout: Optional[int] = None):
+        if self._kapanis_istendi():
+            return None
         url = f"{API_BASE}/bot{self.token}/{method}"
         return self._session_obj().get(url, params=params or {}, timeout=timeout or (self.poll_timeout + 15))
 
@@ -557,7 +569,7 @@ class TelegramCommandListener:
     def run_forever(self) -> None:
         # Polling yalnızca backlog sınıflandırması BİTTİKTEN sonra başlar. Ağ
         # hatasında ilk sıradan yoklama süzülmemiş bir tekrar oynatmasın.
-        while not self._stop.is_set():
+        while not self._stop.is_set() and not self._kapanis_istendi():
             try:
                 backlog_ready = self._backlog_atla()
             except Exception as exc:  # noqa: BLE001 - thread asla ölmemeli
@@ -579,7 +591,7 @@ class TelegramCommandListener:
             self._stop.wait(self._backoff)
             self._backoff = min(self._backoff * 2, 60.0)
 
-        while not self._stop.is_set():
+        while not self._stop.is_set() and not self._kapanis_istendi():
             try:
                 fatal = self.poll_once()
             except Exception as exc:  # noqa: BLE001 - thread asla ölmemeli
@@ -614,6 +626,8 @@ class TelegramCommandListener:
         esik = time.time() - BACKLOG_SINIR_SN
         atlanan = 0
         for _ in range(azami_tur):
+            if self._kapanis_istendi():
+                return False
             params = {"timeout": 0, "limit": 100,
                       "allowed_updates": IZLENEN_GUNCELLEMELER_JSON}
             if self._offset is not None:
@@ -624,6 +638,8 @@ class TelegramCommandListener:
                 logger.debug(
                     "Backlog atlama yapılamadı: %s", redact_sensitive_text(exc, self.token)
                 )
+                return False
+            if yanit is None:
                 return False
 
             kod = getattr(yanit, "status_code", 0)
@@ -718,6 +734,8 @@ class TelegramCommandListener:
             )
             self._stop.wait(self._backoff)
             self._backoff = min(self._backoff * 2, 60.0)
+            return None
+        if yanit is None:
             return None
 
         kod = getattr(yanit, "status_code", 0)
@@ -849,6 +867,9 @@ class TelegramCommandListener:
         Dönen değer test için cevap metnidir; dayanıklı cevap kuyruğa alınamazsa
         None döner ve polling/webhook katmanı update'i ACK etmez.
         """
+        # Webhook isteği kapanış sırasında gelirse komut çalıştırılmaz.
+        if self._kapanis_istendi():
+            return None
         update_id = update.get("update_id") if isinstance(update, dict) else None
         if isinstance(update_id, int):
             self._islenenleri_temizle()
@@ -1173,9 +1194,11 @@ class TelegramCommandListener:
 
     def _callback_yanitla(self, callback_id: str) -> None:
         """Buton yükleme göstergesini kapatır (best-effort; hata yutulur)."""
-        if not callback_id:
+        if not callback_id or self._kapanis_istendi():
             return
         try:
+            if self._kapanis_istendi():
+                return
             self._session_obj().post(
                 f"{API_BASE}/bot{self.token}/answerCallbackQuery",
                 json={"callback_query_id": str(callback_id)},
@@ -1483,7 +1506,11 @@ class TelegramCommandListener:
         }
         if reply_markup is not None:
             payload["reply_markup"] = reply_markup
+        if self._kapanis_istendi():
+            return False
         try:
+            if self._kapanis_istendi():
+                return False
             response = self._session_obj().post(
                 f"{API_BASE}/bot{self.token}/editMessageText",
                 json=payload,
@@ -1536,7 +1563,15 @@ class TelegramCommandListener:
         if reply_to:
             payload["reply_to_message_id"] = int(reply_to)
             payload["allow_sending_without_reply"] = True
+        if self._kapanis_istendi():
+            if isinstance(update_id, int):
+                self._teslimi_beklet(update_id, (reply, chat_id, reply_to))
+            return None
         try:
+            if self._kapanis_istendi():
+                if isinstance(update_id, int):
+                    self._teslimi_beklet(update_id, (reply, chat_id, reply_to))
+                return None
             response = self._session_obj().post(
                 f"{API_BASE}/bot{self.token}/sendMessage",
                 json=payload,
@@ -1577,7 +1612,11 @@ class TelegramCommandListener:
 
         if isinstance(update_id, int):
             self._teslimi_tamamla(update_id)
+        if self._kapanis_istendi():
+            return initial
         with self._stream_threads_lock:
+            if self._kapanis_istendi():
+                return initial
             self._stream_threads = [thread for thread in self._stream_threads if thread.is_alive()]
             worker = threading.Thread(
                 target=self._run_stream_reply,
@@ -1598,6 +1637,8 @@ class TelegramCommandListener:
 
     def _run_stream_reply(self, reply: TelegramStreamReply, chat_id: str,
                           message_id: int) -> None:
+        if self._kapanis_istendi():
+            return
         chunks: list[str] = []
         last_edit_at = time.monotonic()
         last_edit_size = 0
@@ -1655,6 +1696,13 @@ class TelegramCommandListener:
         klavye çalışır). Teslim başarısız olursa metin bekleyen kayda düşer
         (yeniden denemede klavye de korunur).
         """
+        if self._kapanis_istendi():
+            # Kapanışta cevabı kaydetmek yerine yerel outbox'un zaten yazdığı
+            # kaydın kalmasını koruyalım; yeni Telegram POST başlatmayalım.
+            if isinstance(update_id, int):
+                self._teslimi_beklet(update_id, (text, hedef or self.allowed_chat_id,
+                                                 reply_to, reply_markup))
+            return None
         # Kırpma ÖNCESİ redakte et: Telegram boyur sınırında bölünen bir sır
         # bire-bir eşleştirmeden kaçabilirdi.
         # Satır bütçesi: komut yanıtları tek satıra diziliyor ve telefonda
@@ -1705,7 +1753,15 @@ class TelegramCommandListener:
         if reply_to and not dm_yolu:
             govde_json["reply_to_message_id"] = int(reply_to)
             govde_json["allow_sending_without_reply"] = True
+        if self._kapanis_istendi():
+            if isinstance(update_id, int):
+                self._teslimi_beklet(update_id, (text, hedef_sohbet, reply_to, reply_markup))
+            return None
         try:
+            if self._kapanis_istendi():
+                if isinstance(update_id, int):
+                    self._teslimi_beklet(update_id, (text, hedef_sohbet, reply_to, reply_markup))
+                return None
             yanit = self._session_obj().post(
                 f"{API_BASE}/bot{self.token}/sendMessage",
                 json=govde_json,

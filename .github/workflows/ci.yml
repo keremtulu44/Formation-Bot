@@ -48,6 +48,8 @@ jobs:
 
       - name: Bağımlılıklar (Render Build Command'in aynısı)
         run: bash scripts/install_deploy_dependencies.sh
+        env:
+          FORMATION_BOT_STRICT_PYTHON: "1"
 
       - name: Kurulu sürümler
         run: python -m pip show pip setuptools pandas numpy yfinance requests python-dotenv pytest | grep -E "^(Name|Version)"

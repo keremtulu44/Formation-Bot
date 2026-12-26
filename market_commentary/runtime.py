@@ -66,6 +66,8 @@ def collect_market_data(
     Sağlayıcı başarısızsa cache yedeği kullanılabilir; cache'in gerçek ticker'ı
     bilinmiyorsa rapor bunu açıkça `bilinmiyor` olarak gösterir.
     """
+    if config.shutdown_requested():
+        return {}, {}, {}
     default_daily = fetch_daily is None
     default_hourly = fetch_hourly is None
     if default_daily or default_hourly:
@@ -123,7 +125,8 @@ def create_repository(
     """Uzak okuma opsiyonel; uzak yazma ayrı ve dar kapsamlı bir opt-in'dir."""
     writer = remote_writer
     reader = remote_reader
-    if writer is None and config.market_commentary_supabase_writes_enabled():
+    if (not config.shutdown_requested()
+            and writer is None and config.market_commentary_supabase_writes_enabled()):
         try:
             from supabase_store import SupabaseStore
 
@@ -155,6 +158,8 @@ def generate_daily_from_runtime(
     fetch_hourly=None,
     clock=None,
 ) -> dict[str, Any]:
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     daily, hourly, sources = collect_market_data(
         deque_manager,
         pacer=pacer,
@@ -176,6 +181,8 @@ def generate_daily_from_runtime(
 
 
 def _send_report(notifier: Any, text: str) -> tuple[bool, str]:
+    if config.shutdown_requested():
+        return False, "shutdown_requested"
     if notifier is None or not getattr(notifier, "enabled", False):
         return False, "dm_not_enabled"
     try:
@@ -245,6 +252,8 @@ def run_scheduled_commentary_cycle(
     ai_ready: bool | None = None,
 ) -> dict[str, Any]:
     """Run one bounded evening cycle; call from a background thread, not the scan loop."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     from .service import _as_istanbul, generate_weekly_commentary
     from .store import iso_week_id
 

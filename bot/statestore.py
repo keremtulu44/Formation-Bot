@@ -506,19 +506,27 @@ SON_TARAMA_SUPABASE_KEY = _state_paths.SON_TARAMA_SUPABASE_KEY
 
 
 def son_tarama_kaydet(store=None, data_dir=None) -> bool:
-    """Son listeyi Supabase + diske kaydeder (bkz. state.persistence)."""
+    """Son listeyi yerel diske ve (kapanış dışıysa) Supabase'e kaydeder."""
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
+        store = None  # Kapanışta yerel snapshot korunur; yeni uzak yazma başlatılmaz.
+    elif store is None:
+        store = _pkg._supabase_store_ref
     return _state_persistence.son_tarama_kaydet(
         _pkg._live_state,
-        store=_pkg._supabase_store_ref if store is None else store,
+        store=store,
         data_dir=data_dir,
     )
 
 
 def son_tarama_yukle(store=None, data_dir=None) -> int:
-    """Kayıtlı son taramayı yükler (bkz. state.persistence)."""
+    """Yerel snapshotı her zaman okur; kapanışta uzak okumayı atlar."""
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
+        store = None
+    elif store is None:
+        store = _pkg._supabase_store_ref
     return _state_persistence.son_tarama_yukle(
         _pkg._live_state,
-        store=_pkg._supabase_store_ref if store is None else store,
+        store=store,
         data_dir=data_dir,
     )
 
@@ -557,7 +565,8 @@ def _karne_al() -> KarneDefteri:
     if _pkg._karne_defteri is None:
         setattr(_pkg, "_karne_defteri", KarneDefteri())
         try:
-            _state_persistence.karne_defteri_yukle(_pkg._karne_defteri, _pkg._supabase_store_ref)
+            if not getattr(_pkg, "_shutdown_requested", False) and not config.shutdown_requested():
+                _state_persistence.karne_defteri_yukle(_pkg._karne_defteri, _pkg._supabase_store_ref)
         except Exception as exc:  # noqa: BLE001 - yedek sorunu karneyi engellemesin
             _pkg.logger.debug("Karne uzak yedeği yüklenemedi: %s", exc)
     return _pkg._karne_defteri
@@ -576,21 +585,29 @@ DIGEST_PENDING_DOSYA = _state_paths.DIGEST_PENDING_DOSYA
 
 
 def digest_tamponu_kaydet(store=None, data_dir=None) -> bool:
-    """Bekleyen adayları diske kaydeder; salt okunur Supabase'e yazmaz."""
+    """Yerel tamponu kaydeder; kapanışta uzak yedek yazmasını atlar."""
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
+        store = None
+    elif store is None:
+        store = _pkg._supabase_store_ref
     return _state_persistence.digest_tamponu_kaydet(
         _pkg._deferred_alert_buffer,
-        store=_pkg._supabase_store_ref if store is None else store,
+        store=store,
         data_dir=data_dir,
         son_digest_gun=_pkg._digest_son_gonderim_gun,
     )
 
 
 def digest_tamponu_yukle(store=None, data_dir=None) -> int:
-    """En yeni digest tamponunu yükler; yüklenen aday sayısını döner."""
+    """Yerel tamponu yükler; kapanışta yalnız yerel kopya kullanılır."""
     global _digest_son_gonderim_gun
+    if getattr(_pkg, "_shutdown_requested", False) or config.shutdown_requested():
+        store = None
+    elif store is None:
+        store = _pkg._supabase_store_ref
     sayi, son_digest_gun = _state_persistence.digest_tamponu_yukle(
         _pkg._deferred_alert_buffer,
-        store=_pkg._supabase_store_ref if store is None else store,
+        store=store,
         data_dir=data_dir,
     )
     if son_digest_gun is not None:

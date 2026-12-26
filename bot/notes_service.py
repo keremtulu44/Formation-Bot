@@ -80,7 +80,10 @@ def _defter() -> NotDefteri:
         if _DEFTER is None:
             _DEFTER = NotDefteri()
             try:
-                _uzak_yukle(_DEFTER, _uzak_store())
+                # Yerel JSON constructor ile her zaman yüklenir; SIGTERM
+                # sonrasında uzak aynadan yeni bir GET başlatılmaz.
+                if not config.shutdown_requested():
+                    _uzak_yukle(_DEFTER, _uzak_store())
             except Exception as exc:  # noqa: BLE001 - ayna sorunu notu engellemesin
                 logger.debug("Not defteri uzak aynadan yüklenemedi: %s", exc)
         return _DEFTER
@@ -93,6 +96,8 @@ def _uzak_store() -> Any:
     deploy'da silinir. `NOT_UZAK_YAZMA=1` iken yalnız not anahtarını yazan cephe
     kullanılır. Hiçbiri yoksa None döner ve notlar yerel dosyada kalır.
     """
+    if config.shutdown_requested():
+        return None
     try:
         import main as _pkg
 

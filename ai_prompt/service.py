@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+import httpx
 import pandas as pd
 
 import config
@@ -50,6 +51,64 @@ from .compact import _time
 logger = logging.getLogger(__name__)
 _LIVE_ROUTER_LOCK = threading.Lock()
 _LIVE_ROUTER_CACHE: tuple[tuple[Any, ...], AIClientRouter] | None = None
+
+
+class _ShutdownTransport(httpx.BaseTransport):
+    """Paylaşımlı canlı router için ağ kapısı.
+
+    Provider'lar aynı transport'u kullandığından, router içindeki yedek
+    sağlayıcıya geçişte de SIGTERM kapısı uygulanır. `httpx.Client` her istek
+    sonunda bu nesneyi kapatır; paylaşılan delegate'i o yüzden burada
+    kapatmıyoruz. Router ömrü sona erince `shutdown()` ile delegate kapatılır.
+    """
+
+    def __init__(self, delegate: httpx.BaseTransport | None = None) -> None:
+        self._delegate = delegate if delegate is not None else httpx.HTTPTransport()
+        self._closed = False
+        self._lock = threading.Lock()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        with self._lock:
+            if self._closed or config.shutdown_requested():
+                raise httpx.ConnectError("shutdown_requested", request=request)
+            delegate = self._delegate
+        return delegate.handle_request(request)
+
+    def close(self) -> None:
+        # Provider istemcileri bu transport'u istek başına kapatır. Shared
+        # delegate, paylaşımlı router'ın explicit shutdown'unda kapatılır.
+        return None
+
+    def shutdown(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            delegate = self._delegate
+        delegate.close()
+
+
+def _close_live_router(router: AIClientRouter) -> None:
+    """Router ve onun paylaşımlı ağ transport'unu birlikte kapatır."""
+    transport = getattr(router, "_shutdown_transport", None)
+    if transport is not None:
+        transport.shutdown()
+    for provider in router.providers:
+        close_fn = getattr(provider, "close", None)
+        if callable(close_fn):
+            try:
+                close_fn()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("AI istemcisi kapatılamadı: %s", exc)
+
+
+def _shutdown_chat_result() -> AIAskResult:
+    record = AIAttemptRecord(
+        provider="api_wrapper", model=None, ok=False, outcome="shutdown_requested",
+        http_status=None, wait_events=0, elapsed_s=0.0,
+        detail="SIGTERM sonrası yeni AI sohbet isteği başlatılmadı",
+    )
+    return AIAskResult(False, None, None, None, False, 0.0, (record,))
 
 
 _TF_TR = {"1h": "1s", "2h": "2s", "4h": "4s", "1d": "1g"}
@@ -89,16 +148,18 @@ def get_shared_live_router() -> AIClientRouter:
         if _LIVE_ROUTER_CACHE is not None and _LIVE_ROUTER_CACHE[0] == sig:
             return _LIVE_ROUTER_CACHE[1]
         old_router = _LIVE_ROUTER_CACHE[1] if _LIVE_ROUTER_CACHE is not None else None
-        new_router = AIClientRouter.from_env(os.environ)
+        transport = _ShutdownTransport()
+        try:
+            new_router = AIClientRouter.from_env(os.environ, transport=transport)
+        except Exception:
+            transport.shutdown()
+            raise
+        # Router sınıfları/altyapısı AST sözleşmesi altındadır; transport
+        # bağlantısını burada, servis yaşam döngüsü üzerinde tutuyoruz.
+        new_router._shutdown_transport = transport
         _LIVE_ROUTER_CACHE = (sig, new_router)
     if old_router is not None:
-        for prov in old_router.providers:
-            close_fn = getattr(prov, "close", None)
-            if callable(close_fn):
-                try:
-                    close_fn()
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug("Eski AI istemcisi kapatılamadı: %s", exc)
+        _close_live_router(old_router)
     return new_router
 
 
@@ -110,13 +171,7 @@ def reset_shared_live_router() -> None:
         _LIVE_ROUTER_CACHE = None
     if old is not None:
         old.reset_cooldowns()
-        for prov in old.providers:
-            close_fn = getattr(prov, "close", None)
-            if callable(close_fn):
-                try:
-                    close_fn()
-                except Exception as exc:  # noqa: BLE001
-                    logger.debug("AI istemcisi sıfırlanırken kapatılamadı: %s", exc)
+        _close_live_router(old)
 
 
 def _current_secret_values(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
@@ -165,6 +220,8 @@ def get_ai_chat_models(
     router: AIClientRouter | None = None,
 ) -> tuple[AIModelOption, ...]:
     """Chat API kataloğunu veya ApiWrapper public sanal-model listesini döndürür."""
+    if config.shutdown_requested():
+        raise ModelCatalogError("shutdown_requested")
     client = _chat_api_client(router)
     if client is None:
         raise ModelCatalogError("chat_api_not_configured")
@@ -216,6 +273,8 @@ def select_ai_chat_model(
 
 
 def start_ai_chat(chat_id: str, *, router: AIClientRouter | None = None) -> tuple[AIModelOption, ...]:
+    if config.shutdown_requested():
+        raise ModelCatalogError("shutdown_requested")
     client = _chat_api_client(router)
     if client is None:
         raise ModelCatalogError("chat_api_not_configured")
@@ -249,6 +308,8 @@ def run_ai_chat_turn(
     router: AIClientRouter | None = None,
 ) -> AIAskResult:
     """Telegram sohbeti için seçili modelle akış açar; ana uç hatasında Gemini'yi dener."""
+    if config.shutdown_requested():
+        return _shutdown_chat_result()
     active_router = router if router is not None else get_shared_live_router()
     client = _chat_api_client(active_router)
     if client is None:
@@ -281,6 +342,8 @@ def run_ai_chat_turn(
     # Aynı DM'de iki eşzamanlı webhook turu geçmişi karıştırmasın. Kilit yalnızca
     # bu kullanıcıya aittir; hiçbir tarama/alarm kuyruğunu tutmaz.
     with conversation.lock:
+        if config.shutdown_requested():
+            return _shutdown_chat_result()
         messages = state.messages_for_turn(chat_id, user_text, system=_AI_CHAT_SYSTEM)
         result = active_router.chat(
             messages,
@@ -410,6 +473,8 @@ def generate_ai_commentary_for_frames(
     kap_arsiv_yolu: str | None = None,
 ) -> dict[str, Any]:
     """OHLCV çerçevelerinden sıfır-PNG veri paketi + KAP bağlamı kurup AI zincirini çalıştırır (manuel `/ai`)."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     sym = str(symbol or "").strip().upper()
     tf = str(main_tf or "4h").strip().lower()
     if config.sembol_turu(sym) != "hisse":
@@ -469,6 +534,8 @@ def _generate_ai_commentary_for_packet(
     kap_arsiv_yolu: str | None = None,
 ) -> dict[str, Any]:
     """Manuel analiz paketi hata, doğrulama ve bütçe kapılarından geçer."""
+    if config.shutdown_requested():
+        return {"ok": False, "reason": "shutdown_requested"}
     sym, tf = str(packet["symbol"]), str(packet["main_tf"])
 
     kap_ctx = _read_live_kap_context(sym, packet["as_of"], kap_arsiv_yolu=kap_arsiv_yolu)
@@ -578,6 +645,8 @@ def run_manual_ai_analysis(
     kap_arsiv_yolu: str | None = None,
 ) -> str:
     """DM `/ai <SEMBOL> [TF]` komutu için çoklu zaman dilimi AI analizi döndürür."""
+    if config.shutdown_requested():
+        return "⚠️ BOT kapanıyor; yeni AI analizi başlatılamadı."
     sym = str(symbol or "").strip().upper()
     tf_norm = str(tf or "4h").strip().lower()
     tf_tr = _TF_TR.get(tf_norm, tf_norm)

@@ -10,6 +10,7 @@ import base64
 import json
 import logging
 import os
+import sys
 import time
 from typing import Any, Dict, Iterable, Optional
 
@@ -18,6 +19,13 @@ import requests
 from secrets_redaction import redact_sensitive_text
 
 logger = logging.getLogger(__name__)
+
+
+def _kapanis_istendi() -> bool:
+    """SIGTERM bayrağı varken yeni PostgREST işi başlatma."""
+    from config import shutdown_requested
+
+    return shutdown_requested()
 
 
 def _anahtari_temizle(deger: Any) -> str:
@@ -221,6 +229,8 @@ class SupabaseStore:
         """
         # Hard boundary: even direct table/mirror calls cannot mutate Supabase
         # when the application selected read-only mode. Block before network I/O.
+        if _kapanis_istendi():
+            return None
         if self._read_only and str(method).upper() not in {"GET", "HEAD"}:
             return None
         if not self.enabled or time.monotonic() < self._retry_after:
@@ -232,6 +242,9 @@ class SupabaseStore:
             req_headers.update(headers)
 
         for attempt in range(2):
+            # İlk istekte SIGTERM gelirse retry de yeni bir ağ işi başlatmaz.
+            if _kapanis_istendi():
+                return None
             try:
                 response = self._session.request(
                     method,
@@ -243,6 +256,8 @@ class SupabaseStore:
                 )
             except requests.RequestException as exc:
                 if attempt == 0:
+                    if _kapanis_istendi():
+                        return None
                     time.sleep(0.5)
                     continue
                 self._retry_after = time.monotonic() + 30
@@ -254,6 +269,8 @@ class SupabaseStore:
 
             # Rate limit / server errors may be transient; retry once only.
             if (response.status_code == 429 or response.status_code >= 500) and attempt == 0:
+                if _kapanis_istendi():
+                    return None
                 time.sleep(0.5)
                 continue
 

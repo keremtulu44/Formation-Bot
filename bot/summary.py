@@ -116,7 +116,8 @@ def _ozet_isaretlerini_yukle() -> tuple:
                 dm[ad] = gun
         # Ephemeral instance restart/replace durumlarında da slot mühürü kalsın.
         store = _pkg._supabase_store_ref
-        if store is not None and hasattr(store, "get_many"):
+        if (not getattr(_pkg, "_shutdown_requested", False)
+                and store is not None and hasattr(store, "get_many")):
             remote = store.get_many([_pkg.SUMMARY_MARKERS_SUPABASE_KEY])
             remote_markers = (remote or {}).get(_pkg.SUMMARY_MARKERS_SUPABASE_KEY)
             if isinstance(remote_markers, dict):
@@ -167,7 +168,9 @@ def _ozet_isaret_kaydet(slot: str, gun, public: bool = False) -> None:
         isaretler[anahtar] = deger
         _state_persistence.gunluk_durum_guncelle({"ozet_gunleri": isaretler})
         store = _pkg._supabase_store_ref
-        if store is not None and getattr(store, "writable", True) and hasattr(store, "upsert"):
+        if (not getattr(_pkg, "_shutdown_requested", False)
+                and store is not None and getattr(store, "writable", True)
+                and hasattr(store, "upsert")):
             remote_markers = dict(isaretler)
             try:
                 remote = store.get_many([_pkg.SUMMARY_MARKERS_SUPABASE_KEY]) if hasattr(store, "get_many") else None
@@ -187,7 +190,8 @@ def _ozet_isaret_kaydet(slot: str, gun, public: bool = False) -> None:
             except Exception as remote_error:  # noqa: BLE001 - yerel işaret korunur
                 _pkg.logger.debug("Supabase özet işareti okunamadı: %s", remote_error)
             remote_markers[anahtar] = deger
-            if not store.upsert(_pkg.SUMMARY_MARKERS_SUPABASE_KEY, remote_markers):
+            if (not getattr(_pkg, "_shutdown_requested", False)
+                    and not store.upsert(_pkg.SUMMARY_MARKERS_SUPABASE_KEY, remote_markers)):
                 _pkg.logger.debug("Supabase özet işareti yazılamadı (%s)", slot)
     except Exception as hata:  # noqa: BLE001
         _pkg.logger.debug("Özet işareti yazılamadı (%s): %s", slot, hata)
@@ -274,6 +278,8 @@ def _karne_uzak_kaydet(zorla: bool = False) -> bool:
     Yerel dosya her kayıtta zaten yazılır; bu yalnız dayanıklılık içindir.
     """
     global _karne_son_uzak_yazma
+    if getattr(_pkg, "_shutdown_requested", False):
+        return False
     if (_pkg._supabase_store_ref is None or _pkg._karne_defteri is None
             or not getattr(_pkg._supabase_store_ref, "writable", True)):
         return False
@@ -839,11 +845,11 @@ def morning_preload(deque_manager, pacer):
     _pkg.logger.info("=== SABAH ÖN-YÜKLEME BAŞLIYOR (08:30) ===")
     try:
         for stock in _pkg.ACTIVE_STOCKS[:10]:  # ilk 10 hisse, yavaşça
-            if _pkg._shutdown_requested:
+            if _pkg._shutdown_requested or config.shutdown_requested():
                 break
             try:
                 with pacer.request(f"{stock} preload"):
-                    if _pkg._shutdown_requested:
+                    if _pkg._shutdown_requested or config.shutdown_requested():
                         break
                     taze = fetch_last_bar(stock)
                 if taze is not None and len(taze) > 0:
@@ -983,18 +989,18 @@ def gece_mum_temizligi_ve_yenileme(deque_manager, pacer=None, *, stocks=None) ->
         df_1d = None
         try:
             with aktif_pacer.request(f"{stock} gece 1D"):
-                if _pkg._shutdown_requested:
+                if _pkg._shutdown_requested or config.shutdown_requested():
                     break
                 df_1d = _pkg.fetch_yfinance_1d(stock)
         except Exception as exc:
             basarisiz_1d[stock] = f"{type(exc).__name__}: {exc}"
 
-        if df_1d is None and not _pkg._shutdown_requested:
+        if df_1d is None and not _pkg._shutdown_requested and not config.shutdown_requested():
             try:
                 from bot.app import _shutdown_bekle
                 _shutdown_bekle(2.0)
                 with aktif_pacer.request(f"{stock} gece 1D retry"):
-                    if not _pkg._shutdown_requested:
+                    if not _pkg._shutdown_requested and not config.shutdown_requested():
                         df_1d = _pkg.fetch_yfinance_1d(stock)
             except Exception as exc:
                 basarisiz_1d[stock] = f"{type(exc).__name__}: {exc}"

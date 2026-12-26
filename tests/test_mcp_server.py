@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 import config
-from bot import mcp_server, mcp_tools as tools
+from bot import mcp_server, mcp_tools as tools, mcp_actions as actions
 
 
 def _serbest_port() -> int:
@@ -44,9 +44,9 @@ def _kayit(stock="THYAO", tf="4h", **ek):
 # Araç kataloğu ve salt-okuma sözleşmesi
 # ---------------------------------------------------------------------------
 
-def test_arac_listesi_dondurulmus_ve_salt_okuma():
+def test_arac_listesi_dondurulmus_ve_yetki_siniri():
     adlar = {t.name for t in asyncio.run(mcp_server.get_mcp().list_tools())}
-    assert adlar == {
+    okuma = {
         "bot_status", "scan_status", "get_universe", "list_formations",
         "get_formation", "get_card", "get_panel", "get_candles",
         "get_domain_outputs", "get_kap_context", "get_kap_recent",
@@ -55,10 +55,23 @@ def test_arac_listesi_dondurulmus_ve_salt_okuma():
         "list_domains", "list_domain_results", "get_domain",
         "get_order_blocks", "get_stabil", "get_market_structure",
         "get_fvg", "get_volume_participation", "get_symbol_detail",
+        # Structured note + asenkron job sorguları da salt okumadır.
+        "get_note", "get_action_status", "list_action_jobs",
     }
+    islem = {
+        "request_scan", "run_ai_analysis", "generate_chart",
+        "create_note", "set_note_result", "delete_note",
+    }
+    assert adlar == okuma | islem
+    # Eski salt-okuma sözleşmesi hâlâ geçerli: read araç adlarında yazma fiili yok.
     yazma_eki = ("send", "gonder", "sil", "olustur", "tetikle", "yaz",
                  "delete", "update", "create", "post")
-    assert not any(ek in ad for ad in adlar for ek in yazma_eki)
+    assert not any(ek in ad for ad in okuma for ek in yazma_eki)
+    # Yeni yetkiler ayrı ve açık bir katalogda; gizli/dinamik yazma aracı yok.
+    assert islem == {
+        "request_scan", "run_ai_analysis", "generate_chart",
+        "create_note", "set_note_result", "delete_note",
+    }
 
 
 def test_token_tanimli_degilse_kapi_kapali(monkeypatch):
@@ -324,6 +337,7 @@ def http_uc(monkeypatch):
     ic_port = _serbest_port()
     monkeypatch.setattr(config, "MCP_TOKEN", "test-token-123")
     monkeypatch.setattr(config, "MCP_IC_PORT", ic_port)
+    monkeypatch.setattr(config, "MCP_ACTIONS_ENABLED", False)
     mcp_server.stop_mcp_server()
     assert mcp_server.start_mcp_server()
     srv = start_render_health_server({
@@ -358,6 +372,44 @@ def test_http_proxy_auth_ve_tools_call(http_uc):
     assert kod == 200
     metin = govde["result"]["content"][0]["text"]
     assert "THYAO" in metin
+    assert "request_scan" in adlar
+
+
+def test_http_opt_in_action_job_flow(http_uc, monkeypatch):
+    """Gerçek JSON-RPC proxy'si opt-in job kabulünü ve polling'i doğrular."""
+    actions.reset_action_manager_for_tests()
+
+    def _call(name, arguments):
+        kod, govde = _post(
+            f"{http_uc}/mcp",
+            {"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+             "params": {"name": name, "arguments": arguments}},
+            "test-token-123")
+        assert kod == 200, govde
+        return json.loads(govde["result"]["content"][0]["text"])
+
+    try:
+        kapali = _call("request_scan", {"symbols": ["THYAO"]})
+        assert kapali["hata_tipi"] == "mcp_islemleri_kapali"
+
+        monkeypatch.setattr(config, "MCP_ACTIONS_ENABLED", True)
+        monkeypatch.setattr(config, "ACTIVE_STOCKS", ["THYAO"])
+        monkeypatch.setattr(
+            actions, "_scan_islemi",
+            lambda _job_id, _params: {"durum": "var", "scan": {"status": "tamamlandi"}})
+        accepted = _call("request_scan", {"symbols": ["THYAO"]})
+        assert accepted["durum"] == "var" and accepted["job_id"]
+        final = _call("get_action_status", {"job_id": accepted["job_id"]})
+        # Daemon iş parçacığı hemen bitebilir; kısa polling ile kesinleştir.
+        for _ in range(100):
+            if final.get("islem_durumu") in {"tamamlandi", "hata"}:
+                break
+            time.sleep(0.01)
+            final = _call("get_action_status", {"job_id": accepted["job_id"]})
+        assert final["islem_durumu"] == "tamamlandi"
+        assert final["sonuc"]["scan"]["status"] == "tamamlandi"
+    finally:
+        actions.reset_action_manager_for_tests()
 
 
 def test_http_token_yokken_mcp_404():

@@ -7,6 +7,37 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# Yerel kurulumlar (ör. Python 3.11) bu varsayılan politikadan etkilenmez.
+# CI/Render, .python-version ile çalışan major.minor sürümünün aynı olmasını
+# ister; böylece dosya varlığı tek başına canlı sürüm kanıtı sayılmaz.
+strict_python="${FORMATION_BOT_STRICT_PYTHON:-0}"
+if [[ "$strict_python" != "1" ]]; then
+  if [[ -n "${RENDER_SERVICE_ID:-}" || "${RENDER:-}" == "1" || "${RENDER:-}" == "true" \
+        || "${CI:-}" == "1" || "${CI:-}" == "true" ]]; then
+    strict_python=1
+  fi
+fi
+if [[ "$strict_python" == "1" ]]; then
+  python - <<'PY'
+from pathlib import Path
+import re
+import sys
+
+raw = Path(".python-version").read_text(encoding="utf-8").strip()
+match = re.match(r"^(\d+)\.(\d+)(?:\.|$)", raw)
+if not match:
+    raise SystemExit(f"Geçersiz .python-version: {raw!r}")
+expected = ".".join(match.groups())
+actual = f"{sys.version_info.major}.{sys.version_info.minor}"
+if actual != expected:
+    raise SystemExit(
+        f"Python sürümü uyumsuz: çalışan={actual}, .python-version={raw}. "
+        "Render/CI build ortamını .python-version ile aynı major.minor sürümüne alın."
+    )
+print(f"Python sürümü .python-version ile uyumlu: {actual}")
+PY
+fi
+
 # Build araçlarının bilinen güvenlik düzeltmeleri. Sürümler CI'da da aynıdır;
 # değiştirirken PyPI duyurularını ve build/pytest regresyonlarını gözden geçirin.
 python -m pip install 'pip==26.2' 'setuptools==84.1.0'

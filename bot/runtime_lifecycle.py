@@ -2,6 +2,13 @@
 from functools import wraps
 import threading
 
+from config import reset_shutdown, request_shutdown, shutdown_requested
+
+__all__ = (
+    "MAIN_RUNTIME", "RuntimeGate", "cleanup_failed_start",
+    "request_shutdown", "reset_shutdown", "shutdown_requested",
+)
+
 
 class RuntimeGate:
     """İkinci kurulumu reddet; yarım başlangıçtan sonra süreç restart'ı iste."""

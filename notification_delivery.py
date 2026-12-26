@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import tempfile
 import threading
 from datetime import date, datetime, timedelta
@@ -21,6 +22,14 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 KEY = "state:notification_delivery"
+
+
+def _kapanis_istendi() -> bool:
+    """SIGTERM sonrası yeni uzak teslim yedek işlemi başlatma."""
+    from config import shutdown_requested
+
+    return shutdown_requested()
+
 
 # --- Zehirli satır koruması (T5) ---------------------------------------------
 # Tek bir kalıcı bozuk satır (metni hiç gidemeyen, albümü hiç kabul edilmeyen)
@@ -49,6 +58,8 @@ class DeliveryOnlyStore:
         return bool(getattr(self._store, "writable", False))
 
     def get(self):
+        if _kapanis_istendi():
+            return None
         try:
             rows = self._store.get_many([KEY])
         except Exception:  # noqa: BLE001 - startup must survive Supabase outage
@@ -57,6 +68,8 @@ class DeliveryOnlyStore:
         return rows.get(KEY) if isinstance(rows, dict) else None
 
     def upsert(self, store_key: str, payload) -> bool:
+        if _kapanis_istendi():
+            return False
         if store_key != KEY:
             log.error("Teslim yedekleyicisi izinsiz anahtar yazımını reddetti: %s", store_key)
             return False
@@ -215,7 +228,7 @@ class DeliveryOutbox:
         # salt okunur okuyucu bu satırları güvenle atlamış olabilir. Yerel dosya
         # ve uzak kopya arasında `saved_at` daha yeni olan kazanır.
         delivery_store = getattr(notifier, "remote_delivery_store", None)
-        if delivery_store is not None:
+        if delivery_store is not None and not _kapanis_istendi():
             canli_uzak = delivery_store.get()
             if isinstance(canli_uzak, dict):
                 candidates.append(canli_uzak)
@@ -254,7 +267,7 @@ class DeliveryOutbox:
         store = getattr(self.owner, "remote_delivery_store", None)
         if store is None:
             store = self.owner.persistent_store
-        if store is not None:
+        if store is not None and not _kapanis_istendi():
             try:
                 ok = bool(store.upsert(KEY, raw))
             except Exception:  # noqa: BLE001 - yerel atomik kayıt zaten yazıldı
@@ -650,7 +663,11 @@ class DeliveryOutbox:
                     "retry_at": pending[0].get("retry_at") if pending else None}
 
     def flush(self, *, force=False):
+        if _kapanis_istendi():
+            return 0
         with self.lock:
+            if _kapanis_istendi():
+                return 0
             delivered = 0
             blocked_stocks = set()
             for row in self.state["rows"]:
@@ -722,6 +739,8 @@ class DeliveryOutbox:
                     if row["images"]:
                         self.owner._grafik_pace()  # pace BEFORE text, not between text and album
                     if not row["text_sent"]:
+                        if _kapanis_istendi():
+                            break
                         if not self.owner._gonder_metin(row["data"]):
                             # Eskiden retry_at basılmadan break ediliyordu:
                             # ana döngü her turda aynı satırı anında yeniden
@@ -732,6 +751,8 @@ class DeliveryOutbox:
                         row["text_sent"] = True
                         self.save()
                     if row["images"]:
+                        if _kapanis_istendi():
+                            break
                         self.send_images(row)
                     row["done"] = True
                     row.pop("retry_at", None)

@@ -4,6 +4,7 @@ from __future__ import annotations
 from .context import LocalContext
 
 import re
+import sys
 
 
 def kontrol_repo(context: LocalContext) -> None:
@@ -82,6 +83,37 @@ def kontrol_repo(context: LocalContext) -> None:
     else:
         context.satir(context.FAIL, "domain_engines/05_stabil.txt bulunamadı",
               "Stabil destek motoru sertifikalı kaynak dosyası olmadan çalışmamalıdır.")
+
+
+def kontrol_python_ortami(context: LocalContext) -> None:
+    """`.python-version` ile çalışan interpreter'ın major.minor uyumunu raporla.
+
+    Bu kontrol Render'ın canlı sürümünü kanıtlamaz; yalnız bu süreçte hangi
+    Python'un kullanıldığını söyler. Render build logu ayrıca doğrulanmalıdır.
+    """
+    pyver = context.REPO_ROOT / ".python-version"
+    if not pyver.exists():
+        return
+    hedef = pyver.read_text(encoding="utf-8").strip()
+    eslesme = re.match(r"^(\d+)\.(\d+)(?:\.|$)", hedef)
+    if not eslesme:
+        return
+    hedef_surum = ".".join(eslesme.groups())
+    calisan = f"{sys.version_info.major}.{sys.version_info.minor}"
+    if calisan == hedef_surum:
+        context.satir(
+            context.OK,
+            f"Çalışan Python = {calisan} (.python-version ile uyumlu)",
+            "Bu yalnız mevcut interpreter'ın sürümüdür; Render build logu ayrıca doğrulanmalıdır.",
+        )
+        return
+    context.satir(
+        context.WARN,
+        f"Çalışan Python = {calisan}; .python-version = {hedef}",
+        "Yerel/CI interpreter'ı hedef major.minor sürümünden farklı. "
+        "Render/CI build logunu ve setup-python çıktısını doğrulayın; "
+        ".python-version tek başına canlı sürüm kanıtı değildir.",
+    )
 
 
 def kontrol_bagimlilik_guvenligi(context: LocalContext) -> None:
