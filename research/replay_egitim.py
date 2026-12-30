@@ -16,6 +16,7 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
 import zipfile
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -896,6 +897,13 @@ _HAVUZ_FUTURES_LOCK = threading.Lock()
 _HAVUZ_FUTURES: dict[int, set] = {}
 _HAVUZ = None  # süreç havuzu (EGITIM_PARALEL=surec veya otomatik-açık)
 _MOD: str | None = None  # süreç başına bir kez çözülen otomatik mod
+# Süreç havuzu bekleme sınırları: askıda kalan bir işçi (spawn/import/CPU
+# kilidi) soruyu sessizce sonsuza dek bekletmesin. Albüm karesi sınır aşarsa
+# aynı kare seriden üretilir; motor ön hesabı sınır aşarsa loglanır ve
+# domain albümü seriden hesaplar. Normal sürede TF karesi saniyeler sürer;
+# sınırlar yalnız felaket durumunda devreye girer.
+ALBUM_TF_SUREC_SINIRI_SN = 180
+MOTOR_ON_SUREC_SINIRI_SN = 180
 
 
 def _bos_bellek() -> int:
@@ -926,6 +934,22 @@ def _paralel_mod() -> str:
     return _MOD
 
 
+def _havuz_isci_sayisi() -> int:
+    """Boş belleğe göre havuz işçi sayısı (1-4).
+
+    Her spawn işçisi pandas/matplotlib/domain yığınını ayrıca import eder;
+    1-2 GiB'lik kutuda 4 işçi ana süreçle birlikte OOM'a yürüyebilir
+    (Render'da restart = o anki /test işinin sessiz kaybı). Ölçüm
+    yapılamıyorsa (0) tam kadro varsayılır — yerel geliştirme yolu.
+    """
+    bos = _bos_bellek()
+    if bos <= 0 or bos >= 2 * 1024 ** 3:
+        return len(TFS)
+    if bos >= 512 * 1024 ** 2:
+        return 2
+    return 1
+
+
 def _havuz():
     """Tembel süreç havuzu (spawn); kapanışta yeni havuz oluşturmaz."""
     global _HAVUZ
@@ -941,8 +965,13 @@ def _havuz():
                 import multiprocessing as mp
                 from concurrent.futures import ProcessPoolExecutor
 
-                _HAVUZ = ProcessPoolExecutor(max_workers=len(TFS),
+                isci_sayisi = _havuz_isci_sayisi()
+                _HAVUZ = ProcessPoolExecutor(max_workers=isci_sayisi,
                                              mp_context=mp.get_context("spawn"))
+                log.info(
+                    "Eğitim süreç havuzu: %d işçi (boş bellek %.2f GiB)",
+                    isci_sayisi, _bos_bellek() / 1024 ** 3,
+                )
             return _HAVUZ
 
 
@@ -1138,7 +1167,15 @@ def _motor_on_basla(soru: Soru):
                 return
             for g in gelecek:
                 try:
-                    tf, snap = g.result()
+                    tf, snap = g.result(timeout=MOTOR_ON_SUREC_SINIRI_SN)
+                except TimeoutError:
+                    # Ön hesap yalnız ısıtmadır: askıda işçi soruyu bekletmesin,
+                    # eksik snapshot domain albümünde seriden hesaplanır.
+                    log.warning(
+                        "Ön motor hesabı %.0f sn içinde dönmedi; domain albümü seriden hesaplayacak",
+                        MOTOR_ON_SUREC_SINIRI_SN,
+                    )
+                    continue
                 except Exception:  # noqa: BLE001
                     log.warning("Ön motor hesabı havuzdan dönmedi", exc_info=True)
                     continue
@@ -1149,7 +1186,18 @@ def _motor_on_basla(soru: Soru):
     t = threading.Thread(target=_motor_on_hesap, args=(soru,),
                          daemon=True, name="replay-motor-on")
     t.start()
-    return t.join
+
+    def katil():
+        # Sınırsız join, askıda motor hesabında soruyu sonsuza bekletmesin:
+        # süre aşılırsa domain albümü eksik snapshot'ı seriden hesaplar.
+        t.join(timeout=MOTOR_ON_SUREC_SINIRI_SN)
+        if t.is_alive():
+            log.warning(
+                "Ön motor hesabı %.0f sn içinde dönmedi; domain albümü seriden hesaplayacak",
+                MOTOR_ON_SUREC_SINIRI_SN,
+            )
+
+    return katil
 
 
 def _motor_on_hesap(soru: Soru) -> None:
@@ -1221,10 +1269,26 @@ def album_hazirla(soru: Soru, tmp, *, answer=None, domain: bool = False,
                 return [], []
             futures.append(future)
         sonuclar = []
-        for future in futures:
+        for idx, future in enumerate(futures):
             if _kapanis_istendi():
                 return [], []
-            tf, end, path, snap = future.result()
+            try:
+                tf, end, path, snap = future.result(timeout=ALBUM_TF_SUREC_SINIRI_SN)
+            except TimeoutError:
+                # İşçi askıda: bu kareyi havuza sonsuza dek bekleme, seriden
+                # üret. İptal denenir ama çalışan işçi zorla durdurulamaz;
+                # havuz kapanışı mevcut yolundan sorumludur.
+                tf_kayip, end_kayip, path_kayip = isler[idx]
+                log.warning(
+                    "Eğitim karesi süreç havuzunda %.0f sn içinde dönmedi (%s); seri üretiliyor",
+                    ALBUM_TF_SUREC_SINIRI_SN, tf_kayip,
+                )
+                try:
+                    future.cancel()
+                except Exception:  # noqa: BLE001 - iptal denemesi akışı düşürmesin
+                    log.debug("Zaman aşımına uğrayan future iptal edilemedi", exc_info=True)
+                sonuclar.append(_tek((tf_kayip, end_kayip, path_kayip)))
+                continue
             if snap is not None and tf not in soru.snapshots:
                 soru.snapshots[tf] = snap  # işçi önbelleği ana sürece taşınır
             sonuclar.append((tf, end, path, None, snap))
@@ -1354,6 +1418,10 @@ class Session:
                 return generation == self.generation
 
         def job():
+            # Aşama logları: Render'da "⏳ geldi, görsel gelmedi" vakasında
+            # sürenin hangi aşamada kaldığı logdan okunabilsin; sessizlik
+            # artık hangi adımın yavaşladığını gizlemez.
+            baslangic = time.monotonic()
             try:
                 try:
                     question = soru_sec(symbol)
@@ -1361,13 +1429,29 @@ class Session:
                     if gecerli():
                         notifier.send_to_chat(f"❌ {error}", notifier.chat_id)
                     return
+                log.info(
+                    "Eğitim sorusu seçildi (%s, %.1f sn)",
+                    getattr(question, "sembol", "?"), time.monotonic() - baslangic,
+                )
                 with tempfile.TemporaryDirectory(prefix="replay_egitim_") as tmp:
                     paths, captions = album_hazirla(question, tmp)
+                    log.info(
+                        "Eğitim temiz albümü hazır (%d kare, %.1f sn); gönderiliyor",
+                        len(paths), time.monotonic() - baslangic,
+                    )
                     # Motorlar temiz albüm çizimiyle VE gönderim I/O'suyla
                     # eşzamanlı koşar; domain albümü hazır snapshot bulur.
                     katil = _motor_on_basla(question)
                     sent_count = _album_gonder(paths, captions, notifier, gecerli)
+                    log.info(
+                        "Eğitim temiz albümü gönderildi (%s/%d, %.1f sn); motor ön hesabı bekleniyor",
+                        sent_count, len(TFS), time.monotonic() - baslangic,
+                    )
                     katil()
+                    log.info(
+                        "Eğitim motor ön hesabı bitti (%.1f sn); analiz albümü hazırlanıyor",
+                        time.monotonic() - baslangic,
+                    )
                     if not gecerli():
                         return
                     if sent_count is None:
@@ -1385,7 +1469,15 @@ class Session:
                     # albüm zaten teslim edildiyse bu adım BEST-EFFORT'tur:
                     # belirsiz/eksik teslimde soru İPTAL EDİLMEZ, uyarılır.
                     d_paths, d_captions = album_hazirla(question, tmp, domain=True)
+                    log.info(
+                        "Eğitim analiz albümü hazır (%d kare, %.1f sn); gönderiliyor",
+                        len(d_paths), time.monotonic() - baslangic,
+                    )
                     d_count = _album_gonder(d_paths, d_captions, notifier, gecerli)
+                    log.info(
+                        "Eğitim analiz albümü gönderildi (%s/%d, %.1f sn)",
+                        d_count, len(TFS), time.monotonic() - baslangic,
+                    )
                     if gecerli() and d_count != len(TFS):
                         notifier.send_to_chat(
                             "⚠️ Analiz katmanlı görsellerin gönderimi tamamlanamadı; "
@@ -1397,6 +1489,10 @@ class Session:
                         if getattr(question, "horizon", None) not in HORIZONS:
                             question.horizon = random.SystemRandom().choice(HORIZONS)
                         self.current = question
+                    log.info(
+                        "Eğitim sorusu tamamlandı (%s, %.1f sn); soru metni gönderiliyor",
+                        getattr(question, "sembol", "?"), time.monotonic() - baslangic,
+                    )
                     sent = notifier.send_to_chat(
                         f"{question.sembol} · 8 kare aynı ana kadar kapanan mumları gösterir: "
                         "önce 4 temiz grafik, ardından aynı anın OB/FVG analizli hâli.\n"
@@ -1501,13 +1597,22 @@ class Session:
                 return generation == self.generation
 
         def job():
+            baslangic = time.monotonic()
             sent_count = 0
             bundle_delivered: bool | None = None
             bundle_info: dict[str, Any] | None = None
             try:
                 with tempfile.TemporaryDirectory(prefix="replay_egitim_") as tmp:
                     paths, captions = album_hazirla(q, tmp, answer=result)
+                    log.info(
+                        "Eğitim sonuç albümü hazır (%d kare, %.1f sn); gönderiliyor",
+                        len(paths), time.monotonic() - baslangic,
+                    )
                     sent_count = _album_gonder(paths, captions, notifier, gecerli)
+                    log.info(
+                        "Eğitim sonuç albümü gönderildi (%s/%d, %.1f sn)",
+                        sent_count, len(TFS), time.monotonic() - baslangic,
+                    )
                     # The legacy four-TF result album is unchanged. G01 is an
                     # additional selected-TF ZIP document, sent only after the
                     # measured result exists; no result can leak into prediction.

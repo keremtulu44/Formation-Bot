@@ -490,6 +490,14 @@ def main_loop():
     #                (Telegram → POST /webhook + secret başlığı, health_server taşır)
     #   - yoklama  : aksi halde getUpdates uzun yoklaması (daemon thread)
     # Token/chat_id yoksa hiçbiri başlatılmaz; bot eskisi gibi yalnızca alarm gönderir.
+    # Komut katmanı telafi gönderimlerinden ÖNCE kurulur: Render Free uykudan
+    # çoğu kez Telegram mesajının webhook POST'uyla uyanır. İşlemci geç
+    # kaydedilirse /webhook açılış boyunca 503 döner; Telegram'ın yeniden
+    # deneme aralığı ve 15 dakikalık bayat sınırı mesajı cevapsız bırakır
+    # ("istek gönderdim, cevap gelmedi"). Telafi özeti ve acil kuyruk boşaltma
+    # yalnız notifier kullanır; hemen ardından ve preload'dan hâlâ önce koşar.
+    if not _pkg._shutdown_requested:
+        _pkg._telegram_komut_katmanini_kur(notifier)
     # 18:45 kapanış özeti kaçırıldıysa (bot akşam kapalıydı) ilk fırsatta telafi et.
     if not _pkg._shutdown_requested:
         _pkg._kacirilan_digest_ozeti(notifier, _pkg.datetime.now(ISTANBUL_TZ))
@@ -506,9 +514,6 @@ def main_loop():
             kapanis_ozeti_gonderildi=not _pkg._ozet_slot_gonderilmeli(
                 _dm_isaretler, _ozet_slotu, _acilis_zamani.date()),
         )
-
-    if not _pkg._shutdown_requested:
-        _pkg._telegram_komut_katmanini_kur(notifier)
 
     _kap_runner = None
     setattr(_pkg, "_kap_runner_ref", None)
