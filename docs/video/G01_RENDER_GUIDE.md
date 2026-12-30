@@ -98,3 +98,210 @@ print(files["zip"])
 It requires an actual `Soru` and measured `sonuc()` output. It intentionally
 fails when the candle window, price data or result boundary is missing rather
 than manufacturing a chart.
+
+## What each file gives the editor
+
+### `clean.png`
+
+This is the neutral compatibility preview. It contains:
+
+- the real visible OHLC candles and wicks,
+- the right-side price axis,
+- the time/grid area used by the chart,
+- the symbol and timeframe identity.
+
+It does not contain OB, FVG, BOS, CHoCH, range blocks, result text, or a
+correctness badge. Use it as the first video frame or as the base layer when
+you want to render the annotations yourself from JSON.
+
+### `prediction.png`
+
+This is the prediction-state preview. It uses the same base candles and the
+same `chart.json.transform` as `clean.png`, then draws the records in
+`annotations.json.prediction.annotations`.
+
+Depending on the real causal snapshot, the records can include:
+
+- `order_block`: solid range box, normally labelled `OB`,
+- `fair_value_gap`: dashed range box, normally labelled `FVG`,
+- `break_of_structure`: fixed dashed structure line labelled `BOS`,
+- `change_of_character`: fixed dashed structure line labelled `CHoCH`,
+- `support_resistance_range`: a real OHLC-derived or explicit support/resistance range,
+- `trendline`, `triangle`, `wedge`: only when the causal snapshot actually
+  supplies those geometries.
+
+The current `/test` path deliberately disables formasyon and Stabil hints so
+that the quiz is not biased. Therefore a normal `/test` prediction bundle is
+expected to contain the objective domain records and may contain range blocks,
+but it is not guaranteed to contain a triangle or wedge. The schema supports
+those types for future source snapshots without inventing one in a quiz.
+
+No future result candle or `CORRECT`/`INCORRECT` label is drawn in this state.
+The question/CTA strings are metadata in the existing `uzer_katman` contract,
+not burned into the neutral PNG pixels.
+
+### `result.png`
+
+This state keeps the exact prediction transform and base candles, then appends
+only the measured closed candles through the selected answer horizon. It adds
+one `result_range` record containing:
+
+```json
+{
+  "label": "CORRECT",
+  "start_candle": 48,
+  "end_candle": 56,
+  "upper_price": 102.4,
+  "lower_price": 98.7,
+  "correct": true,
+  "prediction": "yukarı",
+  "actual": "yukarı"
+}
+```
+
+The numeric values above are a field example; the actual ZIP values always come
+from the measured answer and archived OHLC data. Use the record's `color` and
+`label`, rather than hard-coding a result. The result layer is visible only in
+this state.
+
+### `chart.json`
+
+`chart.json` is the chart data contract, not a screenshot description. Its
+main sections are:
+
+```json
+{
+  "symbol": "ASTOR",
+  "timeframe": "4h",
+  "data_reference": {
+    "source": "local_archive",
+    "candle_count": 56,
+    "timestamp_policy": "redacted_for_quiz",
+    "causal_cutoff_index": 47,
+    "price_values_observed": true
+  },
+  "transform": { "coordinate_system": "normalized_top_left" },
+  "candles": [
+    {"index": 0, "open": 100.0, "high": 101.0,
+     "low": 99.0, "close": 100.2, "volume": 123456}
+  ],
+  "states": {
+    "clean": {"candle_count": 48, "annotation_layer": false},
+    "prediction": {"candle_count": 48, "annotation_layer": true},
+    "result": {"candle_count": 56, "annotation_layer": true, "result_layer": true}
+  }
+}
+```
+
+The example numbers above are illustrative field names. The production file
+contains the actual values from the archive. A missing numeric value is kept as
+`null`; it is never replaced by a guessed price. Timestamps are intentionally
+not included in the current user-facing `/test` bundle. Use `index` and the
+selected timeframe for the reel timeline; do not reconstruct a date from an
+index.
+
+The transform has:
+
+- `x.min`/`x.max`: candle-axis bounds,
+- `price.min`/`price.max`: fixed plot price bounds for every state,
+- `price.observed_min`/`observed_max`: the actual observed range,
+- `plot_area.x/y/width/height`: normalized image plot rectangle,
+- `reference_size`: the original PNG size.
+
+### `annotations.json`
+
+The root `annotations` list is the prediction annotation list for convenience.
+The authoritative state sections are `prediction` and `result`:
+
+```json
+{
+  "prediction": {
+    "result_hidden": true,
+    "market_state": null,
+    "setup_status": null,
+    "education_text": null,
+    "data_check": {"status": "ok", "blocks": 2},
+    "annotations": []
+  },
+  "result": {
+    "result_hidden": false,
+    "info": {
+      "prediction": "yukarı",
+      "actual": "aşağı",
+      "correct": false,
+      "result_visible_only_in": "result"
+    },
+    "annotations": []
+  }
+}
+```
+
+Each annotation also has:
+
+- `source`: where the record came from, such as
+  `causal_domain_snapshot`, `causal_structure_snapshot`,
+  `derived_from_ohlc_pivots`, or `measured_result`,
+- `geometry.data`: candle-index and price coordinates,
+- `geometry.normalized`: renderer-ready normalized points,
+- `label_position`: normalized label anchor,
+- `reveal_at`/`duration`/`easing`: deterministic animation timing,
+- `layer`: `annotation` or `result`.
+
+Use `geometry.data` as the source of truth and `geometry.normalized` as a
+precomputed convenience value. If an editor changes the output size, use the
+same data coordinates and transform; never measure a new coordinate from a PNG.
+
+## Recommended frame-by-frame renderer algorithm
+
+At 30 FPS, let `t = frame_index / 30`. For each annotation calculate:
+
+```text
+progress = clamp((t - reveal_at) / duration, 0, 1)
+```
+
+Then:
+
+1. Draw the base candles from `chart.json.candles` up to the state's
+   `candle_count`.
+2. For a range annotation, keep its data rectangle fixed and use `progress`
+   only for alpha or a clip mask.
+3. For `trendline`, `BOS`, `CHoCH`, `triangle` and `wedge`, interpolate a
+   draw-on path between their fixed normalized/data points.
+4. Start the label fade after the path reaches its end. Do not move the label
+   anchor while fading.
+5. In the result state only, reveal `result_range` and the result badge.
+
+A safe composite order is:
+
+```text
+background/grid
+→ candles and wicks
+→ annotation fills
+→ annotation outlines and structure paths
+→ annotation labels
+→ result_range and result badge
+```
+
+For a 1080×1920 reel, keep all JSON coordinates normalized and place the same
+plot rectangle inside the portrait safe area. Do not stretch a 1920×1080 PNG to
+portrait and then try to correct annotation drift.
+
+## Compression/range fields
+
+`data_check` is an audit result, not a visual decoration. The only valid
+compression output is:
+
+```json
+{
+  "market_state": "compression_range",
+  "setup_status": "no_clear_setup",
+  "education_text": "Price is compressing between two levels. A squeeze is not a signal by itself; wait for structure and confirmation."
+}
+```
+
+This is emitted only when two valid blocks exist and the final measured close is
+between their boundaries. If the final close is outside, or one block is
+missing, expect `null` state fields and a reason such as
+`final_close_outside_two_ranges` or
+`two_valid_range_blocks_not_available`. Do not turn a `null` into a signal,
+entry, exit, buy or sell message in the reel.
