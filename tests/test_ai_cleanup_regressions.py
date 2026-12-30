@@ -115,6 +115,18 @@ def test_shared_live_router_preserves_wrapper_cooldown_across_consecutive_analys
     assert gem_calls["n"] == 2
 
 
+def test_is_ai_configured_does_not_construct_shared_transport(monkeypatch):
+    """`/ai` konfigürasyon kapısı ağ transport yaşam döngüsüne bağlı değildir."""
+    monkeypatch.setenv("AI_WRAPPER_API_KEY", "configuration-only-key")
+    monkeypatch.setattr(
+        service,
+        "get_shared_live_router",
+        lambda: pytest.fail("konfigürasyon kontrolü shared router kurmamalı"),
+    )
+
+    assert service.is_ai_configured() is True
+
+
 def test_compact_context_compacts_labels_without_dropping_evidence(packet):
     before = deepcopy(packet)
     kwargs = dict(trigger=_worst_trigger(), kap_context=_worst_kap_payload())
