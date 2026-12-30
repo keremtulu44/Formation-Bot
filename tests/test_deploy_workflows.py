@@ -450,11 +450,22 @@ if [[ -n "$FAKE_FAIL" && "$*" == *"$FAKE_FAIL"* ]]; then exit 42; fi
 ''', encoding="utf-8")
     fake_python.chmod(0o755)
     calls_file = tmp_path / "calls"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "CALLS_FILE": str(calls_file),
+        "FAKE_FAIL": failure,
+        # Bu test sahte pip çağrı sırasını sınar. CI/Render'ın gerçek Python
+        # sürüm kapısı ayrı test ediliyor; ortamdan gelen CI bayrağı burada
+        # fazladan `python -` çağrısı ekleyip sıralama beklentisini kirletmemeli.
+        "FORMATION_BOT_STRICT_PYTHON": "0",
+    }
+    for key in ("CI", "RENDER", "RENDER_SERVICE_ID"):
+        env.pop(key, None)
     result = subprocess.run(
         ["bash", str(ROOT / "scripts/install_deploy_dependencies.sh")],
         cwd=tmp_path,
-        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
-             "CALLS_FILE": str(calls_file), "FAKE_FAIL": failure},
+        env=env,
         capture_output=True, text=True, timeout=10,
     )
     calls = calls_file.read_text(encoding="utf-8").splitlines()
