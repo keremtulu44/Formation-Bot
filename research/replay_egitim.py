@@ -253,6 +253,35 @@ def sonuc(soru: Soru, tahmin: str):
             "start": start, "end": end, "diff": diff, "atr": atr, "finish": finish}
 
 
+def global_to_local_candle_index(global_index: int, *, chart_window_start: int,
+                                 chart_candle_count: int) -> int:
+    """Map a positional archive candle index into the visible chart window.
+
+    ``chart_window_start`` is the positional archive index of the first candle
+    in the same window used by ``_soru_goruntusu`` and the PNG/transform.  The
+    result snapshot is contiguous: it keeps the visible causal window and
+    appends measured future candles, so the same offset also maps the result
+    candles.  Fail closed when a source index is outside the window instead of
+    clamping it to an unrelated candle.
+    """
+    try:
+        global_index = int(global_index)
+        chart_window_start = int(chart_window_start)
+        chart_candle_count = int(chart_candle_count)
+    except (TypeError, ValueError):
+        raise ValueError("candle index mapping requires integer values") from None
+    if chart_candle_count < 1:
+        raise ValueError("candle index mapping needs a non-empty chart window")
+    local_index = global_index - chart_window_start
+    if not 0 <= local_index < chart_candle_count:
+        raise ValueError(
+            "global candle index is outside the chart window: "
+            f"global={global_index}, window_start={chart_window_start}, "
+            f"count={chart_candle_count}"
+        )
+    return local_index
+
+
 def _soru_goruntusu(soru: Soru, tf: str, *, kare_mum: int | None = None,
                     formasyon_tara: bool = True,
                     stabil: bool = True, motorlar: bool = True) -> dict:
@@ -281,7 +310,8 @@ def _soru_goruntusu(soru: Soru, tf: str, *, kare_mum: int | None = None,
 
     p = soru.positions[tf]
     cutoff = soru.closes[tf][p]
-    history = soru.frames[tf].iloc[max(0, p + 1 - 900):p + 1].copy(deep=True)
+    history_start = max(0, p + 1 - 900)
+    history = soru.frames[tf].iloc[history_start:p + 1].copy(deep=True)
     candidate, state, warning = None, None, []
     if formasyon_tara:
         candidate, state, warning = grafik_uret._formasyon_tara_ayrintili(history, tf)
@@ -350,8 +380,15 @@ def _soru_goruntusu(soru: Soru, tf: str, *, kare_mum: int | None = None,
         for zone in (snapshot.get("zone") or {}).get(key) or []:
             zone.pop("zaman", None)
     snapshot["guven"]["kaynak"] = "yerel arşiv"
+    # ``anlik_goruntu`` returns ``sol`` relative to the history slice above;
+    # keep the corresponding positional archive offset beside the snapshot so
+    # result annotations can use the exact same window as the PNG/transform.
+    chart_window_start = history_start + int(snapshot.get("sol") or 0)
+    visible_count = len(snapshot.get("zamanlar") or [])
     snapshot["replay"] = {"asama": "soru", "hazir_gorunum": True,
-                          "kesit": len(snapshot["zamanlar"]) - 1,
+                          "kesit": visible_count - 1,
+                          "global_window_start": chart_window_start,
+                          "global_window_end": chart_window_start + visible_count - 1,
                           "formasyon_etiketi": ("formasyon hesaplanamadı"
                               if any(str(w).startswith("tarama hatası") for w in warning)
                               else "kullanılabilir formasyon yok")}
@@ -385,6 +422,10 @@ def _sonuc_goruntusu(soru: Soru, tf: str, end: int, *,
     snapshot["son_bar_ts"] = snapshot["zamanlar"][-1]
     snapshot["bar_sayisi"] = int(snapshot.get("bar_sayisi") or 0) + len(future)
     snapshot["replay"]["asama"] = "sonuc"
+    if snapshot["replay"].get("global_window_start") is not None:
+        snapshot["replay"]["global_window_end"] = (
+            int(snapshot["replay"]["global_window_start"]) + len(snapshot["zamanlar"]) - 1
+        )
     return snapshot
 
 
@@ -448,19 +489,42 @@ def g01_bundle_hazirla(soru: Soru, tf: str, answer: dict, tmp: str | Path) -> di
     result_snapshot = _sonuc_goruntusu(soru, tf, end, **common)
     width, height = egitim_grafik._boyut()
     volume_enabled = egitim_grafik._bayrak("EGITIM_GRAFIK_HACIM", False)
+    base_candle_count = len(base.get("zamanlar") or [])
+    result_candle_count = len(result_snapshot.get("zamanlar") or [])
+    base_replay = base.get("replay") or {}
+    result_replay = result_snapshot.get("replay") or {}
+    chart_window_start = base_replay.get("global_window_start")
+    result_window_start = result_replay.get("global_window_start")
+    if chart_window_start is None or result_window_start is None:
+        raise ValueError("G01 chart window global offset is missing")
+    if int(chart_window_start) != int(result_window_start):
+        raise ValueError("G01 clean/result chart windows have different global offsets")
+    local_start = global_to_local_candle_index(
+        p, chart_window_start=int(chart_window_start),
+        chart_candle_count=base_candle_count,
+    )
+    local_end = global_to_local_candle_index(
+        end, chart_window_start=int(chart_window_start),
+        chart_candle_count=result_candle_count,
+    )
+    if local_start != base_candle_count - 1:
+        raise ValueError("G01 prediction cutoff is not the last local base candle")
+    if local_end != result_candle_count - 1:
+        raise ValueError("G01 result end is not the last local result candle")
+
     transform = annotations.build_chart_transform(
         result_snapshot, width=width, height=height,
-        candle_count=len(result_snapshot.get("zamanlar") or []),
+        candle_count=result_candle_count,
         volume_enabled=volume_enabled,
     )
     prediction_records, prediction_context = annotations.build_annotations(
         base, transform, stage="prediction", derive_ranges=True,
     )
     answer_for_layer = dict(answer)
-    answer_for_layer.update({"start_candle": p, "end_candle": end})
+    answer_for_layer.update({"start_candle": local_start, "end_candle": local_end})
     result_records, result_context = annotations.build_annotations(
         base, transform, stage="result", answer=answer_for_layer,
-        start_candle=p, end_candle=end, derive_ranges=True,
+        start_candle=local_start, end_candle=local_end, derive_ranges=True,
     )
 
     target = Path(tmp)
@@ -505,8 +569,8 @@ def g01_bundle_hazirla(soru: Soru, tf: str, answer: dict, tmp: str | Path) -> di
         "prediction": answer.get("tahmin"),
         "actual": answer.get("direction"),
         "correct": bool(answer.get("tahmin") == answer.get("direction")),
-        "start_candle": p,
-        "end_candle": end,
+        "start_candle": local_start,
+        "end_candle": local_end,
         "result_visible_only_in": "result",
     }
     annotation_document = annotations.build_annotations_document(

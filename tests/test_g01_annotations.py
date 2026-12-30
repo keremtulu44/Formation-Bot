@@ -44,6 +44,24 @@ def _snapshot(include_future: bool = False):
     }
 
 
+def test_global_to_local_candle_index_preserves_global_offset():
+    from research.replay_egitim import global_to_local_candle_index
+
+    # A 48-candle visible window starts at archive index 153; the global
+    # prediction cutoff 200 is therefore local candle 47, not the end of an
+    # unrelated/clamped transform index.
+    assert global_to_local_candle_index(
+        200, chart_window_start=153, chart_candle_count=48,
+    ) == 47
+    assert global_to_local_candle_index(
+        208, chart_window_start=153, chart_candle_count=56,
+    ) == 55
+    with pytest.raises(ValueError, match="outside the chart window"):
+        global_to_local_candle_index(
+            200, chart_window_start=154, chart_candle_count=46,
+        )
+
+
 def test_transform_is_resolution_independent_and_invertible():
     snapshot = _snapshot()
     wide = ann.build_chart_transform(snapshot, width=1920, height=1080)

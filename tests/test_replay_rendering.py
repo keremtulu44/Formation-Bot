@@ -267,6 +267,61 @@ def test_result_view_keeps_history_adds_every_future_candle_and_badge(
     assert iz["bolge"] == 0 and iz["olay"] == 0   # sonuç karesi domainsiz
 
 
+def test_g01_bundle_maps_global_result_range_to_local_result_window(question, tmp_path):
+    """Gerçek arşiv bundle'ında global cutoff  local PNG mumlarına bağlanır."""
+    import json
+    import zipfile
+
+    import egitim_annotations as annotations
+
+    q = question
+    q.tf, q.horizon = "4h", 8
+    answer = eg.sonuc(q, "yukarı")
+    p = q.positions["4h"]
+    end = int(q.closes["4h"].searchsorted(answer["finish"], side="right") - 1)
+
+    bundle = eg.g01_bundle_hazirla(q, "4h", answer, tmp_path)
+    annotation_document = json.loads((tmp_path / "annotations.json").read_text(encoding="utf-8"))
+    chart_document = json.loads((tmp_path / "chart.json").read_text(encoding="utf-8"))
+    result_range = [
+        item for item in annotation_document["result"]["annotations"]
+        if item["type"] == "result_range"
+    ]
+    assert len(result_range) == 1
+    result_range = result_range[0]
+
+    base = eg._soru_goruntusu(q, "4h", **_prod())
+    result = eg._sonuc_goruntusu(q, "4h", end, **_prod())
+    window_start = int(base["replay"]["global_window_start"])
+    assert p > len(base["zamanlar"])  # regression uses a non-zero global offset
+    assert p - window_start == len(base["zamanlar"]) - 1
+    assert end - window_start == len(result["zamanlar"]) - 1
+
+    # The result range must point to the causal cutoff and the final candle in
+    # the exact candle sequence rendered by result.png.
+    assert result_range["start_candle"] == len(base["zamanlar"]) - 1
+    assert result_range["end_candle"] == len(result["zamanlar"]) - 1
+    assert result_range["start_candle"] == chart_document["states"]["prediction"]["candle_count"] - 1
+    assert result_range["end_candle"] == chart_document["states"]["result"]["candle_count"] - 1
+    assert annotation_document["result"]["info"]["start_candle"] == result_range["start_candle"]
+    assert annotation_document["result"]["info"]["end_candle"] == result_range["end_candle"]
+
+    transform = annotations.ChartTransform.from_mapping(chart_document["transform"])
+    assert result_range["geometry"]["data"]["start_candle"] == result_range["start_candle"]
+    assert result_range["geometry"]["data"]["end_candle"] == result_range["end_candle"]
+    assert result_range["geometry"]["normalized"]["start"] == transform.data_to_normalized(
+        result_range["start_candle"], result_range["upper_price"]
+    )
+    assert result_range["geometry"]["normalized"]["end"] == transform.data_to_normalized(
+        result_range["end_candle"], result_range["lower_price"]
+    )
+
+    assert (tmp_path / "result.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    with zipfile.ZipFile(bundle["zip"]) as archive:
+        assert {"clean.png", "prediction.png", "result.png", "chart.json",
+                "annotations.json", "manifest.json"} <= set(archive.namelist())
+
+
 def test_result_with_wrong_call_shows_incorrect_badge(tmp_path, monkeypatch):
     """Yanlış tahminde rozet INCORRECT olur (sentetik kare, arşiv bağımsız)."""
     import egitim_grafik
