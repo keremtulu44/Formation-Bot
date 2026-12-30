@@ -13,7 +13,7 @@ def test_real_archive_common_cut_and_future_is_bounded():
         p = q.positions[tf]
         assert q.closes[tf][p] <= anchor
         assert q.closes[tf][p + 1] > anchor
-        assert p + 20 < len(q.frames[tf])
+        assert p + max(eg.HORIZONS) < len(q.frames[tf])
     q.tf, q.horizon = "4h", 10
     result = eg.sonuc(q, "yatay")
     assert result["finish"] == q.closes["4h"][q.positions["4h"] + 10]

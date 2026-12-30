@@ -142,10 +142,10 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
     assert send("/test ASTOR", GROUP) is None
     for index, (tf, horizon, guess) in enumerate([
         ("1s", 8, "yukarı"), ("2s", 10, "aşağı"),
-        ("4s", 20, "yatay"), ("1g", 20, "yukarı"),
+        ("4s", 12, "yatay"), ("1g", 12, "yukarı"),
     ]):
-        # Geçerli soru seçimi bütün 20 mumluk ufku kontrol eder; seçimi daha
-        # sonra sabitlemek üç farklı sonuç ufkunu deterministik sınar.
+        # Geçerli soru seçimi bütün 12 mumluk en uzun ufku kontrol eder; seçimi
+        # daha sonra sabitlemek üç farklı sonuç ufkunu deterministik sınar.
         monkeypatch.setattr(replay, "HORIZONS", horizons)
         reply = send("/test ASTOR")
         assert reply and "hazırlanıyor" in reply

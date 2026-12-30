@@ -64,10 +64,11 @@ def test_secim_ilerler_ardisik_pencereler_buyur():
     assert all(a < b for a, b in zip(ancorlar, ancorlar[1:]))
 
 
-def test_ufuk_rotasyonu_8_10_20_tekrar():
+def test_ufuk_rotasyonu_8_10_12_tekrar():
     d = _taze(7)
     ufuklar = [eg.soru_sec("ASTOR", durum=d).horizon for _ in range(6)]
-    assert ufuklar == [8, 10, 20, 8, 10, 20]
+    assert ufuklar == [8, 10, 12, 8, 10, 12]
+    assert 20 not in ufuklar
 
 
 def test_yon_kotası_bir_dongude_2_2_2():
@@ -164,6 +165,57 @@ def test_secim_motor_kosturmez_gelecegi_gormez():
     """Seçim saf olmalı: motorlar/albüm henüz koşmadı, snapshot boş."""
     q = eg.soru_sec("ASTOR", durum=_taze(7))
     assert q.snapshots == {}, "seçim aşamasında motor çalışmış (gelecek sızıntısı)"
+
+
+def test_aday_havuzu_ortak_hesaplari_cache_ile_bir_kere_uretir(monkeypatch):
+    """Aynı sembol/ufukta frame, kapanış, bozuk-bar ve ATR tekrarlanmaz."""
+    calls = {"frame": 0, "close": 0, "bad": 0, "atr": 0}
+    original_frame = eg.tf_frame
+    original_close = eg.mum_kapanis_anlari
+    original_bad = eg._bad
+    original_atr = eg.calculate_atr
+
+    def frame(*args, **kwargs):
+        calls["frame"] += 1
+        return original_frame(*args, **kwargs)
+
+    def close(*args, **kwargs):
+        calls["close"] += 1
+        return original_close(*args, **kwargs)
+
+    def bad(*args, **kwargs):
+        calls["bad"] += 1
+        return original_bad(*args, **kwargs)
+
+    def atr(*args, **kwargs):
+        calls["atr"] += 1
+        return original_atr(*args, **kwargs)
+
+    monkeypatch.setattr(eg, "tf_frame", frame)
+    monkeypatch.setattr(eg, "mum_kapanis_anlari", close)
+    monkeypatch.setattr(eg, "_bad", bad)
+    monkeypatch.setattr(eg, "calculate_atr", atr)
+    cache = {}
+    assert eg._aday_havuzu("ASTOR", None, 8, cache=cache)
+    assert eg._aday_havuzu("ASTOR", None, 8, cache=cache)
+    assert calls == {"frame": 4, "close": 4, "bad": 4, "atr": 4}
+
+
+def test_hareket_kalitesi_anchor_sonrasi_veriyi_kullanmaz():
+    """Kalite skoru yalnız kapanmış/anchor öncesi OHLC bağlamına dayanır."""
+    result = eg._aday_havuzu("ASTOR", None, 8, cache={})
+    assert result and result[0]
+    _, frames, _ = result
+    positions = result[0][0][0]
+    atrlar = {tf: eg.calculate_atr(frames[tf], 14) for tf in eg.TFS}
+    before = eg._kontekst_profili(frames, positions, atrlar)
+
+    future_changed = {tf: frame.copy(deep=True) for tf, frame in frames.items()}
+    for tf in eg.TFS:
+        p = positions[tf]
+        future_changed[tf].iloc[p + 1:, future_changed[tf].columns.get_loc("close")] *= 10
+    after = eg._kontekst_profili(future_changed, positions, atrlar)
+    assert after == before
 
 
 def test_eksik_arssivde_ayni_hata_mesaji():

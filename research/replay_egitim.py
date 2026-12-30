@@ -6,7 +6,7 @@ analiz (4 TF, stabil yok) iki albüm, sonuç tek temiz albümdür.
 """
 from __future__ import annotations
 
-import json
+import hashlib
 import logging
 import math
 import os
@@ -28,11 +28,16 @@ import pandas as pd
 from config import sembol_turu
 from data import mum_kapanis_anlari
 from patterns.indicators import calculate_atr
-from research.arsiv import arsiv_sembolleri, tf_frame
+from research.arsiv import arsiv_koku, arsiv_sembolleri, tf_frame
 
 TFS = ("1h", "2h", "4h", "1d")
-HORIZONS = (8, 10, 20)
+HORIZONS = (8, 10, 12)
 MIN_HISTORY = 80
+# Candidate selection stays chronological but prefers a real, measurable move
+# among the first few valid windows for the requested class. This avoids a
+# visually dead/accidental sample without fabricating any market state.
+HAREKET_ADAY_PENCERESI = 6
+YATAY_HAREKET_HEDEF_ATR = 0.75
 log = logging.getLogger(__name__)
 
 
@@ -80,7 +85,10 @@ class SecimDurumu:
     - **Denge (kota)**: her 6 soruluk döngüde 2×yukarı / 2×aşağı / 2×yatay
       (karışık sıra). Yön, `sonuc()` ile aynı 1,5×ATR(14) eşiğiyle referans
       1h serisinde sınıflandırılır.
-    - **Ufuk rotasyonu**: 8→10→20→8→10→20…
+    - **Ufuk rotasyonu**: 8→10→12→8→10→12…
+    - **Hareket kalitesi**: hedef yönü korurken ilk birkaç geçerli aday içinde
+      ATR'ye göre ölçülebilir hareketi tercih eder; seçim rastgele fiyat
+      üretmez ve kronolojik ilerlemeyi korur.
     - **Sembol rotasyonu** (otomatik seçim): her döngü bir sembolde kalır,
       döngü bitince sıradaki hisseye geçilir — döngü içi hareketler aynı
       grafikte ilerlediği için "devamında anlaşılır".
@@ -97,6 +105,10 @@ class SecimDurumu:
         self.sembol_sira = 0
         self.sembol_hedef: str | None = None
         self.son_ancor: dict[str, object] = {}
+        # Prepared OHLC/close/bad/ATR data and per-horizon candidate lists share
+        # one bounded-in-practice session cache. Keys include a content digest;
+        # a changed archive file can never reuse the old derived data.
+        self.aday_cache: dict[tuple, Any] = {}
 
     def sifirla(self) -> None:
         with self.kilit:
@@ -105,6 +117,7 @@ class SecimDurumu:
             self.sembol_sira = 0
             self.sembol_hedef = None
             self.son_ancor.clear()
+            self.aday_cache.clear()
 
 
 _SECIM = SecimDurumu()
@@ -112,32 +125,211 @@ _SECIM = SecimDurumu()
 
 def _yon_siniflandir(hav, i: int, horizon: int, atr) -> str:
     """1h referansında `sonuc()` ile aynı 1,5×ATR(14) yön sınıflandırması."""
+    if atr is None:
+        return "yatay"
     try:
         t = float(atr.iat[i])
         if not math.isfinite(t) or t <= 0:
             return "yatay"
         fark = float(hav["close"].iat[i + horizon]) - float(hav["close"].iat[i])
-    except (IndexError, ValueError, TypeError):  # yamalı/kısa serilerde yön belirsiz
+    except (AttributeError, IndexError, ValueError, TypeError):  # yamalı/kısa serilerde yön belirsiz
         return "yatay"
     return "yukarı" if fark > 1.5 * t else "aşağı" if fark < -1.5 * t else "yatay"
 
 
-def _aday_havuzu(name: str, kok, horizon: int):
+def _frame_signature(frame) -> tuple[Any, ...]:
+    """Return a content signature for the in-process derived-data cache.
+
+    A last-close-only key could accidentally reuse stale quality scores when a
+    historical candle is repaired in the middle of an archive. Hashing the
+    complete frame is still inexpensive compared with parsing/making ATR and
+    makes invalidation conservative and explicit.
+    """
+    if frame.empty:
+        return (0, None, None, "")
+    try:
+        hashed = pd.util.hash_pandas_object(frame, index=True).to_numpy().tobytes()
+        digest = hashlib.blake2b(hashed, digest_size=16).hexdigest()
+    except (TypeError, ValueError):
+        # The archive loader normally gives numeric OHLCV. Keep a deterministic
+        # fallback for test doubles with an unusual column type.
+        digest = hashlib.blake2b(
+            repr(frame.to_dict(orient="split")).encode("utf-8"), digest_size=16,
+        ).hexdigest()
+    return (len(frame), str(frame.index[0]), str(frame.index[-1]), digest)
+
+
+def _archive_source_signature(name: str, kok) -> tuple[Any, ...]:
+    """Return a cheap archive-file version key for replay caches."""
+    root = arsiv_koku(kok).resolve()
+    paths = [root / "manifest.json"]
+    for tf in TFS:
+        paths.append(root / f"{name}_{tf}.csv.gz")
+    # Legacy replay can derive 2h/4h from 1h. Include the fallback source too,
+    # so adding/removing a native file invalidates the prepared data.
+    paths.append(root / f"{name}_1h.csv.gz")
+    signature = []
+    for path in paths:
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            signature.append((str(path), False, 0, 0))
+        else:
+            signature.append((str(path), True, stat.st_mtime_ns, stat.st_size))
+    return tuple(signature)
+
+
+def _kontekst_profili(frames: Mapping[str, Any], positions: Mapping[str, int],
+                       atrlar: Mapping[str, Any]) -> tuple[str, float, float]:
+    """Score the *causal* readability of a candidate window.
+
+    This function deliberately stops at each anchor. It uses only candles that
+    were already closed at that anchor: trend displacement, directional
+    consistency, range/volatility regime and current position in the recent
+    OHLC structure. The future candles are used separately only by
+    ``_yon_siniflandir`` for the pre-existing direction quota.
+
+    Returns ``(context_direction, context_strength, quality)``. The first two
+    fields describe the 1h context; ``quality`` also rewards agreement across
+    the available native timeframes.
+    """
+    profiles: dict[str, tuple[float, float, float, float]] = {}
+    for tf in TFS:
+        p = int(positions[tf])
+        atr_series = atrlar.get(tf)
+        try:
+            atr = float(atr_series.iat[p]) if atr_series is not None else float("nan")
+            close = pd.to_numeric(frames[tf]["close"], errors="coerce").to_numpy(dtype=float)
+            high = pd.to_numeric(frames[tf]["high"], errors="coerce").to_numpy(dtype=float)
+            low = pd.to_numeric(frames[tf]["low"], errors="coerce").to_numpy(dtype=float)
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(atr) and atr > 0 and 0 <= p < len(close)
+                and math.isfinite(close[p])):
+            continue
+        start = max(0, p - 23)
+        recent_close = close[start:p + 1]
+        recent_high = high[start:p + 1]
+        recent_low = low[start:p + 1]
+        finite_close = recent_close[np.isfinite(recent_close)]
+        finite_high = recent_high[np.isfinite(recent_high)]
+        finite_low = recent_low[np.isfinite(recent_low)]
+        if len(finite_close) < 2 or not len(finite_high) or not len(finite_low):
+            continue
+
+        displacement = (float(close[p]) - float(finite_close[0])) / atr
+        changes = np.diff(finite_close)
+        signs = np.sign(changes[np.isfinite(changes)])
+        signs = signs[signs != 0]
+        consistency = abs(float(signs.mean())) if len(signs) else 0.0
+
+        # A moderate, non-degenerate range is easier to read than a dead or
+        # pathological candle sequence. All values are causal through p.
+        observed_range = float(finite_high.max() - finite_low.min())
+        range_strength = observed_range / atr if atr > 0 else 0.0
+        volatility = float(np.nanmean(np.abs(np.diff(finite_close)))) / atr
+        volatility_score = max(0.0, 1.0 - abs(math.log(max(volatility, 1e-6) / 0.55)))
+        volatility_score = min(1.0, volatility_score)
+
+        prior_high = float(finite_high[:-1].max()) if len(finite_high) > 1 else float(close[p])
+        prior_low = float(finite_low[:-1].min()) if len(finite_low) > 1 else float(close[p])
+        prior_range = max(prior_high - prior_low, atr * 1e-6)
+        location = abs((float(close[p]) - (prior_high + prior_low) / 2) / prior_range * 2)
+        structure_score = min(1.0, location)
+        # Range expansion is a useful structure clue but is capped so a bad
+        # spike cannot dominate the selection.
+        structure_score = min(1.0, 0.55 * structure_score + 0.45 * min(range_strength / 6.0, 1.0))
+        profiles[tf] = (displacement, consistency, volatility_score, structure_score)
+
+    reference = profiles.get("1h")
+    if reference is None:
+        return "yatay", 0.0, 0.0
+    displacement, consistency, volatility_score, structure_score = reference
+    context_strength = abs(displacement)
+    context_direction = (
+        "yukarı" if displacement >= 0.35
+        else "aşağı" if displacement <= -0.35
+        else "yatay"
+    )
+    ref_sign = 1 if displacement > 0.35 else -1 if displacement < -0.35 else 0
+    aligned = []
+    for tf, profile in profiles.items():
+        if tf == "1h":
+            continue
+        sign = 1 if profile[0] > 0.35 else -1 if profile[0] < -0.35 else 0
+        aligned.append(1.0 if sign == ref_sign else 0.0)
+    alignment = sum(aligned) / len(aligned) if aligned else 0.5
+    quality = (
+        0.30 * min(context_strength / 3.0, 1.0)
+        + 0.22 * consistency
+        + 0.18 * volatility_score
+        + 0.18 * structure_score
+        + 0.12 * alignment
+    )
+    return context_direction, context_strength, float(quality)
+
+
+def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None = None):
     """Bir sembol için strided doğrulama taraması → (havuz, frames, closes).
 
-    Havuz elemanı: ``(pos, ancor, yon)``. Doğruluk kontrolleri (ortak kesit,
-    gelecek sınırı, bozuk-bar penceresi) aynen korunur; yalnızca tarama
-    ~36 adaya düşürülür. Sembol hiç geçerli değilse ``None`` döner.
+    Havuz elemanı: ``(pos, anchor, direction, context_direction,
+    context_strength, quality)``.
+    ``direction`` gelecekte ölçülen sonuç yönüdür ve yalnız mevcut 1,5×ATR
+    kota sınıflandırmasında kullanılır. ``context_strength`` ve ``quality``
+    ise yalnız anchor öncesi/anchor anına kadar kapanmış OHLC'den türetilir.
+
+    Prepared frames, kapanış zamanları, bozuk-bar prefix toplamları ve ATR
+    serileri aynı arşiv içerik imzası için paylaşılır. Per-horizon candidate
+    lists then reuse those derived arrays without weakening the future-boundary
+    and progression checks.
     """
-    frames = {tf: tf_frame(name, tf, kok).copy() for tf in TFS}
-    closes = {tf: mum_kapanis_anlari(frames[tf].index, tf).tz_convert("UTC") for tf in TFS}
-    if any(not closes[tf].is_monotonic_increasing or closes[tf].has_duplicates for tf in TFS):
-        return None
-    bad = {tf: np.r_[0, np.cumsum(_bad(frames[tf]))] for tf in TFS}
-    try:
-        atr = calculate_atr(frames["1h"], 14)
-    except Exception:  # noqa: BLE001 - sınıflandırma hatası seçimi düşürmez
-        atr = None
+    archive_signature = _archive_source_signature(name, kok)
+    # Provider identities are part of the key as well. Besides making test
+    # doubles safe, this prevents a hot-reload/reconfiguration from borrowing
+    # derived arrays made by a different frame or indicator implementation.
+    provider_key = (id(tf_frame), id(mum_kapanis_anlari), id(_bad), id(calculate_atr))
+    source_base = (
+        str(arsiv_koku(kok).resolve()), str(name).upper(), archive_signature,
+        tuple(HORIZONS), provider_key,
+    )
+    prepared_key = ("prepared",) + source_base
+    prepared = cache.get(prepared_key) if cache is not None else None
+    if prepared is None:
+        frames = {tf: tf_frame(name, tf, kok).copy() for tf in TFS}
+        closes = {tf: mum_kapanis_anlari(frames[tf].index, tf).tz_convert("UTC")
+                  for tf in TFS}
+        if any(not closes[tf].is_monotonic_increasing or closes[tf].has_duplicates
+               for tf in TFS):
+            return None
+        frame_signatures = tuple((tf, _frame_signature(frames[tf])) for tf in TFS)
+        bad = {tf: np.r_[0, np.cumsum(_bad(frames[tf]))] for tf in TFS}
+        atrlar: dict[str, Any] = {}
+        for tf in TFS:
+            try:
+                atrlar[tf] = calculate_atr(frames[tf], 14)
+            except Exception:  # noqa: BLE001 - eksik ATR yalnız kaliteyi düşürür
+                atrlar[tf] = None
+        prepared = {
+            "frames": frames, "closes": closes,
+            "bad": bad, "atrlar": atrlar, "frame_signatures": frame_signatures,
+        }
+        if cache is not None:
+            cache[prepared_key] = prepared
+    # The cache owns its frames; callers receive copies so a chart or test
+    # cannot mutate the shared preparation accidentally.
+    frames = {tf: prepared["frames"][tf].copy(deep=True) for tf in TFS}
+    closes = {tf: prepared["closes"][tf].copy() for tf in TFS}
+    source_key = source_base + (prepared["frame_signatures"],)
+
+    candidate_key = ("candidates",) + source_key + (int(horizon), tuple(HORIZONS))
+    if cache is not None and candidate_key in cache:
+        cached = cache[candidate_key]
+        havuz = [(dict(pos), anchor, yon, context_direction, context_strength, quality)
+                 for pos, anchor, yon, context_direction, context_strength, quality in cached]
+        return (havuz, frames, closes) if havuz else None
+
+    bad = prepared["bad"]
+    atrlar = prepared["atrlar"]
     start, stop = MIN_HISTORY - 1, len(frames["1h"]) - max(HORIZONS)
     if stop <= start:
         return None
@@ -148,8 +340,7 @@ def _aday_havuzu(name: str, kok, horizon: int):
         pos = {tf: int(closes[tf].searchsorted(anchor, side="right") - 1) for tf in TFS}
         if any(p < MIN_HISTORY - 1 or p + max(HORIZONS) >= len(frames[tf]) for tf, p in pos.items()):
             continue
-        # Günlük ufuk seçilince saatlikte 20 değil, o güne kadarki tüm mumlar
-        # açılır. Arşiv ve veri kontrolleri tamamını kapsar.
+        # Her TF'te en uzun yeni ufuk kadar gelecek veri doğrulanır.
         finish = max(closes[tf][p + max(HORIZONS)] for tf, p in pos.items())
         if any(closes[tf][-1] < finish for tf in TFS):
             continue
@@ -157,9 +348,55 @@ def _aday_havuzu(name: str, kok, horizon: int):
         if any(bad[tf][ends[tf] + 1] - bad[tf][p - MIN_HISTORY + 1]
                for tf, p in pos.items()):
             continue
-        yon = _yon_siniflandir(frames["1h"], i, horizon, atr) if atr is not None else "yatay"
-        havuz.append((pos, anchor, yon))
+        yon = _yon_siniflandir(frames["1h"], i, horizon, atrlar.get("1h"))
+        context_direction, context_strength, quality = _kontekst_profili(
+            frames, pos, atrlar,
+        )
+        # Keep the future label and the causal context separate. The former is
+        # needed for the balanced quota; the latter is the only quality signal.
+        havuz.append((pos, anchor, yon, context_direction, context_strength, quality))
+    if cache is not None:
+        cache[candidate_key] = [
+            (dict(pos), anchor, yon, context_direction, context_strength, quality)
+            for pos, anchor, yon, context_direction, context_strength, quality in havuz
+        ]
     return (havuz, frames, closes) if havuz else None
+
+
+def _quota_path_exists(name: str, kok, *, after_anchor, horizon_index: int,
+                       targets: list[str], cache: dict[tuple, Any],
+                       memo: dict[tuple, bool] | None = None) -> bool:
+    """Return whether the remaining quota has a strictly forward path.
+
+    Direction labels are already the existing result-classification input to the
+    quota. This helper does not score or inspect a candidate's future movement;
+    it only avoids choosing a locally attractive anchor that makes the declared
+    2/2/2 sequence impossible at the next horizon.
+    """
+    if not targets:
+        return True
+    if memo is None:
+        memo = {}
+    memo_key = (horizon_index % len(HORIZONS), str(after_anchor), tuple(targets))
+    if memo_key in memo:
+        return memo[memo_key]
+    horizon = HORIZONS[horizon_index % len(HORIZONS)]
+    pool = _aday_havuzu(name, kok, horizon, cache=cache)
+    if not pool:
+        memo[memo_key] = False
+        return False
+    for candidate in pool[0]:
+        if candidate[1] <= after_anchor or candidate[2] != targets[0]:
+            continue
+        if _quota_path_exists(
+            name, kok, after_anchor=candidate[1],
+            horizon_index=horizon_index + 1, targets=targets[1:], cache=cache,
+            memo=memo,
+        ):
+            memo[memo_key] = True
+            return True
+    memo[memo_key] = False
+    return False
 
 
 def soru_sec(sembol: str = "", *, rng=None, kok=None,
@@ -207,7 +444,7 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
 
     for name, konum in adaylar:
         try:
-            sonuc_havuz = _aday_havuzu(name, kok, horizon)
+            sonuc_havuz = _aday_havuzu(name, kok, horizon, cache=durum.aday_cache)
         except (ValueError, OSError, KeyError, TypeError):
             continue
         if not sonuc_havuz or not sonuc_havuz[0]:
@@ -216,9 +453,55 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
         ancor = durum.son_ancor.get(name)
         ilerleme = [a for a in havuz if ancor is None or a[1] > ancor]
         hedef_yon = durum.kota[0]
-        eslesen = ([a for a in ilerleme if a[2] == hedef_yon]
-                   or [a for a in havuz if a[2] == hedef_yon])
-        secim = (eslesen or ilerleme or havuz)[0]
+        if ilerleme:
+            # Never jump back merely because the next quota label is sparse.
+            # The direction quota is preferred within the forward candidates;
+            # chronological progression remains the hard boundary.
+            uygun = [a for a in ilerleme if a[2] == hedef_yon]
+            if not uygun:
+                uygun = ilerleme
+            elif len(durum.kota) > 1:
+                # Prefer candidates for which the remaining quota still has a
+                # strictly forward path. If several paths exist, quality is
+                # evaluated only within the first few eligible candidates.
+                path_memo: dict[tuple, bool] = {}
+                feasible = [
+                    a for a in uygun
+                    if _quota_path_exists(
+                        name, kok, after_anchor=a[1],
+                        horizon_index=durum.ufuk_sira + 1,
+                        targets=durum.kota[1:], cache=durum.aday_cache,
+                        memo=path_memo,
+                    )
+                ]
+                if feasible:
+                    uygun = feasible
+        else:
+            # Only the end-of-archive wrap may use an older target window.
+            uygun = [a for a in havuz if a[2] == hedef_yon] or havuz
+        # Keep the chronological progression contract: quality may choose only
+        # among the first few eligible windows, never from an unbounded/random
+        # part of the archive. The score is causal context, not future result.
+        uygun = uygun[:HAREKET_ADAY_PENCERESI] or uygun
+
+        def secim_skoru(aday):
+            # Keep a conservative fallback for old/private test doubles that
+            # expose only the historic (positions, anchor, direction) tuple.
+            context_direction = aday[3] if len(aday) > 3 else "yatay"
+            context_strength = float(aday[4]) if len(aday) > 4 else 0.0
+            quality = float(aday[5]) if len(aday) > 5 else 0.0
+            if hedef_yon == "yatay":
+                # A quota-flat sample is most readable when its already-seen
+                # context is range-like rather than a dead/no-data segment.
+                context_fit = max(
+                    0.0,
+                    1.5 - abs(context_strength - YATAY_HAREKET_HEDEF_ATR),
+                )
+                return (context_fit, quality, -int(aday[0]["1h"]))
+            context_fit = (1.0 if context_direction == hedef_yon else 0.0)
+            return (context_fit, quality, context_strength, -int(aday[0]["1h"]))
+
+        secim = max(uygun, key=secim_skoru)
         # --- durum taahhüdü (yalnız başarıda) ---
         durum.kota.pop(0)
         durum.ufuk_sira += 1
@@ -582,40 +865,15 @@ def g01_bundle_hazirla(soru: Soru, tf: str, answer: dict, tmp: str | Path) -> di
     annotations.write_json(chart_path, chart_document)
     annotations.write_json(annotation_path, annotation_document)
 
-    manifest = {
-        "schema_version": annotations.SCHEMA_VERSION,
-        "symbol": soru.sembol,
-        "timeframe": tf,
-        "files": [
-            "chart.json", "annotations.json", "clean.png", "prediction.png", "result.png",
-        ],
-        "states": {
-            "clean": "base chart only",
-            "prediction": "base chart plus vector annotation layer; result hidden",
-            "result": "base chart plus annotation and measured result layer",
-        },
-        "animation": {
-            "timing_unit": "seconds",
-            "deterministic": True,
-            "coordinate_system": annotations.COORDINATE_SYSTEM,
-            "zoom_pan": "disabled",
-            "recommended_fps": 30,
-            "composite_order": ["base_chart", "annotation_layer", "result_layer"],
-            "range_reveal": "opacity_or_clip_only",
-            "path_reveal": "draw_on_fixed_endpoints",
-            "label_reveal": "fade_after_path",
-        },
-        "data_check": prediction_context.get("data_check"),
-    }
-    manifest_path = target / "manifest.json"
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+    # G01 intentionally has no manifest sidecar. The two JSON contracts are
+    # self-describing and the ZIP is kept to the five files consumed by the
+    # renderer/editor.
+    bundle_files = (
+        "clean.png", "prediction.png", "result.png", "chart.json", "annotations.json",
     )
-
     zip_path = target / f"G01_{soru.sembol}_{tf}.zip"
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in manifest["files"] + ["manifest.json"]:
+        for name in bundle_files:
             archive.write(target / name, arcname=name)
     return {
         "zip": str(zip_path),
@@ -624,7 +882,7 @@ def g01_bundle_hazirla(soru: Soru, tf: str, answer: dict, tmp: str | Path) -> di
         "result": str(result_path),
         "chart": str(chart_path),
         "annotations": str(annotation_path),
-        "manifest": str(manifest_path),
+        "files": list(bundle_files),
         "market_state": prediction_context.get("market_state"),
         "setup_status": prediction_context.get("setup_status"),
         "education_text": prediction_context.get("education_text"),

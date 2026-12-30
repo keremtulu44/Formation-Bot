@@ -11,8 +11,11 @@ prediction.png    the same base candles + deterministic annotations; no result
 result.png        the same transform + revealed future candles + result layer
 chart.json        real OHLCV values, data reference, transform and state sizes
 annotations.json  vector records, timing, ranges and compression QA
-manifest.json     state/file/render contract
 ```
+
+There is intentionally no `manifest.json`: this G01 contract is exactly the
+five files above, and `chart.json` plus `annotations.json` carry the state,
+transform and data checks needed by the renderer.
 
 The bundle is sent to the same private Telegram chat as the existing `/test`
 flow. A failed G01 document delivery does not cancel the measured result or

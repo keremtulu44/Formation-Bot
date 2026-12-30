@@ -317,9 +317,14 @@ def test_g01_bundle_maps_global_result_range_to_local_result_window(question, tm
     )
 
     assert (tmp_path / "result.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    expected_files = {"clean.png", "prediction.png", "result.png", "chart.json",
+                      "annotations.json"}
+    assert bundle["files"] == ["clean.png", "prediction.png", "result.png",
+                                "chart.json", "annotations.json"]
+    assert not (tmp_path / "manifest.json").exists()
     with zipfile.ZipFile(bundle["zip"]) as archive:
-        assert {"clean.png", "prediction.png", "result.png", "chart.json",
-                "annotations.json", "manifest.json"} <= set(archive.namelist())
+        assert set(archive.namelist()) == expected_files
+        assert "manifest.json" not in archive.namelist()
 
 
 def test_result_with_wrong_call_shows_incorrect_badge(tmp_path, monkeypatch):
@@ -513,10 +518,12 @@ def test_candle_count_is_configurable(question, monkeypatch, tmp_path):
 def test_long_cross_timeframe_result_draws_every_future_candle(
         question, monkeypatch, tmp_path):
     """Günlük ufuk saatlik kareye taşınca TÜM gelecek mumları çizilir."""
+    import egitim_grafik
+
     monkeypatch.delenv("EGITIM_GRAFIK_EN", raising=False)
     monkeypatch.delenv("EGITIM_GRAFIK_BOY", raising=False)
     q = question
-    q.tf, q.horizon = "1d", 20
+    q.tf, q.horizon = "1d", 12
     answer = eg.sonuc(q, "yatay")
     p = q.positions["1h"]
     end = int(q.closes["1h"].searchsorted(answer["finish"], side="right") - 1)
@@ -524,7 +531,7 @@ def test_long_cross_timeframe_result_draws_every_future_candle(
         monkeypatch,
         lambda: eg._draw(q, "1h", end, str(tmp_path / "long.png"),
                          result=True, answer=answer))
-    assert meta["mum_sayisi"] > 150
+    assert meta["mum_sayisi"] == egitim_grafik.mum_sayisi() + (end - p)
     assert (meta["genislik"], meta["yukseklik"]) == (1920, 1080)
     assert iz["isaret"] == 1 and iz["dikey"] == []
     _ingilizce_ve_gizli(iz["metinler"])
