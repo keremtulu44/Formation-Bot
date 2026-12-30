@@ -70,7 +70,27 @@ jobs:
         run: python scripts/nitelendirme_envanteri.py --check
 
       - name: Unit testler (pytest)
-        run: python -m pytest -q
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/pytest.log"
+          set +e
+          python -m pytest -q --maxfail=1 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            # Log indirme uç noktası geçici olarak erişilemez olsa bile GitHub
+            # check annotation'ında ilk hatanın bağlamı görünür kalmalı.
+            tail_text=$(tail -120 "$log" | tr '\r\n' ' ' | cut -c1-12000)
+            echo "::error title=pytest failure::${tail_text}"
+            {
+              echo "### pytest failure"
+              echo
+              echo '```text'
+              tail -120 "$log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
         env:
           DATA_DIR: ${{ runner.temp }}/formation-bot-unit-data
           LOG_DIR: ${{ runner.temp }}/formation-bot-unit-logs
@@ -82,6 +102,14 @@ jobs:
           TELEGRAM_WEBHOOK_SECRET: ""
           SUPABASE_URL: ""
           SUPABASE_SERVICE_ROLE_KEY: ""
+
+      - name: Pytest hata logunu yükle
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-failure-${{ github.run_id }}
+          path: ${{ runner.temp }}/pytest.log
+          if-no-files-found: ignore
 
       # Gerçek giriş ve PNG katmanını ağsız örnek seed üzerinde dene. Doktor
       # uyarıda exit 0 döndüğü için PNG ve direnç durumu ayrıca aranır.
