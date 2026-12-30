@@ -316,3 +316,43 @@ def test_ambiguous_result_album_does_not_claim_zero_images():
               "start": 100.0, "end": 100.0, "diff": 0.0, "atr": 2.0}
     text = eg._sonuc_metni(result, None)
     assert "belirsiz" in text and "0/4" not in text
+
+
+def test_session_job_logs_each_stage(monkeypatch, caplog):
+    """Render'da sessiz bekleme yaşanmasın: her aşama süreyle loglanır.
+
+    "⏳ geldi, görseller 20-30 dk gelmedi" vakasında hangi aşamanın
+    (soru seçimi / temiz albüm / motor ön hesabı / analiz albümü)
+    yavaşladığı logdan okunabilmeli.
+    """
+    import logging
+
+    import transport.telegram as tg
+
+    question = SimpleNamespace(sembol="ASTOR", code="ABC123", tf=None, horizon=None)
+    session, messages = eg.Session(), []
+    _inline_jobs(session, monkeypatch)
+    monkeypatch.setattr(eg, "soru_sec", lambda _: question)
+    albumer = iter([
+        (["a", "b", "c", "d"], ["1s", "2s", "4s", "1g"]),
+        (["e", "f", "g", "h"], ["1s-a", "2s-a", "4s-a", "1g-a"]),
+    ])
+    monkeypatch.setattr(eg, "album_hazirla", lambda *a, **k: next(albumer))
+    monkeypatch.setattr(eg, "_motor_on_basla", lambda _q: lambda: None)
+    monkeypatch.setattr(tg, "medya_grubu_gonder", lambda *a, **k: (True, ""))
+    notifier = SimpleNamespace(chat_id="123", send_to_chat=lambda text, _: messages.append(text) or True)
+
+    with caplog.at_level(logging.INFO, logger=eg.log.name):
+        session.yeni("ASTOR", notifier).baslat()
+
+    assert session.current is question
+    for isaret in (
+        "Eğitim sorusu seçildi",
+        "Eğitim temiz albümü hazır",
+        "Eğitim temiz albümü gönderildi",
+        "Eğitim motor ön hesabı bitti",
+        "Eğitim analiz albümü hazır",
+        "Eğitim analiz albümü gönderildi",
+        "Eğitim sorusu tamamlandı",
+    ):
+        assert isaret in caplog.text, isaret

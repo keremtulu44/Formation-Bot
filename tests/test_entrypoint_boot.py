@@ -316,3 +316,16 @@ class Ticker:
     assert "İLK YÜKLEME [1/1] ASTOR" in output
     assert "ASTOR: 120 GÜNLÜK mum çekildi" in output
     assert "Bot durdu" in output and "Traceback" not in output
+
+
+def test_komut_katmani_telafi_gonderimlerinden_once_kurulur():
+    """Uyanışta ilk kayıtlı işleyici gecikmesin (Render Free /webhook 503'leri).
+
+    Kaynak sırası sözleşmesi: `_telegram_komut_katmanini_kur` çağrısı,
+    kaçırılan digest telafisinden ve acil kuyruk açılış boşaltmasından
+    önce gelmeli; ikisi de yalnız notifier ister ve preload'dan önce koşar.
+    """
+    kaynak = (_KOK / "bot" / "app.py").read_text(encoding="utf-8")
+    kurulum = kaynak.index("_telegram_komut_katmanini_kur(notifier)")
+    assert kurulum < kaynak.index("_pkg._kacirilan_digest_ozeti(notifier")
+    assert kurulum < kaynak.index("_pkg._acil_kuyruk_acilista_isle(")

@@ -318,3 +318,103 @@ def test_sicak_tur_ust_siniri(tmp_path):
     gecen = time.perf_counter() - t0
     # Ölçüm (2 çekirdek, sıcak): surec ~2.0s, yok ~4.5s. Pay geniş:
     assert gecen < 20, f"sıcak tur beklenenden yavaş: {gecen:.1f}s"
+
+
+# --------------------------------------------------------------------------- #
+# 6. Süreç havuzu zaman aşımları: askıda işçi soruyu sessizce bekletmemeli
+# --------------------------------------------------------------------------- #
+
+
+class _AskidaFuture:
+    """result(timeout=...) her zaman TimeoutError fırlatan sahte future."""
+
+    def __init__(self, kayit):
+        self._kayit = kayit
+        self.iptal_edildi = False
+
+    def result(self, timeout=None):
+        self._kayit.append(timeout)
+        raise TimeoutError("işçi askıda")
+
+    def cancel(self):
+        self.iptal_edildi = True
+        return True
+
+    def add_done_callback(self, islev):
+        islev(self)
+
+
+class _SahteHavuz:
+    def __init__(self):
+        self.zaman_asimlari = []
+
+    def submit(self, _islev, *_args):
+        return _AskidaFuture(self.zaman_asimlari)
+
+
+def test_album_surec_zaman_asimi_kareyi_seriden_uretir(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("EGITIM_PARALEL", "surec")
+    monkeypatch.setattr(eg, "ALBUM_TF_SUREC_SINIRI_SN", 7)
+    havuz = _SahteHavuz()
+    monkeypatch.setattr(eg, "_HAVUZ", havuz)
+
+    cizilen = []
+    monkeypatch.setattr(eg, "_draw", lambda soru, tf, end, path, **kw: cizilen.append(tf) or None)
+    q = SimpleNamespace(
+        sembol="ASTOR",
+        positions={tf: 10 for tf in eg.TFS},
+        snapshots={},
+    )
+
+    paths, captions = eg.album_hazirla(q, tmp_path)
+
+    # Her TF havuzda zaman aşımına uğradı, kareler seriden üretildi.
+    assert havuz.zaman_asimlari == [7] * len(eg.TFS)
+    assert cizilen == list(eg.TFS)
+    assert paths == [str(tmp_path / (tf + ".png")) for tf in eg.TFS]
+    assert len(captions) == len(eg.TFS)
+
+
+def test_motor_on_basla_zaman_asimi_katili_dusurmez(monkeypatch):
+    monkeypatch.setenv("EGITIM_PARALEL", "surec")
+    monkeypatch.setattr(eg, "MOTOR_ON_SUREC_SINIRI_SN", 9)
+    havuz = _SahteHavuz()
+    monkeypatch.setattr(eg, "_HAVUZ", havuz)
+
+    katil = eg._motor_on_basla(object())
+    katil()  # raise etmemeli: domain albümü seriden hesaplar
+
+    assert havuz.zaman_asimlari == [9] * len(eg.TFS)
+
+
+def test_havuz_isci_sayisi_bellege_gore_sinirlanir(monkeypatch):
+    # 4 işçi yalnız ≥2 GiB boş bellekte; dar kutuda OOM riskine karşı 1-2.
+    for bos, beklenen in (
+        (3 * 1024 ** 3, len(eg.TFS)),
+        (1024 ** 3, 2),
+        (256 * 1024 ** 2, 1),
+        (0, len(eg.TFS)),  # ölçüm yoksa tam kadro (yerel yol)
+    ):
+        monkeypatch.setattr(eg, "_bos_bellek", lambda bos=bos: bos)
+        assert eg._havuz_isci_sayisi() == beklenen
+
+
+def test_motor_on_basla_seri_zaman_asimi_katili_dusurmez(monkeypatch):
+    # Seri modda da katil() askıda motor thread'ini sonsuza dek beklemesin.
+    monkeypatch.setenv("EGITIM_PARALEL", "yok")
+    monkeypatch.setattr(eg, "MOTOR_ON_SUREC_SINIRI_SN", 0.2)
+    birak = threading.Event()
+
+    def takilan(_soru):
+        birak.wait(30)
+
+    monkeypatch.setattr(eg, "_motor_on_hesap", takilan)
+    katil = eg._motor_on_basla(object())
+    try:
+        baslangic = time.monotonic()
+        katil()  # ~0.2 sn bekleyip dönmeli; raise etmemeli
+        assert time.monotonic() - baslangic < 10
+    finally:
+        birak.set()
