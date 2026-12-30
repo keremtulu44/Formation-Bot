@@ -1,9 +1,108 @@
 # Deploy: kararlar, dersler ve tarihli kanıtlar
 
-**Birleştirme: 12 Aralık 2026.** Bu belge güncel canlı servis sağlığı raporu değildir.
-Önce aşağıdaki kararları okuyun. Eski koşu sayıları, dal/PR/CI bilgileri ve o gün
-uygulanan yamalar gerektiğinde Git geçmişinden sorgulanır. Dokuz ayrı
-raporun yerine tek giriş vardır; yeni dış servis sorgusu veya deploy yapılmadı.
+**Güncel denetim kaydı: 30 Aralık 2026, dal `arena/4c13b543-formation-bot`.**
+Aşağıdaki ilk bölüm bu dalın son doğrulamasıdır; sonraki bölümler tarihsel
+kayıtlardır. Bu belge canlı Render servisinin yerine geçmez: gerçek servis URL'si,
+Dashboard ayarları ve secret değerleri bu sandbox'tan okunmadı.
+
+**Birleştirme: 12 Aralık 2026.** Eski koşu sayıları, dal/PR/CI bilgileri ve o gün
+uygulanan yamalar gerektiğinde Git geçmişinden sorgulanır. Dokuz ayrı raporun
+yerine tek giriş vardır.
+
+## Güncel deploy zinciri denetimi — kaynak `22c7c45`, CI `52801317442`
+
+**Karar: yerel ve CI deploy sözleşmesi geçti; canlı deploy/servis kabulü hâlâ
+kanıtlanmadı.** Çalışma dalı temizdir ve `22c7c45` (`test: isolate installer call
+contract from CI version gate`) `origin/arena/4c13b543-formation-bot` dalına
+push edilmiştir. GitHub Actions `52801317442` aynı SHA üzerinde **success**
+sonucuyla tamamlandı (`20m50s`). Başarılı adımların tamamı:
+
+- Python `.python-version` parity (`3.12`), deploy installer, kurulu sürümler;
+- Ruff, yerel import haritası ve dosya/küme envanteri;
+- `pytest` unit kapısı;
+- çevrimdışı deploy doktoru + grafik;
+- zamanlama/ölü formasyon regresyonu;
+- dört bağımsız formasyon scripti;
+- gerçek entrypoint HTTP smoke (`/health`, `/ready`, kapalı `/test`/webhook).
+
+### CI'da bulunan hata ve düzeltme
+
+`52783783219` önce unit test adımında kırmızıydı. Log indirme ucu sandbox ağında
+EOF verdiği için workflow'a tanı koyan annotation/summary kapısı eklendi
+(`511aad8`). Sonraki koşuda gerçek hata görünür oldu:
+
+```text
+tests/test_deploy_workflows.py::test_live_installer_order_and_failure_propagation[-4]
+AssertionError: assert 5 == 4
+calls = ['-', '-m pip install pip==26.2 setuptools==84.1.0',
+         '-m pip install -r requirements-deploy.txt', '-m pip check', '-']
+```
+
+Neden: CI'nin `CI=true` ortamı installer'ın gerçek Python major/minor kapısını
+çalıştırıyordu; sahte `python` kullanan çağrı-sırası testi bu ek `python -`
+çağrısını hesaba katmıyordu. `22c7c45`, testin CI/Render sürüm kapısını ayrı
+sınanan politika testlerine bırakıp çağrı-sırası testinde CI bayraklarını
+izole eder. Gerçek CI strict Python kapısı yine çalışır ve yeşildir.
+
+Ayrıca `d077868` ile `/ai` `is_ai_configured()` kontrolü paylaşımlı HTTP
+transport kurmaktan ayrıldı; konfigürasyon kapısı artık cooldown/transport yaşam
+döngüsüne bağlı değildir. Bu regresyon için test eklendi ve hedefli AI/deploy
+testleri geçti.
+
+### Gerçek kabuk ve yerel sonuçlar
+
+Aşağıdaki komutlar gerçek shell'de çalıştırıldı; secret/Telegram/Supabase isteği
+yapılmadı:
+
+```text
+.env.example dışında .env yok
+.venv/bin/ruff check .                         -> All checks passed!
+python scripts/dosya_haritasi.py --check       -> 709 Python dosyası · 2533 yerel import bağı
+python scripts/nitelendirme_envanteri.py --check -> Envanter doğrulandı.
+/tmp/formation-bot-deploy-venv/bin/python -m pip check -> No broken requirements found.
+/tmp/formation-bot-deploy-venv/bin/python -m compileall -q . -> exit 0
+```
+
+Temiz deploy venv'inde import smoke da geçti:
+
+```text
+mcp: import ok (n/a)
+uvicorn: import ok (0.41.0)
+numpy: import ok (1.26.4)
+pandas: import ok (2.2.2)
+yfinance: import ok (1.7.0)
+matplotlib: import ok (3.11.2)
+```
+
+Bağımsız regresyon scriptlerinin her biri ayrı shell sürecinde **exit 0** döndü:
+
+```text
+tests/test_triangle.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/test_breakout.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/test_flag.py    -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/test_pennant.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+```
+
+Önceki yerel deploy kanıtları da korundu: hedefli deploy/operasyon suite'i
+`240 passed in 48.92s`, `tests/test_tarama_zamani.py` `102/102`, offline doktor
+`92 tamam · 13 uyarı · 0 hata`; AKBNK 4h PNG üretildi, stabil direnç çizildi ve
+fotoğraf gönderilmedi. HTTP smoke'ta `/health` ve `/health?ka=1` 200/status=ok,
+smoke-only `/ready` 503 (`startup_complete=false` beklenen), kapalı `/test` ve
+secret'sız webhook 404 döndü. Bilinmeyen yol da 404'tür.
+
+### Bu denetimin dışında kalan canlı kanıtlar
+
+- Render Dashboard'da mevcut servis branch/build/start/instance/shutdown/mount
+  ayarlarının salt-okunur kontrolü;
+- Render'ın başarılı deploy SHA'sının `/health` commit'i ve `/ready` ile eşleşmesi;
+- `RENDER_DEPLOY_HOOK`, `RENDER_HEALTH_URL` ve gerçek secret/variable varlığı;
+- Telegram gerçek mesaj/webhook teslimi;
+- Supabase gerçek bağlantı, yazma/okuma ve RLS/ACL doğrulaması;
+- persistent disk üzerinde restart/redeploy/restore deneyi.
+
+Bu nedenle sonuç **"CI + yerel sözleşme geçti"**, **"canlı deploy başarılı"**
+değildir. Canlı kabul için aynı SHA üzerinde Render deploy logu, `/health` commit'i,
+`/ready` 200 ve izinli Telegram/Supabase kanıtı ayrıca toplanmalıdır.
 
 ## Bash ile manuel deploy provası — kaynak `dfefdf1`
 
