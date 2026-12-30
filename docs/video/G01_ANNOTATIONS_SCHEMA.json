@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "formation-bot://g01/annotations.schema.json",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "symbol",
+    "timeframe",
+    "coordinate_system",
+    "transform",
+    "annotations",
+    "prediction",
+    "result"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "g01.annotations.v1"
+    },
+    "symbol": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeframe": {
+      "type": "string",
+      "enum": [
+        "1h",
+        "2h",
+        "4h",
+        "1d"
+      ]
+    },
+    "coordinate_system": {
+      "const": "normalized_top_left"
+    },
+    "transform": {
+      "$ref": "#/$defs/transform"
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    },
+    "prediction": {
+      "$ref": "#/$defs/state"
+    },
+    "result": {
+      "$ref": "#/$defs/state"
+    }
+  },
+  "$defs": {
+    "transform": {
+      "type": "object",
+      "required": [
+        "coordinate_system",
+        "reference_size",
+        "candle_count",
+        "x",
+        "price",
+        "plot_area"
+      ],
+      "properties": {
+        "coordinate_system": {
+          "const": "normalized_top_left"
+        },
+        "reference_size": {
+          "type": "object",
+          "required": [
+            "width",
+            "height"
+          ]
+        },
+        "candle_count": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "x": {
+          "type": "object",
+          "required": [
+            "min",
+            "max"
+          ]
+        },
+        "price": {
+          "type": "object",
+          "required": [
+            "min",
+            "max"
+          ]
+        },
+        "plot_area": {
+          "type": "object",
+          "required": [
+            "x",
+            "y",
+            "width",
+            "height"
+          ]
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": [
+        "annotations",
+        "result_hidden"
+      ],
+      "properties": {
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/annotation"
+          }
+        },
+        "result_hidden": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "label",
+        "start_candle",
+        "end_candle",
+        "upper_price",
+        "lower_price",
+        "color",
+        "label_position",
+        "reveal_at",
+        "duration",
+        "easing"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "break_of_structure",
+            "change_of_character",
+            "fair_value_gap",
+            "order_block",
+            "result_range",
+            "support_resistance_range",
+            "trendline",
+            "triangle",
+            "wedge"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "start_candle": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_candle": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "upper_price": {
+          "type": "number"
+        },
+        "lower_price": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        },
+        "label_position": {
+          "type": "object",
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "reveal_at": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0
+        },
+        "easing": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

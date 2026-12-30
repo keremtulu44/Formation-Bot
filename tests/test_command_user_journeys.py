@@ -50,6 +50,7 @@ class _UserInbox:
         self.condition = threading.Condition()
         self.messages = []
         self.albums = []
+        self.documents = []
 
     def send_to_chat(self, text, chat_id):
         with self.condition:
@@ -64,6 +65,15 @@ class _UserInbox:
         return _Response()
 
     def multipart(self, method, token, fields, files, timeout=20):
+        if method == "sendDocument":
+            assert token == self.token and str(fields["chat_id"]) == DM
+            name, payload, content_type = files["document"]
+            assert name.endswith(".zip") and payload.startswith(b"PK")
+            assert content_type == "application/zip"
+            with self.condition:
+                self.documents.append((name, payload))
+                self.condition.notify_all()
+            return _Response()
         assert method == "sendMediaGroup"
         assert token == self.token and str(fields["chat_id"]) == DM
         media = json.loads(fields["media"])
@@ -163,6 +173,7 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
         reply = send(f"{guess} {question.code}")
         assert reply and "Sonuç hazırlanıyor" in reply
         inbox.wait_for(lambda: len(inbox.albums) == index * 3 + 3
+                       and len(inbox.documents) >= index + 1
                        and len(inbox.messages) >= index * 2 + 2)
         result_message = " ".join(inbox.messages[-1][1].split())
         assert f"Tahmin: {guess} · Sonuç: {result['direction']}" in result_message
@@ -183,6 +194,7 @@ def test_test_komutu_butun_adimlar_ve_dort_tf_gercek_cizim(monkeypatch, tmp_path
     assert all(chat == DM for chat, _ in inbox.messages)
     # Tur başına 3 albüm (temiz soru + analizli soru + sonuç) × 4 tur.
     assert len(inbox.albums) == 12 and len(inbox.messages) == 8
+    assert len(inbox.documents) == 4
     assert listener._sayac["hata"] == 0
 
 

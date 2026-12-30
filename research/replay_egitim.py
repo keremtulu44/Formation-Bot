@@ -6,6 +6,7 @@ analiz (4 TF, stabil yok) iki albüm, sonuç tek temiz albümdür.
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -15,9 +16,11 @@ import secrets
 import sys
 import tempfile
 import threading
+import zipfile
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Mapping
 
 import numpy as np
 import pandas as pd
@@ -413,6 +416,158 @@ def _draw(soru: Soru, tf: str, end: int, path: str, *, result: bool = False,
     return meta
 
 
+def g01_bundle_hazirla(soru: Soru, tf: str, answer: dict, tmp: str | Path) -> dict:
+    """Create the three-state, animation-ready G01 bundle for one selected TF.
+
+    The existing four-TF quiz albums continue to use :func:`album_hazirla`.
+    This opt-in bundle is produced only after the user answers, so it can carry
+    the full selected-TF data while the prediction PNG itself still contains no
+    future candles or result label.
+    """
+    if tf not in TFS:
+        raise ValueError(f"G01 için geçersiz zaman dilimi: {tf}")
+    if not isinstance(answer, dict):
+        raise ValueError("G01 gerçek sonuç sözlüğü olmadan üretilemez")
+    p = int(soru.positions[tf])
+    end = int(soru.closes[tf].searchsorted(answer["finish"], side="right") - 1)
+    if end <= p or end >= len(soru.frames[tf]):
+        raise ValueError("G01 sonuç penceresi geçersiz veya gelecek veri eksik")
+
+    import egitim_annotations as annotations
+    import egitim_grafik
+
+    common = {
+        "kare_mum": egitim_grafik.mum_sayisi(),
+        "formasyon_tara": False,
+        "stabil": False,
+    }
+    # One causal snapshot is shared by all three states. The result snapshot
+    # adds only measured closed future candles and is used solely to size the
+    # common transform; clean/prediction still render only the base candles.
+    base = _soru_goruntusu(soru, tf, motorlar=True, **common)
+    result_snapshot = _sonuc_goruntusu(soru, tf, end, **common)
+    width, height = egitim_grafik._boyut()
+    volume_enabled = egitim_grafik._bayrak("EGITIM_GRAFIK_HACIM", False)
+    transform = annotations.build_chart_transform(
+        result_snapshot, width=width, height=height,
+        candle_count=len(result_snapshot.get("zamanlar") or []),
+        volume_enabled=volume_enabled,
+    )
+    prediction_records, prediction_context = annotations.build_annotations(
+        base, transform, stage="prediction", derive_ranges=True,
+    )
+    answer_for_layer = dict(answer)
+    answer_for_layer.update({"start_candle": p, "end_candle": end})
+    result_records, result_context = annotations.build_annotations(
+        base, transform, stage="result", answer=answer_for_layer,
+        start_candle=p, end_candle=end, derive_ranges=True,
+    )
+
+    target = Path(tmp)
+    target.mkdir(parents=True, exist_ok=True)
+    clean_path = target / "clean.png"
+    prediction_path = target / "prediction.png"
+    result_path = target / "result.png"
+    chart_path = target / "chart.json"
+    annotation_path = target / "annotations.json"
+
+    egitim_grafik.kare_ciz(
+        base, tf, cikti=str(clean_path), asama="soru", domain=False,
+        transform=transform, annotations=[],
+    )
+    egitim_grafik.kare_ciz(
+        base, tf, cikti=str(prediction_path), asama="soru", domain=False,
+        transform=transform, annotations=prediction_records,
+    )
+    egitim_grafik.kare_ciz(
+        result_snapshot, tf, cikti=str(result_path), asama="sonuc", answer=answer,
+        transform=transform, annotations=prediction_records,
+        result_annotations=[item for item in result_records if item.get("layer") == "result"],
+        render_result_layer=True,
+    )
+
+    chart_document = annotations.build_chart_document(
+        result_snapshot, symbol=soru.sembol, timeframe=tf, transform=transform,
+        states={
+            "clean": {"candle_count": len(base.get("zamanlar") or []),
+                      "annotation_layer": False, "result_layer": False},
+            "prediction": {"candle_count": len(base.get("zamanlar") or []),
+                           "annotation_layer": True, "result_layer": False},
+            "result": {"candle_count": len(result_snapshot.get("zamanlar") or []),
+                       "annotation_layer": True, "result_layer": True},
+        },
+        # /test keeps the quiz's historical date-hiding policy. Candle OHLCV
+        # remains real and complete; the data reference states why timestamps
+        # are absent from this user-facing bundle.
+        include_timestamps=False,
+    )
+    result_info = {
+        "prediction": answer.get("tahmin"),
+        "actual": answer.get("direction"),
+        "correct": bool(answer.get("tahmin") == answer.get("direction")),
+        "start_candle": p,
+        "end_candle": end,
+        "result_visible_only_in": "result",
+    }
+    annotation_document = annotations.build_annotations_document(
+        symbol=soru.sembol, timeframe=tf, transform=transform,
+        prediction=prediction_records, prediction_context=prediction_context,
+        result=result_records, result_context=result_context,
+        result_info=result_info,
+    )
+    annotations.write_json(chart_path, chart_document)
+    annotations.write_json(annotation_path, annotation_document)
+
+    manifest = {
+        "schema_version": annotations.SCHEMA_VERSION,
+        "symbol": soru.sembol,
+        "timeframe": tf,
+        "files": [
+            "chart.json", "annotations.json", "clean.png", "prediction.png", "result.png",
+        ],
+        "states": {
+            "clean": "base chart only",
+            "prediction": "base chart plus vector annotation layer; result hidden",
+            "result": "base chart plus annotation and measured result layer",
+        },
+        "animation": {
+            "timing_unit": "seconds",
+            "deterministic": True,
+            "coordinate_system": annotations.COORDINATE_SYSTEM,
+            "zoom_pan": "disabled",
+            "recommended_fps": 30,
+            "composite_order": ["base_chart", "annotation_layer", "result_layer"],
+            "range_reveal": "opacity_or_clip_only",
+            "path_reveal": "draw_on_fixed_endpoints",
+            "label_reveal": "fade_after_path",
+        },
+        "data_check": prediction_context.get("data_check"),
+    }
+    manifest_path = target / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    zip_path = target / f"G01_{soru.sembol}_{tf}.zip"
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in manifest["files"] + ["manifest.json"]:
+            archive.write(target / name, arcname=name)
+    return {
+        "zip": str(zip_path),
+        "clean": str(clean_path),
+        "prediction": str(prediction_path),
+        "result": str(result_path),
+        "chart": str(chart_path),
+        "annotations": str(annotation_path),
+        "manifest": str(manifest_path),
+        "market_state": prediction_context.get("market_state"),
+        "setup_status": prediction_context.get("setup_status"),
+        "education_text": prediction_context.get("education_text"),
+        "data_check": prediction_context.get("data_check"),
+    }
+
+
 _PARALEL_KILIT = threading.Lock()
 _HAVUZ_IS_KILIT = threading.RLock()
 _HAVUZ_FUTURES_LOCK = threading.Lock()
@@ -801,7 +956,9 @@ def _album_gonder(paths, captions, notifier, halen_gecerli) -> int | None:
     return sent
 
 
-def _sonuc_metni(result: dict, delivered: int | None) -> str:
+def _sonuc_metni(result: dict, delivered: int | None, *,
+                 bundle_delivered: bool | None = None,
+                 bundle_info: Mapping[str, Any] | None = None) -> str:
     from reporting.format import sayi, tf_kisa
 
     def signed(value, decimals):
@@ -818,6 +975,14 @@ def _sonuc_metni(result: dict, delivered: int | None) -> str:
         lines.append("⚠️ Sonuç albümünün teslimi belirsiz; çift gönderimi önlemek için tekrar denenmedi.")
     elif delivered < len(TFS):
         lines.append(f"⚠️ Sonuç görsellerinden {delivered}/{len(TFS)} tanesinin teslimi doğrulandı.")
+    if bundle_delivered is True:
+        lines.append("🎬 G01 video paketi gönderildi: clean/prediction/result PNG + chart.json + annotations.json.")
+    elif bundle_delivered is False:
+        lines.append("⚠️ G01 video paketi oluşturulamadı veya Telegram'a teslim edilemedi; sonuç albümü gönderildi.")
+    if bundle_info and bundle_info.get("education_text"):
+        lines.append("")
+        lines.append(str(bundle_info["education_text"]))
+        lines.append("Educational chart reading only; not a personal trading recommendation.")
     lines.append("Yeni soru: /test")
     return "\n".join(lines)
 
@@ -1015,16 +1180,46 @@ class Session:
 
         def job():
             sent_count = 0
+            bundle_delivered: bool | None = None
+            bundle_info: dict[str, Any] | None = None
             try:
                 with tempfile.TemporaryDirectory(prefix="replay_egitim_") as tmp:
                     paths, captions = album_hazirla(q, tmp, answer=result)
                     sent_count = _album_gonder(paths, captions, notifier, gecerli)
+                    # The legacy four-TF result album is unchanged. G01 is an
+                    # additional selected-TF ZIP document, sent only after the
+                    # measured result exists; no result can leak into prediction.
+                    if gecerli():
+                        try:
+                            bundle_info = g01_bundle_hazirla(q, result["tf"], result, tmp)
+                            from transport.telegram import belge_gonder
+
+                            ok, detail = belge_gonder(
+                                bundle_info["zip"], notifier=notifier,
+                                caption=(
+                                    f"G01 video package · {q.sembol} · "
+                                    f"{result['tf'].upper()} · clean/prediction/result + JSON"
+                                ),
+                            )
+                            bundle_delivered = bool(ok)
+                            if not ok:
+                                log.warning("G01 paketi Telegram'a gönderilemedi: %s", detail)
+                        except Exception:  # noqa: BLE001 - bundle is additive to the result
+                            bundle_delivered = False
+                            log.exception("G01 video paketi hazırlanamadı")
             except Exception:  # noqa: BLE001 - sayısal sonucu grafik hatası gizlemesin
                 log.exception("Eğitim sonuç grafikleri hazırlanamadı")
             finally:
                 try:
                     if gecerli():
-                        notifier.send_to_chat(_sonuc_metni(result, sent_count), notifier.chat_id)
+                        notifier.send_to_chat(
+                            _sonuc_metni(
+                                result, sent_count,
+                                bundle_delivered=bundle_delivered,
+                                bundle_info=bundle_info,
+                            ),
+                            notifier.chat_id,
+                        )
                 except Exception:  # noqa: BLE001 - ağ hatası sonraki işi kilitlemesin
                     log.warning("Eğitim sonuç metni gönderilemedi.")
                 finally:
