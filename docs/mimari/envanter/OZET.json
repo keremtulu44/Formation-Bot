@@ -2,6 +2,10 @@
   "kume_sayisi": 89,
   "eslesmeyen_dosyalar": [],
   "kok_inceleme_kuyrugu": [
+    "docs/video/G01_ANNOTATIONS_EXAMPLE.json",
+    "docs/video/G01_ANNOTATIONS_SCHEMA.json",
+    "docs/video/G01_RENDER_GUIDE.md",
+    "egitim_annotations.py",
     "egitim_grafik.py",
     "operations/__init__.py",
     "operations/doctor/__init__.py",
@@ -12,19 +16,19 @@
     "operations/runtime_restore_drill.py",
     "operations/runtime_snapshot.py"
   ],
-  "semantik_onay_bekleyen": 1866,
+  "semantik_onay_bekleyen": 1872,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 1866,
+  "dosya_sayisi": 1872,
   "roller": {
     "arac_betigi": 86,
-    "arastirma_kanit_veya_fixture": 235,
+    "arastirma_kanit_veya_fixture": 237,
     "arastirma_kodu": 91,
     "ayar_kaynak_veya_diger": 33,
-    "belge": 131,
+    "belge": 132,
     "seed_veri": 28,
     "tarihsel_veri": 723,
-    "test": 292,
-    "uygulama_kodu_adayi": 247
+    "test": 294,
+    "uygulama_kodu_adayi": 248
   },
   "ayni_icerik_gruplari": [
     [

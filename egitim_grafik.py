@@ -280,21 +280,114 @@ def _hacim_paneli(fig, rect, hacim, acilis, kapanis, olcek: float) -> None:
     return ax
 
 
+# --- G01 annotation katmanı --------------------------------------------------
+
+def _annotationlari_ciz(ax, records: Sequence[Mapping[str, Any]], transform: Any,
+                        aralik: float, olcek: float, *, result_layer: bool = False) -> int:
+    """Draw already validated vector records; never inspect an existing PNG."""
+    from matplotlib.patches import Polygon, Rectangle
+    from matplotlib.colors import to_rgba
+
+    drawn = 0
+    for record in records or ():
+        try:
+            annotation_type = str(record.get("type") or "")
+            start = int(record["start_candle"])
+            end = int(record["end_candle"])
+            upper = float(record["upper_price"])
+            lower = float(record["lower_price"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not all(_gecerli(v) for v in (start, end, upper, lower)):
+            continue
+        if end < start:
+            start, end = end, start
+        upper, lower = max(upper, lower), min(upper, lower)
+        color = str(record.get("color") or METIN)
+        is_result = result_layer or annotation_type == "result_range"
+        alpha = 0.20 if is_result else 0.12
+        gid = f"g01-annotation-{annotation_type}"
+        x0 = max(-0.45, start - 0.45)
+        x1 = min(float(getattr(transform, "candle_count", end + 1)) - 0.25, end + 0.45)
+        if annotation_type in {"trendline", "break_of_structure", "change_of_character"} \
+                or upper == lower:
+            ax.plot([start, end], [upper, lower], color=color, alpha=0.82,
+                    linewidth=1.05 * olcek, linestyle=(0, (4, 3))
+                    if annotation_type in {"break_of_structure", "change_of_character"}
+                    else "-", zorder=5, gid=gid)
+        elif annotation_type in {"triangle", "wedge"}:
+            # A custom triangle/wedge may provide exact points. If it does not,
+            # its validated bounds are drawn as a fixed range, never guessed.
+            points = ((record.get("geometry") or {}).get("data") or {}).get("points") or []
+            if len(points) >= 3:
+                xy = []
+                for point in points:
+                    try:
+                        xy.append((float(point["candle"]), float(point["price"])))
+                    except (KeyError, TypeError, ValueError):
+                        xy = []
+                        break
+                if len(xy) >= 3:
+                    ax.add_patch(Polygon(xy, closed=False, fill=False, edgecolor=color,
+                                         linewidth=1.05 * olcek, zorder=5, gid=gid))
+                else:
+                    ax.add_patch(Rectangle((x0, lower), max(0.2, x1 - x0),
+                                           max(1e-12, upper - lower), fill=False,
+                                           edgecolor=color, linewidth=1.0 * olcek,
+                                           zorder=5, gid=gid))
+            else:
+                ax.add_patch(Rectangle((x0, lower), max(0.2, x1 - x0),
+                                       max(1e-12, upper - lower), fill=False,
+                                       edgecolor=color, linewidth=1.0 * olcek,
+                                       zorder=5, gid=gid))
+        else:
+            ax.add_patch(Rectangle(
+                (x0, lower), max(0.2, x1 - x0), max(1e-12, upper - lower),
+                facecolor=to_rgba(color, alpha), edgecolor=to_rgba(color, 0.82),
+                linewidth=(1.15 if is_result else 0.95) * olcek,
+                linestyle="--" if annotation_type == "fair_value_gap" else "-",
+                zorder=2 if not is_result else 6, gid=gid,
+            ))
+        if record.get("label"):
+            position = record.get("label_position") or {}
+            try:
+                data_point = transform.normalized_to_data(position["x"], position["y"])
+                label_x, label_y = data_point["candle"], data_point["price"]
+            except (KeyError, TypeError, ValueError):
+                label_x, label_y = end, upper
+            ax.text(label_x, label_y, str(record["label"]), color=color,
+                    alpha=0.95, fontsize=8.5 * olcek, ha="right", va="bottom",
+                    zorder=8, gid=f"{gid}-label")
+        drawn += 1
+    return drawn
+
+
 # --- ana çizim --------------------------------------------------------------
 
 def kare_ciz(goruntu: Mapping[str, Any], tf: str, *, cikti: str,
              asama: str = "soru", domain: bool = False,
-             answer: Optional[Mapping[str, Any]] = None) -> tuple[Optional[str], dict]:
+             answer: Optional[Mapping[str, Any]] = None,
+             transform: Any = None,
+             annotations: Optional[Sequence[Mapping[str, Any]]] = None,
+             result_annotations: Optional[Sequence[Mapping[str, Any]]] = None,
+             render_result_layer: bool = False) -> tuple[Optional[str], dict]:
     """Test modu karesini üretir. `(yol, meta)`; çizim reddedilirse `(None, meta)`.
 
     `asama`: "soru" (tahmin öncesi) | "sonuc" (gelecek mumlar açıldı).
     `domain`: yalnız soru aşamasında True — OB/FVG + BOS/CHoCH katmanı.
     `answer`: sonuç aşamasında `replay_egitim.sonuc()` çıktısı (badge metinleri).
+    `transform` ve `annotations` verildiğinde G01 katman sözleşmesi kullanılır;
+    eski çağrılar için bunlar boş bırakıldığında tarihsel çizim yolu aynen korunur.
     """
     bas = time.time()
     uyari: list[str] = []
     try:
-        return _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari)
+        return _kare_ciz(
+            goruntu, tf, cikti, asama, domain, answer, bas, uyari,
+            transform=transform, annotations=annotations,
+            result_annotations=result_annotations,
+            render_result_layer=render_result_layer,
+        )
     except Exception as hata:  # noqa: BLE001 - tek kare hatası akışı düşürmez
         log.warning("egitim_grafik: kare çizilemedi (%s)", hata, exc_info=True)
         return None, {"hata": type(hata).__name__, "uyarilar": uyari + [str(hata)]}
@@ -332,7 +425,9 @@ def _matplotlib_hazirla() -> None:
         _HAZIRLIK_BITTI = True
 
 
-def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
+def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari, *,
+              transform=None, annotations=None, result_annotations=None,
+              render_result_layer=False):
     os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl_egitim")
     _matplotlib_hazirla()
     import matplotlib
@@ -360,22 +455,51 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
         hi = lo + max(abs(lo) * 0.001, 1e-9)
     aralik = hi - lo
     pad = aralik * 0.08
-    ymin, ymax = lo - pad, hi + pad
 
-    en, bo = _boyut()
+    # G01 callers pass one transform built from the complete result candle set.
+    # That is the invariant which keeps common candles in the same place when
+    # clean/prediction/result are rendered separately. Legacy callers retain the
+    # historical per-image bounds below.
+    chart_transform = None
+    if transform is not None:
+        from egitim_annotations import ChartTransform
+
+        chart_transform = transform if isinstance(transform, ChartTransform) \
+            else ChartTransform.from_mapping(transform)
+        en, bo = chart_transform.reference_width, chart_transform.reference_height
+        ymin, ymax = chart_transform.price_min, chart_transform.price_max
+        aralik = ymax - ymin
+        pad = aralik * 0.08
+        total_candles = chart_transform.candle_count
+    else:
+        en, bo = _boyut()
+        ymin, ymax = lo - pad, hi + pad
+        total_candles = n
+
     olcek = bo / 1080.0
-    hacim_acik = _bayrak("EGITIM_GRAFIK_HACIM", False)
+    hacim_acik = chart_transform.volume_enabled if chart_transform is not None \
+        else _bayrak("EGITIM_GRAFIK_HACIM", False)
     tarih_acik = _bayrak("EGITIM_GRAFIK_TARIH", True)
     olay_acik = _bayrak("EGITIM_GRAFIK_OLAY", True)
 
     # --- tuval/eksen yerleşimi (sabit 16:9; başlık bandı üstte) --------------
-    sol_bosluk, sag_bosluk, alt_bosluk, ust_bosluk = 0.030, 0.065, 0.072, 0.095
-    hacim_yukseklik, hacim_aralik = 0.125, 0.010
-    alt = alt_bosluk + (hacim_yukseklik + hacim_aralik if hacim_acik else 0.0)
-    yukseklik = 1.0 - ust_bosluk - alt
-    # Mum aralığı (px): yerleşim mum sayısına DEĞİL aralığa bağlıdır — çok
-    # sıkı kadrajda fitil/gövde incelir, okunmaz hâle gelmeden uyarı düşer.
-    adim_px = (1.0 - sol_bosluk - sag_bosluk) * en / max(1, n)
+    if chart_transform is not None:
+        # Keep the optional volume panel geometry compatible with the legacy
+        # renderer's constants; the transform already includes its height.
+        alt_bosluk, hacim_yukseklik, hacim_aralik = 0.072, 0.125, 0.010
+        sol_bosluk = chart_transform.plot_left
+        sag_bosluk = 1.0 - chart_transform.plot_right
+        ust_bosluk = chart_transform.plot_top
+        yukseklik = chart_transform.plot_height
+        alt = 1.0 - ust_bosluk - yukseklik
+    else:
+        sol_bosluk, sag_bosluk, alt_bosluk, ust_bosluk = 0.030, 0.065, 0.072, 0.095
+        hacim_yukseklik, hacim_aralik = 0.125, 0.010
+        alt = alt_bosluk + (hacim_yukseklik + hacim_aralik if hacim_acik else 0.0)
+        yukseklik = 1.0 - ust_bosluk - alt
+    # Mum aralığı (px): toplam transform kadrajına bağlıdır; aynı transform
+    # kullanıldığında temiz ve sonuç kareleri ortak mumları kaydırmaz.
+    adim_px = (1.0 - sol_bosluk - sag_bosluk) * en / max(1, total_candles)
     if adim_px < 2.0:
         uyari.append(f"mum aralığı {adim_px:.1f}px: okunabilirlik için "
                      "EGITIM_GRAFIK_EN/BOY değerini büyütün")
@@ -389,8 +513,12 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
     # --- eksenler, ızgara ----------------------------------------------------
     fiyat_ticks, ondalik = _fiyat_adimlari(ymin, ymax)
     zaman_etiketleri = _zaman_etiketleri(zamanlar, n)
-    ax.set_xlim(-0.75, n - 0.25)
-    ax.set_ylim(ymin, ymax)
+    if chart_transform is not None:
+        ax.set_xlim(chart_transform.x_min, chart_transform.x_max)
+        ax.set_ylim(chart_transform.price_min, chart_transform.price_max)
+    else:
+        ax.set_xlim(-0.75, n - 0.25)
+        ax.set_ylim(ymin, ymax)
     ax.set_axisbelow(True)
     ax.grid(True, which="major", color=IZGARA, linewidth=0.75 * olcek, alpha=1.0)
     ax.yaxis.set_major_locator(matplotlib.ticker.FixedLocator(fiyat_ticks))
@@ -419,8 +547,14 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
     ax.yaxis.tick_right()
 
     # --- domain katmanı (yalnız nesnel OB/FVG + BOS/CHoCH) -------------------
-    bolge_sayisi = olay_sayisi = 0
-    if domain and asama == "soru":
+    bolge_sayisi = olay_sayisi = annotation_sayisi = result_annotation_sayisi = 0
+    if annotations is not None and chart_transform is not None:
+        annotation_sayisi = _annotationlari_ciz(
+            ax, annotations, chart_transform, aralik, olcek,
+        )
+        if not annotation_sayisi:
+            uyari.append("G01 annotation katmanı: görünür kayıt yok")
+    elif domain and asama == "soru":
         bolge_sayisi = _bolgeleri_ciz(ax, goruntu.get("zone"), n, aralik, olcek)
         if olay_acik:
             olay_sayisi = _olaylari_ciz(ax, goruntu.get("olay"), n, aralik, olcek)
@@ -445,6 +579,13 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
         taban, tavan = sorted((a, k))
         ax.bar([i], [max(tavan - taban, min_govde)], bottom=taban, width=govde,
                facecolor=renk, edgecolor=renk, linewidth=govde_pt, zorder=4)
+
+    # Result records are deliberately a separate layer. Prediction callers do
+    # not pass them, so CORRECT/INCORRECT can never leak into prediction.png.
+    if result_annotations is not None and chart_transform is not None and render_result_layer:
+        result_annotation_sayisi = _annotationlari_ciz(
+            ax, result_annotations, chart_transform, aralik, olcek, result_layer=True,
+        )
 
     # --- tahmin noktası işareti (dikey çizgi YOK) ----------------------------
     kesit = int((goruntu.get("replay") or {}).get("kesit") or (n - 1))
@@ -533,6 +674,12 @@ def _kare_ciz(goruntu, tf, cikti, asama, domain, answer, bas, uyari):
         "yol": yol_kapali, "mum_sayisi": n, "asama": asama,
         "domain": bool(domain and asama == "soru"),
         "bolge_sayisi": bolge_sayisi, "olay_sayisi": olay_sayisi,
+        "annotation_sayisi": annotation_sayisi,
+        "result_annotation_sayisi": result_annotation_sayisi,
+        "layer_names": ["base_chart"]
+        + (["annotation_layer"] if annotations is not None else [])
+        + (["result_layer"] if result_annotation_sayisi else []),
+        "chart_transform": chart_transform.to_dict() if chart_transform is not None else None,
         "genislik": en, "yukseklik": bo,
         "sure_ms": int((time.time() - bas) * 1000),
         "png_kb": round(os.path.getsize(yol_kapali) / 1024, 1)

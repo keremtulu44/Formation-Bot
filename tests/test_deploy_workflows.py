@@ -402,8 +402,12 @@ def test_live_pins_keep_historical_manifest_but_upgrade_known_advisories():
     }
     # Soup Sieve, Beautiful Soup üzerinden gelen transitif bağımlılıktır.
     # mcp yalnız canlı MCP kapısı içindir (bot/mcp_server.py); replay
-    # manifestinde yoktur ve eski ortamı kirletmez.
-    assert set(live) == set(historical) | {"soupsieve", "mcp"}
+    # manifestinde yoktur ve eski ortamı kirletmez. uvicorn ise mcp'nin
+    # transitif bağımlılığı olsa bile uygulamanın açılış import sözleşmesi
+    # olduğu için canlı manifestinde doğrudan pinlenir.
+    assert set(live) == set(historical) | {"soupsieve", "mcp", "uvicorn"}
+    assert live["mcp"] == "1.30.0"
+    assert live["uvicorn"] == "0.41.0"
     for package in historical.keys() - known_fixed_minimum.keys():
         assert live[package] == historical[package], package
     for package, minimum in known_fixed_minimum.items():
@@ -430,7 +434,7 @@ def test_render_and_ci_use_the_same_live_installer():
 
 
 @pytest.mark.parametrize("failure,expected_calls", [
-    ("", 3),
+    ("", 4),  # pip bootstrap, live requirements, pip check, import smoke
     ("pip==26.2", 1),
     ("requirements-deploy.txt", 2),
     ("pip check", 3),
@@ -446,11 +450,22 @@ if [[ -n "$FAKE_FAIL" && "$*" == *"$FAKE_FAIL"* ]]; then exit 42; fi
 ''', encoding="utf-8")
     fake_python.chmod(0o755)
     calls_file = tmp_path / "calls"
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "CALLS_FILE": str(calls_file),
+        "FAKE_FAIL": failure,
+        # Bu test sahte pip çağrı sırasını sınar. CI/Render'ın gerçek Python
+        # sürüm kapısı ayrı test ediliyor; ortamdan gelen CI bayrağı burada
+        # fazladan `python -` çağrısı ekleyip sıralama beklentisini kirletmemeli.
+        "FORMATION_BOT_STRICT_PYTHON": "0",
+    }
+    for key in ("CI", "RENDER", "RENDER_SERVICE_ID"):
+        env.pop(key, None)
     result = subprocess.run(
         ["bash", str(ROOT / "scripts/install_deploy_dependencies.sh")],
         cwd=tmp_path,
-        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}",
-             "CALLS_FILE": str(calls_file), "FAKE_FAIL": failure},
+        env=env,
         capture_output=True, text=True, timeout=10,
     )
     calls = calls_file.read_text(encoding="utf-8").splitlines()
@@ -458,8 +473,11 @@ if [[ -n "$FAKE_FAIL" && "$*" == *"$FAKE_FAIL"* ]]; then exit 42; fi
     assert calls[0] == "-m pip install pip==26.2 setuptools==84.1.0"
     if expected_calls >= 2:
         assert calls[1] == "-m pip install -r requirements-deploy.txt"
-    if expected_calls == 3:
+    if expected_calls >= 3:
         assert calls[2] == "-m pip check"
+    if expected_calls == 4:
+        # The heredoc reaches the fake interpreter as stdin, so "$*" is empty.
+        assert calls[3] == "-"
     assert result.returncode == (42 if failure else 0), result.stderr
 
 

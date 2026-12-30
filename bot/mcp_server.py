@@ -251,9 +251,19 @@ def _yeni_sunucu_ve_konu() -> tuple[Any, threading.Thread]:
 
 
 def _yonetici_dongu() -> None:
-    """İç sunucunun tek sahibi; beklenmedik çıkışta aynı localhost portunu yeniler."""
+    """İç sunucunun tek sahibi; beklenmedik çıkışta aynı localhost portunu yeniler.
+
+    MCP opsiyonel bir kapıdır; eksik bir runtime bağımlılığı botun ana döngüsünü
+    düşürmemeli ama her saniye aynı traceback/uyarıyı da üretmemelidir. Başlatma
+    hataları üstel geri çekilmeyle yeniden denenir, aynı hata yalnızca ilk kez
+    warning seviyesinde yazılır. Bağımlılık build aşamasında doğrudan
+    `requirements-deploy.txt` ile doğrulandığı için bu yol yalnızca savunmadır.
+    """
     global _SUNUCU, _KONUYU, _SON_HATA
+    retry_wait = _YONETICI_CONTROLLER_WAIT_SN
+    son_baslatma_hatasi = None
     while not _DURDUR.is_set() and not _kapanis_istendi():
+        bekleme = _YONETICI_CONTROLLER_WAIT_SN
         with _KILIT:
             if _DURDUR.is_set() or _kapanis_istendi():
                 break
@@ -264,6 +274,8 @@ def _yonetici_dongu() -> None:
                     _SUNUCU = sunucu
                     _KONUYU = konu
                     _SON_HATA = None
+                    son_baslatma_hatasi = None
+                    retry_wait = _YONETICI_CONTROLLER_WAIT_SN
                     if _kapanis_istendi():
                         sunucu.should_exit = True
                         return
@@ -272,8 +284,24 @@ def _yonetici_dongu() -> None:
                     _SUNUCU = None
                     _KONUYU = None
                     _SON_HATA = _hata_metni(exc)
-                    logger.warning("MCP iç sunucusu başlatılamadı: %s", _SON_HATA)
-        _DURDUR.wait(_YONETICI_CONTROLLER_WAIT_SN)
+                    bekleme = retry_wait
+                    retry_wait = min(max(retry_wait * 2, _YONETICI_CONTROLLER_WAIT_SN), 60.0)
+                    if _SON_HATA != son_baslatma_hatasi:
+                        ek = ""
+                        if isinstance(exc, ModuleNotFoundError):
+                            ek = (
+                                " — canlı build için `bash scripts/"
+                                "install_deploy_dependencies.sh` çalıştırılmalı"
+                            )
+                        logger.warning(
+                            "MCP iç sunucusu başlatılamadı: %s%s", _SON_HATA, ek)
+                        son_baslatma_hatasi = _SON_HATA
+                    else:
+                        logger.debug(
+                            "MCP iç sunucusu yeniden başlatma bekliyor (%ss): %s",
+                            int(bekleme), _SON_HATA,
+                        )
+        _DURDUR.wait(bekleme)
 
 
 def mcp_durumu() -> dict:

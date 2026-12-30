@@ -195,11 +195,23 @@ def _current_secret_values(env: Mapping[str, str] | None = None) -> tuple[str, .
 
 
 def is_ai_configured(env: Mapping[str, str] | None = None) -> bool:
-    """En az bir AI sağlayıcısı (ApiWrapper veya Gemini #1/#2) yapılandırılmış mı?"""
+    """En az bir AI sağlayıcısı (ApiWrapper veya Gemini #1/#2) yapılandırılmış mı?
+
+    Bu, yalnızca konfigürasyon kapısıdır; paylaşımlı HTTP transport'unu kurmak
+    veya canlı router'ın cooldown durumunu değiştirmek işi değildir. Önceki
+    sürüm `env=None` durumunda :func:`get_shared_live_router` çağırıyordu.
+    Böylece `/ai` komutunun "hazır mı?" kontrolü, transport kurulumu geçici
+    olarak başarısız olduğunda (ör. açılış/kapanış yarışında) yanlış biçimde
+    "anahtar yok" diyebiliyordu. Aynı `from_env` fabrikası sağlayıcı sözleşmesi
+    ve model/protokol doğrulamasını ağ açmadan uygular; gerçek paylaşımlı router
+    arka plan işi başlarken kurulur.
+    """
     try:
-        router = get_shared_live_router() if env is None else AIClientRouter.from_env(env)
-        return len(router.providers) > 0
-    except Exception:  # noqa: BLE001
+        source = os.environ if env is None else env
+        router = AIClientRouter.from_env(source)
+        return bool(router.providers)
+    except Exception as exc:  # noqa: BLE001 - sağlık kapısı fail-closed kalır
+        logger.debug("AI konfigürasyonu doğrulanamadı: %s", type(exc).__name__)
         return False
 
 

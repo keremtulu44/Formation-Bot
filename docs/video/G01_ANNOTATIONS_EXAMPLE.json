@@ -1,0 +1,1108 @@
+{
+  "schema_version": "g01.annotations.v1",
+  "symbol": "ASTOR",
+  "timeframe": "4h",
+  "coordinate_system": "normalized_top_left",
+  "transform": {
+    "coordinate_system": "normalized_top_left",
+    "reference_size": {
+      "width": 1920,
+      "height": 1080
+    },
+    "candle_count": 56,
+    "x": {
+      "min": -0.75,
+      "max": 55.75
+    },
+    "price": {
+      "min": 89.0,
+      "max": 103.5,
+      "observed_min": 90.0,
+      "observed_max": 102.5
+    },
+    "plot_area": {
+      "x": 0.03,
+      "y": 0.095,
+      "width": 0.905,
+      "height": 0.8330000000000001
+    },
+    "volume_enabled": false
+  },
+  "annotations": [
+    {
+      "id": "g01-fair_value_gap-2066684373c1",
+      "type": "fair_value_gap",
+      "label": "FVG",
+      "start_candle": 47,
+      "end_candle": 47,
+      "upper_price": 96.1,
+      "lower_price": 95.45,
+      "color": "#ef5350",
+      "label_position": {
+        "x": 0.794845133,
+        "y": 0.520117241
+      },
+      "reveal_at": 0.7,
+      "duration": 0.75,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "causal_domain_snapshot",
+      "geometry": {
+        "kind": "range",
+        "data": {
+          "start_candle": 47,
+          "end_candle": 47,
+          "upper_price": 96.1,
+          "lower_price": 95.45
+        },
+        "normalized": {
+          "start": {
+            "x": 0.794845133,
+            "y": 0.520117241
+          },
+          "end": {
+            "x": 0.794845133,
+            "y": 0.557458621
+          },
+          "upper_left": {
+            "x": 0.794845133,
+            "y": 0.520117241
+          },
+          "lower_right": {
+            "x": 0.794845133,
+            "y": 0.557458621
+          }
+        }
+      },
+      "direction": "bearish"
+    },
+    {
+      "id": "g01-order_block-4f114237d6a2",
+      "type": "order_block",
+      "label": "OB",
+      "start_candle": 0,
+      "end_candle": 47,
+      "upper_price": 89.5,
+      "lower_price": 88.2,
+      "color": "#26a69a",
+      "label_position": {
+        "x": 0.794845133,
+        "y": 0.899275862
+      },
+      "reveal_at": 0.78,
+      "duration": 0.75,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "causal_domain_snapshot",
+      "geometry": {
+        "kind": "range",
+        "data": {
+          "start_candle": 0,
+          "end_candle": 47,
+          "upper_price": 89.5,
+          "lower_price": 88.2
+        },
+        "normalized": {
+          "start": {
+            "x": 0.042013274,
+            "y": 0.899275862
+          },
+          "end": {
+            "x": 0.794845133,
+            "y": 0.973958621
+          },
+          "upper_left": {
+            "x": 0.042013274,
+            "y": 0.899275862
+          },
+          "lower_right": {
+            "x": 0.794845133,
+            "y": 0.973958621
+          }
+        }
+      },
+      "direction": "bullish"
+    },
+    {
+      "id": "g01-change_of_character-627f0e7b0d54",
+      "type": "change_of_character",
+      "label": "CHoCH",
+      "start_candle": 4,
+      "end_candle": 4,
+      "upper_price": 94.45,
+      "lower_price": 94.45,
+      "color": "#26a69a",
+      "label_position": {
+        "x": 0.106084071,
+        "y": 0.614906897
+      },
+      "reveal_at": 1.15,
+      "duration": 0.65,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "causal_structure_snapshot",
+      "geometry": {
+        "kind": "line",
+        "data": {
+          "start_candle": 4,
+          "end_candle": 4,
+          "upper_price": 94.45,
+          "lower_price": 94.45
+        },
+        "normalized": {
+          "start": {
+            "x": 0.106084071,
+            "y": 0.614906897
+          },
+          "end": {
+            "x": 0.106084071,
+            "y": 0.614906897
+          },
+          "upper_left": {
+            "x": 0.106084071,
+            "y": 0.614906897
+          },
+          "lower_right": {
+            "x": 0.106084071,
+            "y": 0.614906897
+          }
+        }
+      }
+    },
+    {
+      "id": "g01-break_of_structure-d0c1143cae84",
+      "type": "break_of_structure",
+      "label": "BOS",
+      "start_candle": 31,
+      "end_candle": 31,
+      "upper_price": 98.3,
+      "lower_price": 98.3,
+      "color": "#26a69a",
+      "label_position": {
+        "x": 0.538561947,
+        "y": 0.393731034
+      },
+      "reveal_at": 1.23,
+      "duration": 0.65,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "causal_structure_snapshot",
+      "geometry": {
+        "kind": "line",
+        "data": {
+          "start_candle": 31,
+          "end_candle": 31,
+          "upper_price": 98.3,
+          "lower_price": 98.3
+        },
+        "normalized": {
+          "start": {
+            "x": 0.538561947,
+            "y": 0.393731034
+          },
+          "end": {
+            "x": 0.538561947,
+            "y": 0.393731034
+          },
+          "upper_left": {
+            "x": 0.538561947,
+            "y": 0.393731034
+          },
+          "lower_right": {
+            "x": 0.538561947,
+            "y": 0.393731034
+          }
+        }
+      }
+    },
+    {
+      "id": "g01-change_of_character-c1903c9171cc",
+      "type": "change_of_character",
+      "label": "CHoCH",
+      "start_candle": 47,
+      "end_candle": 47,
+      "upper_price": 95.1,
+      "lower_price": 95.1,
+      "color": "#ef5350",
+      "label_position": {
+        "x": 0.794845133,
+        "y": 0.577565517
+      },
+      "reveal_at": 1.31,
+      "duration": 0.65,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "causal_structure_snapshot",
+      "geometry": {
+        "kind": "line",
+        "data": {
+          "start_candle": 47,
+          "end_candle": 47,
+          "upper_price": 95.1,
+          "lower_price": 95.1
+        },
+        "normalized": {
+          "start": {
+            "x": 0.794845133,
+            "y": 0.577565517
+          },
+          "end": {
+            "x": 0.794845133,
+            "y": 0.577565517
+          },
+          "upper_left": {
+            "x": 0.794845133,
+            "y": 0.577565517
+          },
+          "lower_right": {
+            "x": 0.794845133,
+            "y": 0.577565517
+          }
+        }
+      }
+    },
+    {
+      "id": "g01-support_resistance_range-b7b5c161ad90",
+      "type": "support_resistance_range",
+      "label": "SUPPORT RANGE",
+      "start_candle": 16,
+      "end_candle": 47,
+      "upper_price": 94.05,
+      "lower_price": 93.5,
+      "color": "#4da3ff",
+      "label_position": {
+        "x": 0.794845133,
+        "y": 0.637886207
+      },
+      "reveal_at": 0.55,
+      "duration": 0.75,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "derived_from_ohlc_pivots",
+      "geometry": {
+        "kind": "range",
+        "data": {
+          "start_candle": 16,
+          "end_candle": 47,
+          "upper_price": 94.05,
+          "lower_price": 93.5
+        },
+        "normalized": {
+          "start": {
+            "x": 0.29829646,
+            "y": 0.637886207
+          },
+          "end": {
+            "x": 0.794845133,
+            "y": 0.669482759
+          },
+          "upper_left": {
+            "x": 0.29829646,
+            "y": 0.637886207
+          },
+          "lower_right": {
+            "x": 0.794845133,
+            "y": 0.669482759
+          }
+        }
+      },
+      "role": "support"
+    },
+    {
+      "id": "g01-support_resistance_range-abcc574a0a62",
+      "type": "support_resistance_range",
+      "label": "RESISTANCE RANGE",
+      "start_candle": 3,
+      "end_candle": 47,
+      "upper_price": 96.5,
+      "lower_price": 94.45,
+      "color": "#f5a05a",
+      "label_position": {
+        "x": 0.794845133,
+        "y": 0.497137931
+      },
+      "reveal_at": 0.67,
+      "duration": 0.75,
+      "easing": "ease_out",
+      "layer": "annotation",
+      "source": "derived_from_ohlc_pivots",
+      "geometry": {
+        "kind": "range",
+        "data": {
+          "start_candle": 3,
+          "end_candle": 47,
+          "upper_price": 96.5,
+          "lower_price": 94.45
+        },
+        "normalized": {
+          "start": {
+            "x": 0.090066372,
+            "y": 0.497137931
+          },
+          "end": {
+            "x": 0.794845133,
+            "y": 0.614906897
+          },
+          "upper_left": {
+            "x": 0.090066372,
+            "y": 0.497137931
+          },
+          "lower_right": {
+            "x": 0.794845133,
+            "y": 0.614906897
+          }
+        }
+      },
+      "role": "resistance"
+    }
+  ],
+  "prediction": {
+    "annotations": [
+      {
+        "id": "g01-fair_value_gap-2066684373c1",
+        "type": "fair_value_gap",
+        "label": "FVG",
+        "start_candle": 47,
+        "end_candle": 47,
+        "upper_price": 96.1,
+        "lower_price": 95.45,
+        "color": "#ef5350",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.520117241
+        },
+        "reveal_at": 0.7,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_domain_snapshot",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 47,
+            "end_candle": 47,
+            "upper_price": 96.1,
+            "lower_price": 95.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.794845133,
+              "y": 0.520117241
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.557458621
+            },
+            "upper_left": {
+              "x": 0.794845133,
+              "y": 0.520117241
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.557458621
+            }
+          }
+        },
+        "direction": "bearish"
+      },
+      {
+        "id": "g01-order_block-4f114237d6a2",
+        "type": "order_block",
+        "label": "OB",
+        "start_candle": 0,
+        "end_candle": 47,
+        "upper_price": 89.5,
+        "lower_price": 88.2,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.899275862
+        },
+        "reveal_at": 0.78,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_domain_snapshot",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 0,
+            "end_candle": 47,
+            "upper_price": 89.5,
+            "lower_price": 88.2
+          },
+          "normalized": {
+            "start": {
+              "x": 0.042013274,
+              "y": 0.899275862
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.973958621
+            },
+            "upper_left": {
+              "x": 0.042013274,
+              "y": 0.899275862
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.973958621
+            }
+          }
+        },
+        "direction": "bullish"
+      },
+      {
+        "id": "g01-change_of_character-627f0e7b0d54",
+        "type": "change_of_character",
+        "label": "CHoCH",
+        "start_candle": 4,
+        "end_candle": 4,
+        "upper_price": 94.45,
+        "lower_price": 94.45,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.106084071,
+          "y": 0.614906897
+        },
+        "reveal_at": 1.15,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 4,
+            "end_candle": 4,
+            "upper_price": 94.45,
+            "lower_price": 94.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "end": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "upper_left": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "lower_right": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-break_of_structure-d0c1143cae84",
+        "type": "break_of_structure",
+        "label": "BOS",
+        "start_candle": 31,
+        "end_candle": 31,
+        "upper_price": 98.3,
+        "lower_price": 98.3,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.538561947,
+          "y": 0.393731034
+        },
+        "reveal_at": 1.23,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 31,
+            "end_candle": 31,
+            "upper_price": 98.3,
+            "lower_price": 98.3
+          },
+          "normalized": {
+            "start": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "end": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "upper_left": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "lower_right": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-change_of_character-c1903c9171cc",
+        "type": "change_of_character",
+        "label": "CHoCH",
+        "start_candle": 47,
+        "end_candle": 47,
+        "upper_price": 95.1,
+        "lower_price": 95.1,
+        "color": "#ef5350",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.577565517
+        },
+        "reveal_at": 1.31,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 47,
+            "end_candle": 47,
+            "upper_price": 95.1,
+            "lower_price": 95.1
+          },
+          "normalized": {
+            "start": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "upper_left": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-support_resistance_range-b7b5c161ad90",
+        "type": "support_resistance_range",
+        "label": "SUPPORT RANGE",
+        "start_candle": 16,
+        "end_candle": 47,
+        "upper_price": 94.05,
+        "lower_price": 93.5,
+        "color": "#4da3ff",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.637886207
+        },
+        "reveal_at": 0.55,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "derived_from_ohlc_pivots",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 16,
+            "end_candle": 47,
+            "upper_price": 94.05,
+            "lower_price": 93.5
+          },
+          "normalized": {
+            "start": {
+              "x": 0.29829646,
+              "y": 0.637886207
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.669482759
+            },
+            "upper_left": {
+              "x": 0.29829646,
+              "y": 0.637886207
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.669482759
+            }
+          }
+        },
+        "role": "support"
+      },
+      {
+        "id": "g01-support_resistance_range-abcc574a0a62",
+        "type": "support_resistance_range",
+        "label": "RESISTANCE RANGE",
+        "start_candle": 3,
+        "end_candle": 47,
+        "upper_price": 96.5,
+        "lower_price": 94.45,
+        "color": "#f5a05a",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.497137931
+        },
+        "reveal_at": 0.67,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "derived_from_ohlc_pivots",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 3,
+            "end_candle": 47,
+            "upper_price": 96.5,
+            "lower_price": 94.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.090066372,
+              "y": 0.497137931
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.614906897
+            },
+            "upper_left": {
+              "x": 0.090066372,
+              "y": 0.497137931
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.614906897
+            }
+          }
+        },
+        "role": "resistance"
+      }
+    ],
+    "result_hidden": true,
+    "market_state": null,
+    "setup_status": null,
+    "education_text": null,
+    "data_check": {
+      "status": "ok",
+      "source": "derived_from_ohlc_pivots",
+      "blocks": 2,
+      "final_price": 93.5,
+      "between_levels": false,
+      "reason": "final_close_outside_two_ranges",
+      "boundary": {
+        "lower": 94.05,
+        "upper": 94.45
+      }
+    }
+  },
+  "result": {
+    "annotations": [
+      {
+        "id": "g01-fair_value_gap-2066684373c1",
+        "type": "fair_value_gap",
+        "label": "FVG",
+        "start_candle": 47,
+        "end_candle": 47,
+        "upper_price": 96.1,
+        "lower_price": 95.45,
+        "color": "#ef5350",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.520117241
+        },
+        "reveal_at": 0.7,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_domain_snapshot",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 47,
+            "end_candle": 47,
+            "upper_price": 96.1,
+            "lower_price": 95.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.794845133,
+              "y": 0.520117241
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.557458621
+            },
+            "upper_left": {
+              "x": 0.794845133,
+              "y": 0.520117241
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.557458621
+            }
+          }
+        },
+        "direction": "bearish"
+      },
+      {
+        "id": "g01-order_block-4f114237d6a2",
+        "type": "order_block",
+        "label": "OB",
+        "start_candle": 0,
+        "end_candle": 47,
+        "upper_price": 89.5,
+        "lower_price": 88.2,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.899275862
+        },
+        "reveal_at": 0.78,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_domain_snapshot",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 0,
+            "end_candle": 47,
+            "upper_price": 89.5,
+            "lower_price": 88.2
+          },
+          "normalized": {
+            "start": {
+              "x": 0.042013274,
+              "y": 0.899275862
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.973958621
+            },
+            "upper_left": {
+              "x": 0.042013274,
+              "y": 0.899275862
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.973958621
+            }
+          }
+        },
+        "direction": "bullish"
+      },
+      {
+        "id": "g01-change_of_character-627f0e7b0d54",
+        "type": "change_of_character",
+        "label": "CHoCH",
+        "start_candle": 4,
+        "end_candle": 4,
+        "upper_price": 94.45,
+        "lower_price": 94.45,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.106084071,
+          "y": 0.614906897
+        },
+        "reveal_at": 1.15,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 4,
+            "end_candle": 4,
+            "upper_price": 94.45,
+            "lower_price": 94.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "end": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "upper_left": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            },
+            "lower_right": {
+              "x": 0.106084071,
+              "y": 0.614906897
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-break_of_structure-d0c1143cae84",
+        "type": "break_of_structure",
+        "label": "BOS",
+        "start_candle": 31,
+        "end_candle": 31,
+        "upper_price": 98.3,
+        "lower_price": 98.3,
+        "color": "#26a69a",
+        "label_position": {
+          "x": 0.538561947,
+          "y": 0.393731034
+        },
+        "reveal_at": 1.23,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 31,
+            "end_candle": 31,
+            "upper_price": 98.3,
+            "lower_price": 98.3
+          },
+          "normalized": {
+            "start": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "end": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "upper_left": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            },
+            "lower_right": {
+              "x": 0.538561947,
+              "y": 0.393731034
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-change_of_character-c1903c9171cc",
+        "type": "change_of_character",
+        "label": "CHoCH",
+        "start_candle": 47,
+        "end_candle": 47,
+        "upper_price": 95.1,
+        "lower_price": 95.1,
+        "color": "#ef5350",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.577565517
+        },
+        "reveal_at": 1.31,
+        "duration": 0.65,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "causal_structure_snapshot",
+        "geometry": {
+          "kind": "line",
+          "data": {
+            "start_candle": 47,
+            "end_candle": 47,
+            "upper_price": 95.1,
+            "lower_price": 95.1
+          },
+          "normalized": {
+            "start": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "upper_left": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.577565517
+            }
+          }
+        }
+      },
+      {
+        "id": "g01-support_resistance_range-b7b5c161ad90",
+        "type": "support_resistance_range",
+        "label": "SUPPORT RANGE",
+        "start_candle": 16,
+        "end_candle": 47,
+        "upper_price": 94.05,
+        "lower_price": 93.5,
+        "color": "#4da3ff",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.637886207
+        },
+        "reveal_at": 0.55,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "derived_from_ohlc_pivots",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 16,
+            "end_candle": 47,
+            "upper_price": 94.05,
+            "lower_price": 93.5
+          },
+          "normalized": {
+            "start": {
+              "x": 0.29829646,
+              "y": 0.637886207
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.669482759
+            },
+            "upper_left": {
+              "x": 0.29829646,
+              "y": 0.637886207
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.669482759
+            }
+          }
+        },
+        "role": "support"
+      },
+      {
+        "id": "g01-support_resistance_range-abcc574a0a62",
+        "type": "support_resistance_range",
+        "label": "RESISTANCE RANGE",
+        "start_candle": 3,
+        "end_candle": 47,
+        "upper_price": 96.5,
+        "lower_price": 94.45,
+        "color": "#f5a05a",
+        "label_position": {
+          "x": 0.794845133,
+          "y": 0.497137931
+        },
+        "reveal_at": 0.67,
+        "duration": 0.75,
+        "easing": "ease_out",
+        "layer": "annotation",
+        "source": "derived_from_ohlc_pivots",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 3,
+            "end_candle": 47,
+            "upper_price": 96.5,
+            "lower_price": 94.45
+          },
+          "normalized": {
+            "start": {
+              "x": 0.090066372,
+              "y": 0.497137931
+            },
+            "end": {
+              "x": 0.794845133,
+              "y": 0.614906897
+            },
+            "upper_left": {
+              "x": 0.090066372,
+              "y": 0.497137931
+            },
+            "lower_right": {
+              "x": 0.794845133,
+              "y": 0.614906897
+            }
+          }
+        },
+        "role": "resistance"
+      },
+      {
+        "id": "g01-result_range-104691cf1d2d",
+        "type": "result_range",
+        "label": "INCORRECT",
+        "start_candle": 55,
+        "end_candle": 55,
+        "upper_price": 93.5,
+        "lower_price": 91.35,
+        "color": "#ef5350",
+        "label_position": {
+          "x": 0.922986726,
+          "y": 0.669482759
+        },
+        "reveal_at": 0.0,
+        "duration": 0.9,
+        "easing": "ease_out",
+        "layer": "result",
+        "source": "measured_result",
+        "geometry": {
+          "kind": "range",
+          "data": {
+            "start_candle": 55,
+            "end_candle": 55,
+            "upper_price": 93.5,
+            "lower_price": 91.35
+          },
+          "normalized": {
+            "start": {
+              "x": 0.922986726,
+              "y": 0.669482759
+            },
+            "end": {
+              "x": 0.922986726,
+              "y": 0.792996552
+            },
+            "upper_left": {
+              "x": 0.922986726,
+              "y": 0.669482759
+            },
+            "lower_right": {
+              "x": 0.922986726,
+              "y": 0.792996552
+            }
+          }
+        },
+        "correct": false,
+        "prediction": "yukarı",
+        "actual": "yatay"
+      }
+    ],
+    "result_hidden": false,
+    "market_state": null,
+    "setup_status": null,
+    "education_text": null,
+    "data_check": {
+      "status": "ok",
+      "source": "derived_from_ohlc_pivots",
+      "blocks": 2,
+      "final_price": 93.5,
+      "between_levels": false,
+      "reason": "final_close_outside_two_ranges",
+      "boundary": {
+        "lower": 94.05,
+        "upper": 94.45
+      }
+    },
+    "info": {
+      "prediction": "yukarı",
+      "actual": "yatay",
+      "correct": false,
+      "start_candle": 731,
+      "end_candle": 739,
+      "result_visible_only_in": "result"
+    }
+  }
+}

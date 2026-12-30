@@ -43,3 +43,20 @@ fi
 python -m pip install 'pip==26.2' 'setuptools==84.1.0'
 python -m pip install -r requirements-deploy.txt
 python -m pip check
+
+# MCP iç sunucusu uygulama açılışında uvicorn'u tembel olarak import eder.
+# pip check'in ötesinde gerçek import sözleşmesini build aşamasında doğrula:
+# böylece Render'da bot çalışıyor görünüp her saniye MCP uyarısı üretmez.
+python - <<'PY'
+import importlib
+
+for name in ("mcp", "uvicorn"):
+    try:
+        module = importlib.import_module(name)
+    except Exception as exc:  # noqa: BLE001 - build'i açık hata ile durdur
+        raise SystemExit(
+            f"Canlı bağımlılık import edilemedi: {name} "
+            f"({type(exc).__name__}: {exc}). requirements-deploy.txt'yi kontrol edin."
+        ) from exc
+    print(f"{name} import edildi: {getattr(module, '__version__', 'sürüm bilgisi yok')}")
+PY

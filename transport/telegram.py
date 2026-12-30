@@ -128,6 +128,8 @@ def baslik_kirp(caption: str, sinir: int = 1024) -> str:
 # sınırla: requests multipart içeriğini ayrıca bellekte birleştirebilir.
 FOTO_MAKS_BAYT = 10 * 1024 * 1024
 ALBUM_MAKS_BAYT = 40 * 1024 * 1024
+# Telegram Bot API document sınırı; G01 paketleri normalde bunun çok altındadır.
+BELGE_MAKS_BAYT = 50 * 1024 * 1024
 
 
 class MedyaHatasi(str):
@@ -161,6 +163,58 @@ def _foto_baytlari(yol):
     finally:
         if fd is not None:
             os.close(fd)
+
+
+def _belge_baytlari(yol):
+    """Read one regular document with the Telegram limit and no symlink follow."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(os.fspath(yol), flags)
+    try:
+        bilgi = os.fstat(fd)
+        if not stat.S_ISREG(bilgi.st_mode) or bilgi.st_size <= 0 or bilgi.st_size > BELGE_MAKS_BAYT:
+            raise ValueError("gecersiz veya buyuk belge")
+        with os.fdopen(fd, "rb") as akis:
+            fd = None
+            bayt = akis.read(BELGE_MAKS_BAYT + 1)
+        if not bayt or len(bayt) > BELGE_MAKS_BAYT:
+            raise ValueError("gecersiz veya buyuk belge")
+        return bayt
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def belge_gonder(yol, chat_id=None, token=None, notifier=None, caption="", *,
+                 timeout: int = 40, api=None):
+    """Send a local ZIP/JSON document through Telegram ``sendDocument``.
+
+    This is used by the G01 replay bundle. It is intentionally separate from
+    photo delivery so the existing four-image `/test` album stays unchanged.
+    """
+    if shutdown_requested():
+        return False, "kapanis_istendi"
+    if not yol or not os.path.exists(yol):
+        return False, "belge yok"
+    metin_token = token_al(token=token, notifier=notifier)
+    hedef = chat_id if chat_id is not None else getattr(notifier, "chat_id", "")
+    if not metin_token or not hedef:
+        return False, "token/chat_id yok"
+    try:
+        bayt = _belge_baytlari(yol)
+    except (OSError, TypeError, ValueError) as hata:
+        return False, f"belge okunamadı: {type(hata).__name__}"
+    cagri = api or _multipart_cagri
+    try:
+        yanit = cagri(
+            "sendDocument", metin_token,
+            {"chat_id": hedef, "caption": baslik_kirp(caption)},
+            {"document": (os.path.basename(yol), bayt, "application/zip")},
+            timeout=timeout,
+        )
+    except Exception as hata:  # ağ hatası belirsizdir; çağıran retry etmemeli
+        return False, f"istek hatasi: {type(hata).__name__}"[:200]
+    ok, aciklama = yanit_oku(yanit)
+    return ok, redact_sensitive_text(aciklama, metin_token)
 
 
 def foto_gonder(yol, chat_id=None, token=None, notifier=None, caption="", *,
