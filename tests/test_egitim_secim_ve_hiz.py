@@ -418,3 +418,59 @@ def test_motor_on_basla_seri_zaman_asimi_katili_dusurmez(monkeypatch):
         assert time.monotonic() - baslangic < 10
     finally:
         birak.set()
+
+
+# --------------------------------------------------------------------------- #
+# 7. Alarm çapası: geçmiş yapısal kırılımın öncesi anchorlanır
+# --------------------------------------------------------------------------- #
+
+
+def _sentetik_kirilim_frame(close_son: float):
+    import pandas as pd
+
+    # Swing high bar 5'te (110); kapanışlar bar 19'a kadar 110'u geçemez,
+    # son barda (20) close_son ile kırılım denenir.
+    kapanis = [100, 101, 102, 103, 105, 106, 104, 103, 104, 105, 106, 107, 108, 109, 109, 110, 109, 110, 110, 110, close_son]
+    yuksek = [102, 103, 104, 106, 108, 110, 108, 106, 107, 108, 109, 109, 109, 110, 110, 111, 111, 112, 111, 112, 113]
+    dusuk = [98, 99, 100, 101, 103, 104, 102, 101, 102, 103, 104, 105, 106, 107, 106, 108, 107, 108, 107, 108, 110]
+    return pd.DataFrame(
+        {"open": kapanis, "high": yuksek, "low": dusuk, "close": kapanis, "volume": [1000] * len(kapanis)},
+        index=pd.date_range("2026-01-01", periods=len(kapanis), freq="h", tz="UTC"),
+    )
+
+
+def test_alarm_anchor_indeksleri_kirilim_oncesini_isaretler():
+    """Swing high (bar 5, +2'de teyit) bar 20'de kapanışla kırılır:
+    anchor kırılımın 8 bar gerisi (12), formasyon bacağı 7 bar."""
+    assert eg._alarm_anchor_indeksleri(_sentetik_kirilim_frame(112)) == [12]
+    # Kırılım yoksa çapa da yok.
+    assert eg._alarm_anchor_indeksleri(_sentetik_kirilim_frame(105)) == []
+
+
+def test_aday_havuzu_alarm_capali_adaylar_icerir():
+    sonuc_havuz = eg._aday_havuzu("ASTOR", None, 8, cache={})
+    assert sonuc_havuz and sonuc_havuz[0]
+    havuz = sonuc_havuz[0]
+    anchra = set(eg._alarm_anchor_indeksleri(eg.tf_frame("ASTOR", "1h")))
+    alarm = [a for a in havuz if len(a) > 6 and a[6]]
+    assert alarm, "havuzda alarm-çapalı aday kalmadı"
+    assert all(a[0]["1h"] in anchra for a in alarm)
+    assert [a[1] for a in havuz] == sorted(a[1] for a in havuz)
+
+
+def test_secim_alarm_capaliyi_izgara_adayina_tercih_eder(monkeypatch):
+    """Bağlam uygunluğu eşitken alarm-çapalı aday yüksek kaliteli ızgarayı yener."""
+    import pandas as pd
+
+    t1 = pd.Timestamp("2026-01-01 10:00", tz="UTC")
+    t2 = pd.Timestamp("2026-01-01 11:00", tz="UTC")
+    izgara = ({"1h": 100, "2h": 50, "4h": 25, "1d": 10}, t1, "yukarı", "yukarı", 2.0, 0.9, False)
+    capa = ({"1h": 101, "2h": 51, "4h": 26, "1d": 11}, t2, "yukarı", "yukarı", 1.0, 0.3, True)
+    frames = {tf: None for tf in eg.TFS}
+    monkeypatch.setattr(eg, "_aday_havuzu", lambda *a, **k: ([izgara, capa], frames, frames))
+    durum = eg.SecimDurumu(rng=random.Random(3))
+    durum.kota = ["yukarı"]  # tek eleman: kota-yolu kontrolü atlanır
+
+    q = eg.soru_sec("ASTOR", durum=durum)
+
+    assert q.positions["1h"] == 101
