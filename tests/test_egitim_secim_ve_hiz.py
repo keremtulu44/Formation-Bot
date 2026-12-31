@@ -474,3 +474,86 @@ def test_secim_alarm_capaliyi_izgara_adayina_tercih_eder(monkeypatch):
     q = eg.soru_sec("ASTOR", durum=durum)
 
     assert q.positions["1h"] == 101
+
+
+# --- 8. Seçim durumu kalıcılığı (restart'ta rotasyon sıfırlanmasın) ----
+
+
+def _secim_gecici_durum(monkeypatch, tmp_path):
+    """Modül-geneli `_SECIM`'i yalıtılmış bayraklarla hazırlar."""
+    monkeypatch.setenv("FB_SECIM_DURUMU", str(tmp_path))
+    s = eg._SECIM
+    monkeypatch.setattr(s, "_disk_yuklendi", False)
+    monkeypatch.setattr(s, "_ilk_acilis_rastgele", False)
+    s.kota, s.sembol_hedef = [], None
+    s.sembol_sira, s.ufuk_sira = 0, 0
+    s.son_ancor.clear()
+    return s
+
+
+def test_secim_durumu_diski_yazar_ve_yukler(monkeypatch, tmp_path):
+    s = _secim_gecici_durum(monkeypatch, tmp_path)
+    eg._secim_durumunu_diskten_yukle(s)
+    assert s._ilk_acilis_rastgele is True  # dosya yok: ilk açılış
+
+    s.kota = ["yukarı", "aşağı"]
+    s.ufuk_sira = 5
+    s.sembol_sira = 3
+    s.sembol_hedef = "AKFYE"
+    s.son_ancor["AEFES"] = eg.pd.Timestamp("2026-01-15 10:00", tz="UTC")
+    eg._secim_durumunu_yazili_tut(s)
+
+    assert (tmp_path / "egitim_secim_durumu.json").exists()
+
+    # "Restart": bayraklar sıfırlanıp diskten yeniden yükle.
+    s.kota, s.sembol_hedef = [], None
+    s.sembol_sira, s.ufuk_sira = 0, 0
+    s._disk_yuklendi = False
+    s._ilk_acilis_rastgele = False
+    eg._secim_durumunu_diskten_yukle(s)
+
+    assert s.kota == ["yukarı", "aşağı"]
+    assert s.ufuk_sira == 5
+    assert s.sembol_sira == 3
+    assert s.sembol_hedef == "AKFYE"
+    assert s.son_ancor == {"AEFES": eg.pd.Timestamp("2026-01-15 10:00", tz="UTC")}
+    assert s._ilk_acilis_rastgele is False
+
+
+def test_secim_durumu_enjekte_duruma_dokunmaz(monkeypatch, tmp_path):
+    monkeypatch.setenv("FB_SECIM_DURUMU", str(tmp_path))
+    durum = eg.SecimDurumu(rng=random.Random(1))
+    durum.sembol_sira = 7
+    eg._secim_durumunu_diskten_yukle(durum)
+    eg._secim_durumunu_yazili_tut(durum)
+    assert durum._disk_yuklendi is False
+    assert durum.sembol_sira == 7
+    assert not (tmp_path / "egitim_secim_durumu.json").exists()
+
+
+def test_ilk_acilis_rastgele_baslangic_sembolu(monkeypatch, tmp_path):
+    """Kalıcı kayıt yokken otomatik seçim alfabetik ilke (AEFES)
+    kilitlenmez; rastgele başlangıç sembolünden başlar."""
+    s = _secim_gecici_durum(monkeypatch, tmp_path)
+    eg._secim_durumunu_diskten_yukle(s)
+    assert s._ilk_acilis_rastgele is True
+
+    class _ShimRandom:
+        def __init__(self, seq):
+            self._seq = list(seq)
+
+        def shuffle(self, x):
+            x.reverse()
+
+        def randrange(self, n):
+            return 5
+
+    q = eg.soru_sec("", rng=_ShimRandom([0]), durum=s)
+    semboller = [x for x in eg.arsiv_sembolleri(None) if eg.sembol_turu(x) == "hisse"]
+    assert q.sembol == semboller[5]
+    assert s._ilk_acilis_rastgele is False
+    # Başarılı seçim durumu diske yazdı; restart sonrası aynı kaynaktan sürer.
+    kayit = eg.json.loads(
+        (tmp_path / "egitim_secim_durumu.json").read_text(encoding="utf-8")
+    )
+    assert kayit["sembol_hedef"] == q.sembol

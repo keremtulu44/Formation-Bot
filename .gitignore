@@ -137,3 +137,6 @@ docs/arastirma/sonuclar/golge_v2/*/parca/
 # Bounded local scan evidence is runtime state, never a repository seed.
 bot_data/scan_evidence.json
 bot_data/.scan_evidence.json.*.tmp
+# /test seçim durumu (kalıcı rotasyon) çalışma-zamanı verisidir.
+bot_data/egitim_secim_durumu.json
+bot_data/egitim_secim_durumu.json.tmp

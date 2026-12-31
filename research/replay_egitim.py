@@ -7,6 +7,7 @@ analiz (4 TF, stabil yok) iki albüm, sonuç tek temiz albümdür.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import math
 import os
@@ -26,7 +27,7 @@ from typing import Any, Mapping
 import numpy as np
 import pandas as pd
 
-from config import sembol_turu
+from config import DATA_DIR, sembol_turu
 from data import mum_kapanis_anlari
 from patterns.indicators import calculate_atr
 from research.arsiv import arsiv_koku, arsiv_sembolleri, tf_frame
@@ -117,6 +118,10 @@ class SecimDurumu:
         self.sembol_sira = 0
         self.sembol_hedef: str | None = None
         self.son_ancor: dict[str, object] = {}
+        # Yalnız modül-geneli `_SECIM` için: diskten durum bir kez yüklenir ve
+        # her başarılı seçimde kalıcı yazılır (restart'ta rotasyon sıfırlanmasın).
+        self._disk_yuklendi = False
+        self._ilk_acilis_rastgele = False
         # Prepared OHLC/close/bad/ATR data and per-horizon candidate lists share
         # one bounded-in-practice session cache. Keys include a content digest;
         # a changed archive file can never reuse the old derived data.
@@ -130,6 +135,9 @@ class SecimDurumu:
             self.sembol_hedef = None
             self.son_ancor.clear()
             self.aday_cache.clear()
+            # `_disk_yuklendi` bilinçli korunur: sıfırlama sonrası diskten
+            # eski durumun yeniden yüklenmesine izin verilmez.
+            self._ilk_acilis_rastgele = False
 
 
 _SECIM = SecimDurumu()
@@ -480,6 +488,99 @@ def _quota_path_exists(name: str, kok, *, after_anchor, horizon_index: int,
     return False
 
 
+# --- `/test` seçim durumu kalıcılığı (rotasyon restart'ta sıfırlanmasın) ---
+#
+# `_SECIM` bellek-içi olduğu için Render uyku/restart'ında `sembol_sira=0`
+# ve `sembol_hedef=None` ile yeniden başlıyordu; otomatik seçim her seferinde
+# alfabetik ilk hisseye (AEFES) dönüyordu. Durum artık `FB_SECIM_DURUMU`
+# (varsayılan DATA_DIR içi) JSON'ına yazılır; dosya yoksa ilk açılışta
+# rastgele bir başlangıç sembolü seçilir. Enjekte edilmiş (test) durumlar
+# diske dokunmaz.
+
+
+_SECIM_DURUMU_ENV = "FB_SECIM_DURUMU"
+
+
+def _secim_durumu_yolu() -> Path:
+    return Path(os.environ.get(_SECIM_DURUMU_ENV, "") or DATA_DIR) / "egitim_secim_durumu.json"
+
+
+def _secim_durumunu_diskten_yukle(durum: SecimDurumu) -> None:
+    """Modül-geneli durumun diskteki kaydını bir kez işleğe al (idempotent).
+
+    Dosya yoksa/kayıt bozuksa rastgele başlangıç sembolü işaretlenir.
+    Enjekte durumlar (`durum is not _SECIM`) tamamen atlanır ki
+    deterministik testler diske dokunmasın.
+    """
+    if durum is not _SECIM or durum._disk_yuklendi:
+        return
+    durum._disk_yuklendi = True
+    yol = _secim_durumu_yolu()
+    try:
+        kayit = json.loads(yol.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        durum._ilk_acilis_rastgele = True
+        return
+    if not isinstance(kayit, dict):
+        durum._ilk_acilis_rastgele = True
+        return
+    kota = kayit.get("kota")
+    if isinstance(kota, list) and kota and all(
+        isinstance(yon, str) and yon in KOTA_YONLERI
+        for yon in kota
+    ):
+        durum.kota = list(kota)
+    ufuk = kayit.get("ufuk_sira")
+    if isinstance(ufuk, int) and not isinstance(ufuk, bool) and ufuk >= 0:
+        durum.ufuk_sira = ufuk
+    sira = kayit.get("sembol_sira")
+    if isinstance(sira, int) and not isinstance(sira, bool) and sira >= 0:
+        durum.sembol_sira = sira
+    hedef = kayit.get("sembol_hedef")
+    if isinstance(hedef, str) and hedef:
+        durum.sembol_hedef = hedef.upper()
+    son_ancor = kayit.get("son_ancor")
+    if isinstance(son_ancor, dict):
+        temiz: dict[str, object] = {}
+        for sym, anc in son_ancor.items():
+            if isinstance(anc, str):
+                try:
+                    temiz[str(sym).upper()] = pd.Timestamp(anc)
+                except (ValueError, TypeError):
+                    continue
+            elif isinstance(anc, (int, float)) and not isinstance(anc, bool):
+                temiz[str(sym).upper()] = pd.Timestamp(int(anc), unit="ns")
+        durum.son_ancor = temiz
+
+
+def _secim_durumunu_yazili_tut(durum: SecimDurumu) -> None:
+    """Başarılı seçim sonrası durumu atomik (tmp+replace) JSON'a yazar."""
+    if durum is not _SECIM:
+        return
+    kayit = {
+        "kota": list(durum.kota),
+        "ufuk_sira": int(durum.ufuk_sira),
+        "sembol_sira": int(durum.sembol_sira),
+        "sembol_hedef": durum.sembol_hedef,
+        "son_ancor": {
+            str(sym): (
+                anc.isoformat() if hasattr(anc, "isoformat") else int(anc)
+            )
+            for sym, anc in durum.son_ancor.items()
+        },
+    }
+    yol = _secim_durumu_yolu()
+    try:
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        gecici = yol.with_name(yol.name + ".tmp")
+        gecici.write_text(
+            json.dumps(kayit, sort_keys=True), encoding="utf-8"
+        )
+        gecici.replace(yol)
+    except OSError as exc:  # disk yok/dolu: rotasyon en kötü ihtimalle sessizce sıfırlanır
+        log.warning("Egitim secim durumu yazilamadi (%s): %s", yol, exc)
+
+
 def soru_sec(sembol: str = "", *, rng=None, kok=None,
              durum: SecimDurumu | None = None) -> Soru:
     """Düzenli + dengeli pencere seçimi (politika: `SecimDurumu`).
@@ -493,6 +594,7 @@ def soru_sec(sembol: str = "", *, rng=None, kok=None,
 
 
 def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
+    _secim_durumunu_diskten_yukle(durum)
     karistir = rng or durum.rng or random.SystemRandom()
     semboller = [s for s in arsiv_sembolleri(kok) if sembol_turu(s) == "hisse"]
     if sembol:
@@ -515,6 +617,11 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
         idx0 = 0
     else:
         if durum.sembol_hedef is None:
+            # İlk açılış (kalıcı kayıt yok): alfabetik ilk hisse yerine
+            # rastgele başlangıç; sıfırlanmış durumda bayrak kapalıdır.
+            if durum._ilk_acilis_rastgele:
+                durum.sembol_sira = karistir.randrange(len(semboller))
+                durum._ilk_acilis_rastgele = False
             durum.sembol_hedef = semboller[durum.sembol_sira % len(semboller)]
         hedef = durum.sembol_hedef
         idx0 = durum.sembol_sira % len(semboller)
@@ -594,6 +701,7 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
         if not sembol:
             durum.sembol_sira = (idx0 + konum + 1) % len(semboller)
             durum.sembol_hedef = name
+        _secim_durumunu_yazili_tut(durum)
         return Soru(name, frames, closes, secim[0],
                     secrets.token_hex(3).upper(), horizon=horizon)
     raise ValueError("Yeterli ortak geçmiş ve gelecek içeren geçerli arşiv penceresi bulunamadı.")
@@ -1735,6 +1843,9 @@ class Session:
                     log.warning("Eğitim sonuç metni gönderilemedi.")
                 finally:
                     self._finished()
+        return ArkaPlanYaniti("⏳ Sonuç hazırlanıyor.", lambda: self._schedule(job, generation))
+
+
         return ArkaPlanYaniti("⏳ Sonuç hazırlanıyor.", lambda: self._schedule(job, generation))
 
 
