@@ -74,6 +74,12 @@ def _bad(frame):
 
 HAVUZ_ADAY = 36  # tarama adımı: ~3000 tam tarama yerine ~36 doğrulanmış aday
 KOTA_YONLERI = ("yukarı", "yukarı", "aşağı", "aşağı", "yatay", "yatay")
+# Alarm çapası: geçmiş yapısal kırılım (BOS/CHoCH) barından kaç bar ÖNCEYE
+# anchor konur ve formasyon bacağının karede (varsayılan 48 mum) görünmesi
+# için kırılım öncesi salınımın en fazla/en az kaç bar geride olabileceği.
+ALARM_KIRILIM_GERI_BAR = 8
+ALARM_DESEN_MAX_BAR = 48
+ALARM_DESEN_MIN_BAR = 6
 
 
 class SecimDurumu:
@@ -90,6 +96,11 @@ class SecimDurumu:
     - **Hareket kalitesi**: hedef yönü korurken ilk birkaç geçerli aday içinde
       ATR'ye göre ölçülebilir hareketi tercih eder; seçim rastgele fiyat
       üretmez ve kronolojik ilerlemeyi korur.
+    - **Alarm çapası**: havuza ızgara adaylarının yanında geçmiş yapısal
+      kırılım (BOS/CHoCH) barının ``ALARM_KIRILIM_GERI_BAR`` bar öncesindeki
+      anchorlar da girer (formasyon bacağı karede, kırılım henüz yokken).
+      Bağlam uygunluğu eşitken alarm-çapalı aday tercih edilir; boş/ölü
+      pencereler ancak çapasız aday kaldığında seçilir.
     - **Sembol rotasyonu** (otomatik seçim): her döngü bir sembolde kalır,
       döngü bitince sıradaki hisseye geçilir — döngü içi hareketler aynı
       grafikte ilerlediği için "devamında anlaşılır".
@@ -270,11 +281,67 @@ def _kontekst_profili(frames: Mapping[str, Any], positions: Mapping[str, int],
     return context_direction, context_strength, float(quality)
 
 
+def _alarm_anchor_indeksleri(frame) -> list[int]:
+    """1h çerçevede nedensel swing kırılımlarının geri bar öncesindeki anchorlar.
+
+    Swing ekstremi 2 sol + 2 sağ komşuyla tanımlanır ve ancak +2 barda
+    teyitli sayılır (gelecek sızıntısı yok). Kapanış teyitli salınımı
+    kırdığında (BOS/CHoCH benzeri yapısal kırılım) anchor, kırılım barının
+    ``ALARM_KIRILIM_GERI_BAR`` bar öncesine konur: soru, hareket
+    netleşmeden ve kırılım gelmeden hemen önceki forming hâli gösterir.
+    Salınım kökü anchor'a ``ALARM_DESEN_MIN_BAR``-``ALARM_DESEN_MAX_BAR``
+    bar uzaklıkta olmalı; böylece formasyon bacağı karede görünür ama
+    kırılımın kendisi henüz yaşanmamıştır. Dedektör üretim alarm motorunun
+    sadeleştirilmiş karşılığıdır; adayların yön sınıfı ve bağlam skoru
+    havuzdaki olağan dürüst etiketlerle ayrıca ölçülür.
+    """
+    try:
+        high = pd.to_numeric(frame["high"], errors="coerce").to_numpy(dtype=float)
+        low = pd.to_numeric(frame["low"], errors="coerce").to_numpy(dtype=float)
+        close = pd.to_numeric(frame["close"], errors="coerce").to_numpy(dtype=float)
+    except (KeyError, TypeError, ValueError):
+        return []
+    n = len(close)
+    if n < 5:
+        return []
+    teyit_high: dict[int, tuple[float, int]] = {}
+    teyit_low: dict[int, tuple[float, int]] = {}
+    for j in range(2, n - 2):
+        if high[j] > high[j - 2] and high[j] > high[j - 1] and high[j] > high[j + 1] and high[j] > high[j + 2]:
+            teyit_high[j + 2] = (float(high[j]), j)
+        if low[j] < low[j - 2] and low[j] < low[j - 1] and low[j] < low[j + 1] and low[j] < low[j + 2]:
+            teyit_low[j + 2] = (float(low[j]), j)
+    anchra: set[int] = set()
+
+    def _ekle(kirilim_bari: int, swing_bari: int) -> None:
+        anchor = kirilim_bari - ALARM_KIRILIM_GERI_BAR
+        if ALARM_DESEN_MIN_BAR <= anchor - swing_bari <= ALARM_DESEN_MAX_BAR:
+            anchra.add(anchor)
+
+    son_high: tuple[float, int] | None = None
+    son_low: tuple[float, int] | None = None
+    for i in range(n):
+        if i in teyit_high:
+            son_high = teyit_high[i]
+        if i in teyit_low:
+            son_low = teyit_low[i]
+        if not math.isfinite(float(close[i])):
+            continue
+        if son_high is not None and close[i] > son_high[0]:
+            _ekle(i, son_high[1])
+            son_high = None
+        elif son_low is not None and close[i] < son_low[0]:
+            _ekle(i, son_low[1])
+            son_low = None
+    return sorted(anchra)
+
+
 def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None = None):
     """Bir sembol için strided doğrulama taraması → (havuz, frames, closes).
 
     Havuz elemanı: ``(pos, anchor, direction, context_direction,
-    context_strength, quality)``.
+    context_strength, quality, alarm_mi)``. ``alarm_mi``, anchor'ın geçmiş
+    yapısal kırılımın geri bar öncesinden geldiğini işaretler.
     ``direction`` gelecekte ölçülen sonuç yönüdür ve yalnız mevcut 1,5×ATR
     kota sınıflandırmasında kullanılır. ``context_strength`` ve ``quality``
     ise yalnız anchor öncesi/anchor anına kadar kapanmış OHLC'den türetilir.
@@ -310,9 +377,14 @@ def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None
                 atrlar[tf] = calculate_atr(frames[tf], 14)
             except Exception:  # noqa: BLE001 - eksik ATR yalnız kaliteyi düşürür
                 atrlar[tf] = None
+        try:
+            alarm_anchra = _alarm_anchor_indeksleri(frames["1h"])
+        except Exception:  # noqa: BLE001 - çapa taraması opsiyoneldir; ızgara adayları sürer
+            alarm_anchra = []
         prepared = {
             "frames": frames, "closes": closes,
             "bad": bad, "atrlar": atrlar, "frame_signatures": frame_signatures,
+            "alarm_anchra": alarm_anchra,
         }
         if cache is not None:
             cache[prepared_key] = prepared
@@ -325,8 +397,11 @@ def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None
     candidate_key = ("candidates",) + source_key + (int(horizon), tuple(HORIZONS))
     if cache is not None and candidate_key in cache:
         cached = cache[candidate_key]
-        havuz = [(dict(pos), anchor, yon, context_direction, context_strength, quality)
-                 for pos, anchor, yon, context_direction, context_strength, quality in cached]
+        havuz = []
+        for madde in cached:
+            pos, anchor, yon, context_direction, context_strength, quality, *rest = madde
+            havuz.append((dict(pos), anchor, yon, context_direction, context_strength, quality,
+                          bool(rest[0]) if rest else False))
         return (havuz, frames, closes) if havuz else None
 
     bad = prepared["bad"]
@@ -335,8 +410,12 @@ def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None
     if stop <= start:
         return None
     adim = max(1, (stop - start) // HAVUZ_ADAY)
+    # Izgara adaylarına ek olarak alarm-çapalı anchorlar aynı doğrulama ve
+    # etiketleme hattından geçer; yedinci alan çapayı işaretler.
+    alarm_set = set(prepared.get("alarm_anchra") or [])
+    indeksler = sorted({*range(start, stop, adim), *alarm_set})
     havuz = []
-    for i in range(start, stop, adim):
+    for i in indeksler:
         anchor = closes["1h"][i]
         pos = {tf: int(closes[tf].searchsorted(anchor, side="right") - 1) for tf in TFS}
         if any(p < MIN_HISTORY - 1 or p + max(HORIZONS) >= len(frames[tf]) for tf, p in pos.items()):
@@ -355,11 +434,12 @@ def _aday_havuzu(name: str, kok, horizon: int, *, cache: dict[tuple, Any] | None
         )
         # Keep the future label and the causal context separate. The former is
         # needed for the balanced quota; the latter is the only quality signal.
-        havuz.append((pos, anchor, yon, context_direction, context_strength, quality))
+        havuz.append((pos, anchor, yon, context_direction, context_strength, quality,
+                      i in alarm_set))
     if cache is not None:
         cache[candidate_key] = [
-            (dict(pos), anchor, yon, context_direction, context_strength, quality)
-            for pos, anchor, yon, context_direction, context_strength, quality in havuz
+            (dict(pos), anchor, yon, context_direction, context_strength, quality, alarm_mi)
+            for pos, anchor, yon, context_direction, context_strength, quality, alarm_mi in havuz
         ]
     return (havuz, frames, closes) if havuz else None
 
@@ -491,6 +571,10 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
             context_direction = aday[3] if len(aday) > 3 else "yatay"
             context_strength = float(aday[4]) if len(aday) > 4 else 0.0
             quality = float(aday[5]) if len(aday) > 5 else 0.0
+            # Alarm-anchored candidates win over grid candidates when the
+            # context fit ties: a real formation has formed but the breakout
+            # has not happened yet, so dead/empty windows stay behind.
+            alarm_mi = bool(aday[6]) if len(aday) > 6 else False
             if hedef_yon == "yatay":
                 # A quota-flat sample is most readable when its already-seen
                 # context is range-like rather than a dead/no-data segment.
@@ -498,9 +582,9 @@ def _soru_sec_kilitli(sembol: str, *, rng, kok, durum: SecimDurumu) -> Soru:
                     0.0,
                     1.5 - abs(context_strength - YATAY_HAREKET_HEDEF_ATR),
                 )
-                return (context_fit, quality, -int(aday[0]["1h"]))
+                return (context_fit, alarm_mi, quality, -int(aday[0]["1h"]))
             context_fit = (1.0 if context_direction == hedef_yon else 0.0)
-            return (context_fit, quality, context_strength, -int(aday[0]["1h"]))
+            return (context_fit, alarm_mi, quality, context_strength, -int(aday[0]["1h"]))
 
         secim = max(uygun, key=secim_skoru)
         # --- durum taahhüdü (yalnız başarıda) ---
