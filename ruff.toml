@@ -16,7 +16,14 @@
 target-version = "py312"
 
 [lint]
-select = ["F", "E9", "S110"]
+# TID251: `main` modülüne import YASAK (yeni kodda). Gerekçe: bot/* modülleri
+# 1.316 yerde `_pkg.X` facade'i üzerinden main'in namespace'ine bağlanıyor
+# (13 modül `import main`, testlerde 563 monkeypatch.setattr(main, ...)). Bu
+# yön bağımlılığı tersine çevrilmeden yeni `import main` satırı eklemek
+# bağımlılığı kalıcılaştırır. Mevcut 13 üretim modülü + testler aşağıdaki
+# per-file-ignores ile taşınıyor; bu listeye YENİ DOSYA EKLEMEK bilinçli bir
+# karardır (ruff yeni dosyada hatayı verir, sessizce geçmez).
+select = ["F", "E9", "S110", "TID251"]
 ignore = [
     # Kullanılmayan import: fixture kaydı, yeniden dışa aktarım (re-export) ve
     # iskelet importlar kasıtlı; ~140 adet tek tek ayıklanana kadar kapalı.
@@ -26,3 +33,27 @@ ignore = [
     # Atanmış ama kullanılmamış yerel değişken — kozmetik (tek tek incelenmeli).
     "F841",
 ]
+
+[lint.flake8-tidy-imports.banned-api]
+"main" = { msg = "`main` modülüne import yasak (TID251): bot/* modülleri main'e `_pkg` facade'i üzerinden bağlanır; yeni kod `bot.<modül>` üzerinden çağırır, testler monkeypatch'i ilgili modüle kurar. Mevcut istisnalar ruff.toml [lint.per-file-ignores] altında." }
+
+# Mevcut facade kullanıcıları (taşınana kadar). Yeni dosya eklenirse bu listeye
+# otomatik girmez: ruff hatası verir ve ekleme bilinçli yapılır.
+[lint.per-file-ignores]
+"bot/app.py" = ["TID251"]
+"bot/commands.py" = ["TID251"]
+"bot/counters.py" = ["TID251"]
+"bot/heartbeat.py" = ["TID251"]
+"bot/lifecycle_events.py" = ["TID251"]
+"bot/mcp_tools.py" = ["TID251"]
+"bot/notes_service.py" = ["TID251"]
+"bot/scan.py" = ["TID251"]
+"bot/security.py" = ["TID251"]
+"bot/statestore.py" = ["TID251"]
+"bot/summary.py" = ["TID251"]
+"gun_simulasyonu.py" = ["TID251"]
+"scripts/diagnostics/ai_e2e_deploy_audit.py" = ["TID251"]
+# Testler: monkeypatch.setattr(main, ...) yüzeyi bilinçli olarak korunuyor
+# (docs/mimari/BAKIM.md §3). Taşıma ayrı iş.
+"tests/*.py" = ["TID251"]
+"tests/**/*.py" = ["TID251"]

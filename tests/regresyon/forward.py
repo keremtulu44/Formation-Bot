@@ -17,8 +17,8 @@ if __name__ != "__main__":
 import os
 import sys
 from pathlib import Path
-if str(Path(__file__).resolve().parent.parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 def _exploratory_data_dir():
@@ -26,7 +26,7 @@ def _exploratory_data_dir():
     if not raw:
         raise SystemExit("Set FORMATION_BOT_EXPLORATORY_DATA_DIR to an existing disposable test-cache directory.")
     target = Path(raw).expanduser().resolve()
-    real_cache = (Path(__file__).resolve().parent.parent / "bot_data").resolve()
+    real_cache = (Path(__file__).resolve().parents[2] / "bot_data").resolve()
     if target == real_cache or real_cache in target.parents:
         raise SystemExit("Refusing to read the repository's real bot_data cache.")
     if not target.is_dir():

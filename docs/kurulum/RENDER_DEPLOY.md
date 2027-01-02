@@ -1227,7 +1227,7 @@ Render'a giden kod, deploy'dan **önce** GitHub tarafında sınanır:
 2. **Kurulum**: `bash scripts/install_deploy_dependencies.sh` (Render Build Command'in
    birebir aynısı). Tekerlek bulunamazsa, yani Render'ı patlatacak durum
    (cp314 senaryosu) oluşursa burada kırmızı olur — deploy'u hiç denemezsin.
-3. **Testler**: `python -m pytest -q` + `python tests/test_tarama_zamani.py`
+3. **Testler**: `python -m pytest -q` (CI'da `-n auto`) + `python tests/regresyon/tarama_zamani.py`
    (zamanlama ve ölü formasyon regresyonu, 102 kontrol).
 4. **Render duman testi**: `PORT=10000 python main.py` arka planda başlatılır,
    `/health` 200 ve `{"status":"ok"}` dönene kadar beklenir; `TELEGRAM_TEST_KEY`

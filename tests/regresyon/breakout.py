@@ -7,13 +7,13 @@ gelen yeni adayla karıştırma hatası (eski A3 bug'ı) mimari olarak imkânsı
 
 import sys
 from pathlib import Path
-if str(Path(__file__).resolve().parent.parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import pandas as pd
 import numpy as np
 from patterns import ArgentEngine
-from test_triangle import create_perfect_symmetrical_triangle, create_ascending_triangle
+from triangle import create_perfect_symmetrical_triangle, create_ascending_triangle
 
 # CI çıkış kodu (2026-10-26): ❌/uyuşmazlık gören kontrol buraya yazılır.
 _HATALAR = []

@@ -44,7 +44,7 @@ cp .env.example .env
 
 # Test
 python -c "import pandas, numpy, yfinance; print('ok')"
-python tests/test_triangle.py
+python tests/regresyon/triangle.py
 PYTHONPATH=. python scripts/diagnostics/collective_test.py
 ```
 
@@ -249,9 +249,9 @@ df = fetch_yfinance_1h("THYAO")     # ~60 gün, 1 saatlik
 # Venv aktif olmalı:  source .venv/bin/activate
 
 # 1. Kapsamlı zaman/tarama kontrol listesi (çevrimdışı, veri gerektirmez)
-python tests/test_tarama_zamani.py
+python tests/regresyon/tarama_zamani.py
 
-# 2. Tüm test paketi
+# 2. Tüm test paketi (xdist kuruluysa: -n auto)
 python -m pytest -q
 
 # 3. Veri katmanı duman testi (çevrimdışı)

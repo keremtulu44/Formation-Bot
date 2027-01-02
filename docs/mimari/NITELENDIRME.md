@@ -4,6 +4,34 @@
 
 Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel alınır. Bu belge onların yerine ikinci mimari kurmaz. Dosya silme/taşıma ve runtime değişikliği yapılmadı. Canlı servis, uzak depolar, restore ve gerçek mesaj teslimi bu incelemede doğrulanmadı.
 
+## Yerel doğrulama — 2 Ocak 2027
+
+CI/araç turu sonrası izole yerel koşu (Python **3.11.2**, DATA_DIR ve loglar Git
+dışı `/tmp/fb-*` dizinlerinde; Telegram/Supabase env alanları boş):
+
+- Tam pytest `pytest -q -n auto`: **6.775 geçti / 44 atlandı**; 3 test + 2 setup
+  hatası yalnız yerel ortamda `mcp`/`uvicorn` kurulu olmadığı içindir (CI
+  kurulumu bunları içerir; depodan bağımsız ortam farkı).
+- xdist `-n 2` ile süre **453 sn (7 dk 33 sn)**; CI'daki seri koşu ~21 dk idi.
+- `ruff check .` temiz (TID251 dahil: yeni kodda `main` import'u yasak).
+- `scripts/dosya_haritasi.py --check`, `scripts/nitelendirme_envanteri.py --check`
+  ve `scripts/kod_konu_dizini.py --check` temiz; üretilmiş kayıtlar bu turda yenilendi.
+- `tests/regresyon/` beş scripti (triangle, breakout, flag, pennant, tarama_zamani)
+  bağımsız koşuldu: hepsi exit 0, tarama_zamani **102/102**. accuracy/forward
+  `FORMATION_BOT_EXPLORATORY_DATA_DIR` ile geçici önbellekte exit 0.
+- `scripts/dosya_dogrulama.py`: 1.872 dosyada **0 hata**, 230 mevcut uyarı
+  (227 `bar_sifir_hacim`, 1 `bar_ohlc_geometri`, 2 `yerel_belge_hedefi_yok`,
+  1 PowerShell kontrolü yok). İki kırık belge hedefi bu turdan öncedir:
+  `docs/mimari/BAKIM.md` ve `docs/mimari/README.md` içindeki
+  `tests/test_ai_alarm_queue.py` / `ai_prompt/alarm_queue.py` yolları.
+- `pip-audit -r requirements-deploy.txt` yerelde **soupsieve 2.10** için üç CVE
+  bildirir; bunun nedeni 3.11.2'de `soupsieve==4.1.4` marker'ının (3.11.5+)
+  kurulmamasıdır. 3.12'de 4.1.4 çözümlenir; `scripts/install_dev_env.sh`
+  (uv + 3.12) bu farkı kapatmak için eklendi.
+- **Sınır:** yerel Python 3.11.2 hedef 3.12 değildir; 3.12 CI/canlı kanıtı bu
+  satırlardan çıkmaz. Render Dashboard ayarları ve gerçek Telegram teslimi
+  doğrulanmadı.
+
 ## Son dört-adım kapanışının kapsamı — 12 Aralık 2026
 
 1. Son uygulama kodu üzerinde izole **tam pytest: 6.911 geçti / 43 atlandı /

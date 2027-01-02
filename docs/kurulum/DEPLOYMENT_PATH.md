@@ -137,8 +137,8 @@ komut satırı URL'sine veya loga kopyalamayın.
 ```bash
 bash scripts/install_deploy_dependencies.sh
 ruff check .
-python -m pytest -q
-python tests/test_tarama_zamani.py
+python -m pytest -q            # xdist kuruluysa (requirements-dev): -n auto
+python tests/regresyon/tarama_zamani.py
 python deploy_check.py --skip-network
 python scripts/diagnostics/ai_e2e_deploy_audit.py
 ```

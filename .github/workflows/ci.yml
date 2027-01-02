@@ -27,11 +27,13 @@ jobs:
     # testleri atlamadan kurulum, bağımsız kontroller ve dumana da pay bırak.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      # Action'lar SHA'ya sabitli (tag taşınabilir): Dependabot yükseltmeyi PR ile
+      # getirir, tag'ı elle değiştirmek gerekmez. Sürüm yorumda durur.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Python sürümü repodaki .python-version (3.12) dosyasından okunur - yani
       # Render'ın gördüğü dosyanın AYNISI. Sürüm değişirse CI de onu izler.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
           cache: pip
@@ -63,6 +65,31 @@ jobs:
           python -m pip install -r requirements-dev.txt
           ruff check .
 
+      # requirements-deploy.lock, requirements-deploy.txt'in Python 3.12
+      # çözümlemesinin hash'li kopyasıdır (uv pip compile). Uyumsuzlukta kilit
+      # bayatlamıştır: PyPI'da yeni bir transitif sürüm çıkmış olabilir. Yenilemek
+      # için aşağıdaki komutun çıktısını commit'leyin. Canlı kurulum hâlâ
+      # requirements-deploy.txt'den yapılır; bu kapı yalnız çözümlemeyi dondurur.
+      - name: Bağımlılık kilidi güncel mi?
+        run: |
+          uv pip compile requirements-deploy.txt --python-version 3.12 \
+            --generate-hashes --no-annotate -q \
+            -o "$RUNNER_TEMP/requirements-deploy.lock"
+          # Yorum satırları (açıklama başlığı + uv üreticisi) yok sayılır;
+          # karşılaştırılan şey paket + hash satırlarıdır.
+          grep -v '^#' requirements-deploy.lock > "$RUNNER_TEMP/kilit_repo.txt"
+          grep -v '^#' "$RUNNER_TEMP/requirements-deploy.lock" > "$RUNNER_TEMP/kilit_ci.txt"
+          if ! diff -u "$RUNNER_TEMP/kilit_repo.txt" "$RUNNER_TEMP/kilit_ci.txt"; then
+            echo "::error title=Bağımlılık kilidi bayat::requirements-deploy.lock, requirements-deploy.txt'in Python 3.12 çözümlemesiyle aynı değil."
+            echo "Yenileme: uv pip compile requirements-deploy.txt --python-version 3.12 --generate-hashes --no-annotate -q -o requirements-deploy.lock"
+            exit 1
+          fi
+
+      # OSV veritabanına karşı canlı kurulum bağımlılıkları. Kurulum 3.12'de
+      # yapıldığı için marker'lar da 3.12'ye göre çözülür (soupsieve 4.1.4).
+      - name: Bağımlılık güvenlik taraması (pip-audit)
+        run: pip-audit -r requirements-deploy.txt
+
       - name: Yerel import haritası güncel mi?
         run: python scripts/dosya_haritasi.py --check
 
@@ -74,7 +101,19 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/pytest.log"
           set +e
-          python -m pytest -q --maxfail=1 2>&1 | tee "$log"
+          # -n auto: xdist paralel koşu (seri koşu ~21 dk idi; 4 çekirdekli
+          # koşucuda ~7 dk). -rs atlama nedenlerini, --durations en yavaş 15
+          # testi yazar; ikisi de "neden kırmızı/yeşil" sorusunun cevabı.
+          # --cov: çekirdek paketlerin (domain_engines, patterns,
+          # notification_delivery, state) satır kapsamı eşikle kapılı. Ölçülen
+          # taban 91% (2 Ocak 2027, xdist -n 2); eşik 88 bırakıldı ki küçük
+          # kaymalar kırmızıya dönüşmesin. Dal kapsamı (--cov-branch) bilinçli
+          # olarak kapalı: koşuyu ~2 kat yavaşlatıyor, eşik savaşı kazandırmaz.
+          python -m pytest -q -n auto --maxfail=1 -rs --durations=15 \
+            --cov=domain_engines --cov=patterns --cov=notification_delivery \
+            --cov=state --cov-report=term-missing:skip-covered \
+            --cov-report=xml:"$RUNNER_TEMP/coverage.xml" \
+            --cov-fail-under=88 2>&1 | tee "$log"
           status=${PIPESTATUS[0]}
           set -e
           if [ "$status" -ne 0 ]; then
@@ -105,7 +144,7 @@ jobs:
 
       - name: Pytest hata logunu yükle
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pytest-failure-${{ github.run_id }}
           path: ${{ runner.temp }}/pytest.log
@@ -136,7 +175,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ""
 
       - name: Zamanlama / ölü formasyon regresyonu
-        run: python tests/test_tarama_zamani.py
+        run: python tests/regresyon/tarama_zamani.py
         env:
           DATA_DIR: ${{ runner.temp }}/formation-bot-timing-data
           LOG_DIR: ${{ runner.temp }}/formation-bot-timing-logs
@@ -149,17 +188,18 @@ jobs:
           SUPABASE_URL: ""
           SUPABASE_SERVICE_ROLE_KEY: ""
 
-      # Bağımsız regresyon scriptleri: pytest toplaması bunları bilinçli atlar
-      # (bkz. pytest.ini); motor sözleşmelerini kendi başlarına doğrularlar.
-      # 2026-10-26'ya kadar CI'da HİÇ koşmuyorlardı ve ❌ basıp exit 0 ile
-      # çıkıyorlardı (CI'ı kör ederdi); artık başarısız kontrol non-zero
-      # çıkışla bu adımı kırmızı yapar (bkz. denetim §4.1).
+      # Bağımsız regresyon scriptleri: `tests/regresyon/*.py` adları pytest'in
+      # `test_*.py` deseniyle uyuşmadığı için toplamaya girmez (pytest.ini'deki
+      # `--ignore` listesi 2 Ocak 2027'de kaldırıldı); motor sözleşmelerini
+      # kendi başlarına doğrularlar. 2026-10-26'ya kadar CI'da HİÇ
+      # koşmuyorlardı ve ❌ basıp exit 0 ile çıkıyorlardı (CI'ı kör ederdi);
+      # başarısız kontrol non-zero çıkışla bu adımı kırmızı yapar (denetim §4.1).
       - name: Formasyon regresyon scriptleri (bağımsız)
         run: |
-          python tests/test_triangle.py
-          python tests/test_breakout.py
-          python tests/test_flag.py
-          python tests/test_pennant.py
+          python tests/regresyon/triangle.py
+          python tests/regresyon/breakout.py
+          python tests/regresyon/flag.py
+          python tests/regresyon/pennant.py
         env:
           DATA_DIR: ${{ runner.temp }}/formation-bot-regresyon-data
           LOG_DIR: ${{ runner.temp }}/formation-bot-regresyon-logs

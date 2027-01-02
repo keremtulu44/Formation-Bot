@@ -293,14 +293,45 @@ if [ "$show_code" = 1 ]; then printf '%s' "$status"; fi
 
 
 def test_ci_uses_stable_runner_and_node24_actions():
-    """Python 3.12 kapısı, eski Node runtime veya kayan runner imajına dayanmaz."""
+    """Python 3.12 kapısı, eski Node runtime veya kayan runner imajına dayanmaz.
+
+    Action'lar SHA'ya sabitli olabilir (tag taşınabilir olduğu için tercih edilen
+    biçim): ref 40 haneli SHA ise sürüm yanındaki `# vN` yorumunda taşınır.
+    SHA değilse doğrudan `@vN` olmalı. Her iki biçimde de N >= 6 şartı aranır
+    (actions/* v6+ Node 24 çalışma zamanı kullanır).
+    """
     import re
 
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "runs-on: ubuntu-24.04" in workflow
-    for action in ("checkout", "setup-python"):
-        version = re.search(rf"uses:\s*actions/{action}@v(\d+)", workflow)
-        assert version and int(version.group(1)) >= 6
+    for action in ("checkout", "setup-python", "upload-artifact"):
+        match = re.search(rf"uses:\s*actions/{action}@(\S+)(?:\s+#\s*v(\d+))?", workflow)
+        assert match, f"actions/{action} ci.yml içinde bulunamadı"
+        ref, yorum_surumu = match.group(1), match.group(2)
+        if re.fullmatch(r"[0-9a-f]{40}", ref):
+            assert yorum_surumu and int(yorum_surumu) >= 6, (
+                f"actions/{action} SHA'ya sabitli ama sürüm yorumu yok/eski: {match.group(0)}"
+            )
+        else:
+            surum = re.fullmatch(r"v(\d+)", ref)
+            assert surum and int(surum.group(1)) >= 6, f"actions/{action} sürümü eski: {ref}"
+
+
+def test_ci_pytest_step_is_parallel_and_coverage_gated():
+    """Tam koşu paralel (xdist) + satır kapsamı eşikli; yavaş testler raporlanır."""
+    body = script(".github/workflows/ci.yml", "- name: Unit testler (pytest)")
+    assert "-n auto" in body
+    assert "--cov-fail-under=" in body
+    assert "--durations=15" in body
+    assert "-rs" in body
+
+
+def test_ci_has_dependency_gates():
+    """Bağımlılık güvenlik taraması ve hash'li kilit güncellik kapısı CI'da."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "pip-audit -r requirements-deploy.txt" in workflow
+    assert "requirements-deploy.lock" in workflow
+    assert "uv pip compile requirements-deploy.txt --python-version 3.12" in workflow
 
 
 def test_ci_timeout_covers_slow_full_regression():

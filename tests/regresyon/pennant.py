@@ -22,8 +22,8 @@ Standart flama YALNIZ Simetrik Üçgen geometrisinde kurulur (Pine tablo mantı�
 
 import sys
 from pathlib import Path
-if str(Path(__file__).resolve().parent.parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import warnings
 
 import numpy as np

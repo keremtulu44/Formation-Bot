@@ -7,8 +7,8 @@ Yeni mock: bar 8'de diip (low pivot) -> 12 barlık güçlü yukarı direk -> par
 
 import sys
 from pathlib import Path
-if str(Path(__file__).resolve().parent.parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import pandas as pd
 import numpy as np
