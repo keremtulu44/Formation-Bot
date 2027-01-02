@@ -317,13 +317,35 @@ def test_ci_uses_stable_runner_and_node24_actions():
             assert surum and int(surum.group(1)) >= 6, f"actions/{action} sürümü eski: {ref}"
 
 
-def test_ci_pytest_step_is_parallel_and_coverage_gated():
-    """Tam koşu paralel (xdist) + satır kapsamı eşikli; yavaş testler raporlanır."""
-    body = script(".github/workflows/ci.yml", "- name: Unit testler (pytest)")
+def _komutlar(govde: str) -> str:
+    """Yorum satırları olmadan gövde (yorumlar bayrak adını anabilir; yanlış
+    alarm üretmesin diye karşılaştırma yalnız çalıştırılabilir satırlarla)."""
+    return "\n".join(ln for ln in govde.splitlines() if not ln.lstrip().startswith("#"))
+
+
+def test_ci_pytest_step_is_parallel_and_reports_skips():
+    """PR koşusu paralel (xdist); atlama nedenleri ve yavaş testler raporlanır."""
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Unit testler (pytest)"))
     assert "-n auto" in body
-    assert "--cov-fail-under=" in body
     assert "--durations=15" in body
     assert "-rs" in body
+    # Kapsam ölçümü bilinçli olarak ayrı adımda: --cov koşuyu ~2 kat yavaşlatıp
+    # xdist kazancını yiyordu (ilk ölçüm 18 dk 51 sn).
+    assert "--cov" not in body
+
+
+def test_ci_coverage_step_is_push_only_and_gated():
+    """Çekirdek paket kapsamı push'ta zorunlu, PR'da değil; eşik 88."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    # `if:` koşulu `run:` gövdesinin dışında olduğu için adım başlığıyla birlikte aranır.
+    assert ("- name: Kapsam (çekirdek paketler)\n"
+            "        if: ${{ github.event_name == 'push' }}") in workflow
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Kapsam (çekirdek paketler)"))
+    assert "--cov-fail-under=88" in body
+    for paket in ("--cov=domain_engines", "--cov=patterns",
+                  "--cov=notification_delivery", "--cov=state"):
+        assert paket in body
+    assert "--cov-branch" not in body
 
 
 def test_ci_has_dependency_gates():

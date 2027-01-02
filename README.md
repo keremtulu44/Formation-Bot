@@ -35,6 +35,11 @@ pytest -q -n auto                      # tam koşu, xdist (~7 dk; seri ~21 dk)
 pip-audit -r requirements-deploy.txt   # OSV bağımlılık taraması
 ```
 
+CI'da kapsam ölçümü (çekirdek paketler, eşik %88) ayrı bir adımda ve **yalnız
+`push`**'ta koşar; PR geri bildirimi hızlı kalsın diye. Yerelde aynı ölçüm:
+`pytest -q -n auto --cov=domain_engines --cov=patterns --cov=notification_delivery
+--cov=state --cov-fail-under=88`.
+
 Yerel yorumlayıcı 3.11 kalırsa `soupsieve 4.1.4` kurulamaz ve `pip-audit` onu
 güvenlik açığı olarak görür; bu yüzden `.python-version` (3.12) ile aynı sürüm
 kullanılır. `requirements-deploy.lock`, canlı pinlerin Python 3.12 çözümlemesinin

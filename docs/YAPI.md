@@ -91,6 +91,7 @@ Formation-Bot/
 | Statik kapı (`ruff`) | `ruff check .` |
 | Yerel ortam (`.venv`, Python 3.12) | `bash scripts/install_dev_env.sh` · `--check` |
 | Import haritası yenileme / kontrol | `python scripts/dosya_haritasi.py` · `--check` |
+| Envanter yenileme / kontrol | `python scripts/nitelendirme_envanteri.py` · `--check` (**haritadan sonra**; HTML de envantere girer) |
 | Çevrimdışı kurulum doktoru + grafik | `python deploy_check.py --skip-network --grafik-test` |
 | Public grup komut teşhisi | `python scripts/diagnostics/public_komut_teshis.py` |
 

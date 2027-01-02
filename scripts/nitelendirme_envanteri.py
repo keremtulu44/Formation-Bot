@@ -2,6 +2,11 @@
 
 Etiketler ilk tarama önerisidir, kullanılmama/silme kararı değildir.
 Çalıştır: python scripts/nitelendirme_envanteri.py [--check]
+
+SIRA ÖNEMLİ: `docs/mimari/DOSYA_HARITASI.html` de envantere girer ve içeriği
+`dosya_haritasi.py` üretiminden gelir. Bu yüzden önce `python
+scripts/dosya_haritasi.py`, sonra bu betik koşmalıdır; ters sıra "envanter eski"
+hatası verir (CI adımları da bu sıradadır).
 """
 import argparse
 import csv

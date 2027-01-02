@@ -20,8 +20,9 @@ pip-audit==2.10.1
 #   uv pip compile requirements-deploy.txt --python-version 3.12 \
 #       --generate-hashes --no-annotate -q -o requirements-deploy.lock
 uv==0.14.0
-# Çekirdek paketlerin satır kapsamı: CI pytest adımı --cov ile ölçer ve
-# --cov-fail-under=88 eşiği uygular (domain_engines, patterns,
-# notification_delivery, state; ölçülen taban 91%). Dal kapsamı (--cov-branch)
-# bilinçli olarak kapalı: koşuyu ~2 kat yavaşlatıyor.
+# Çekirdek paketlerin satır kapsamı: CI "Kapsam (çekirdek paketler)" adımı
+# (yalnız push'ta) --cov ile ölçer ve --cov-fail-under=88 uygular
+# (domain_engines, patterns, notification_delivery, state; taban 91%).
+# PR'daki hızlı pytest adımında kapsam ölçülmez: --cov koşuyu ~2 kat
+# yavaşlatıp xdist kazancını yiyordu. Dal kapsamı (--cov-branch) kapalı.
 pytest-cov==7.1.0
