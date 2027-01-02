@@ -1,7 +1,12 @@
-"""Git izlenen dosyaların metadata envanteri; içerik veya canlı servis dışarı gönderilmez.
+"""Git izlenen + izlenmeyen (ama yok sayılmayan) dosyaların metadata envanteri; içerik veya canlı servis dışarı gönderilmez.
 
 Etiketler ilk tarama önerisidir, kullanılmama/silme kararı değildir.
 Çalıştır: python scripts/nitelendirme_envanteri.py [--check]
+
+SIRA ÖNEMLİ: `docs/mimari/DOSYA_HARITASI.html` de envantere girer ve içeriği
+`dosya_haritasi.py` üretiminden gelir. Bu yüzden önce `python
+scripts/dosya_haritasi.py`, sonra bu betik koşmalıdır; ters sıra "envanter eski"
+hatası verir (CI adımları da bu sıradadır).
 """
 import argparse
 import csv
@@ -94,8 +99,13 @@ def qualify(name, rules):
 
 
 def build(root):
+    # `dosya_haritasi.index` ile AYNI liste: izlenen + izlenmeyen ama .gitignore'a
+    # takılmayan dosyalar. Yalnız `git ls-files` kullanmak, yeni dosya commit'ten
+    # ÖNCE envanter üretildiğinde bayat kayıt üretir (CI "--check" kırılır);
+    # temiz çalışma ağacı ile kirli ağaç aynı envanteri vermelidir.
     paths = sorted(filter(None, subprocess.check_output(
-        ['git', 'ls-files', '-z'], cwd=root).decode().split('\0')))
+        ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+        cwd=root).decode().split('\0')))
     # Kendi çıktıları envantere girer, kendi kendine referans/hash döngüsü yaratmaz.
     source_paths = [p for p in paths if not p.startswith(OUT.as_posix() + '/')]
     known = set(source_paths)

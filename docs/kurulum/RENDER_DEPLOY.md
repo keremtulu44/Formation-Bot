@@ -1,5 +1,7 @@
 # Render + Supabase + Telegram Dağıtım Rehberi
 
+> ⚠️ **2 Ocak 2027 doğrulama notu — bu belgedeki "AI alarm SQLite kuyruğu" satırları kodda karşılığı olmayan tanımlardır.** `AI_ALARM_KUYRUK_AKTIF`, `AI_ALARM_KUYRUK_DIZINI`, `AI_ALARM_KUYRUK_BEKLEME_SN`, `AI_ALARM_KUYRUK_DERINLIK` değişkenleri ve `ai_alarm_kuyrugu.sqlite` artefaktı bu checkout'ta **hiçbir Python dosyasında geçmiyor** (kök dizin + `config.py` + `.env.example` taraması; `bot/ai_alarm_bridge.py`, `ai_prompt/alarm_queue.py`, `ai_prompt/alarm_validation.py` modülleri de git geçmişinde hiç yok). Kodda var olan tek şey: `notification_delivery.py::DeliveryOutbox.reserve/reserve_public` (`ai_kuyrukta=True` ayırma satırı), `notifier/api.py::_ai_kuyruguna_devredildi` (DM ertelenmesi) ve `bot/scan.py` sayacı (`ai_kuyruk_alinan`) — işi kuyruğa koyan worker yok. Bu yüzden buradaki kuyruk satırları **işletim kararı için kullanılmamalı**; davranışı değiştirmek isterseniz önce kodu doğrulayın. Ayrıntı: `docs/mimari/NITELENDIRME.md` → "Belgelenmiş ama kodda karşılığı olmayan özellikler".
+
 Bu dosya, botu **Render Free** üzerinde çalıştırmak için gereken her şeyi tek
 yerde toplar: build hatasının kök nedeni, Supabase anahtar biçimi, Telegram
 token'ın telefondan alınması ve servisi ayakta tutma (keep-alive) yöntemi.
@@ -1227,7 +1229,7 @@ Render'a giden kod, deploy'dan **önce** GitHub tarafında sınanır:
 2. **Kurulum**: `bash scripts/install_deploy_dependencies.sh` (Render Build Command'in
    birebir aynısı). Tekerlek bulunamazsa, yani Render'ı patlatacak durum
    (cp314 senaryosu) oluşursa burada kırmızı olur — deploy'u hiç denemezsin.
-3. **Testler**: `python -m pytest -q` + `python tests/test_tarama_zamani.py`
+3. **Testler**: `python -m pytest -q` (CI'da `-n auto`) + `python tests/regresyon/tarama_zamani.py`
    (zamanlama ve ölü formasyon regresyonu, 102 kontrol).
 4. **Render duman testi**: `PORT=10000 python main.py` arka planda başlatılır,
    `/health` 200 ve `{"status":"ok"}` dönene kadar beklenir; `TELEGRAM_TEST_KEY`

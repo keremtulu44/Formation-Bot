@@ -15,15 +15,38 @@ cp .env.example .env                         # TELEGRAM_BOT_TOKEN / TELEGRAM_CHA
 python3 main.py                              # canlı bot (heartbeat + SIGTERM destekli)
 python3 canli_tarama.py                      # Aktif evren x 4 TF canlı tarama raporu
 python3 canli_tarama.py --cache              # internet yok: bot_data cache ile tarar
-python3 -m pytest -q                         # tüm birim testleri (tests/ altında)
-python3 tests/test_tarama_zamani.py          # Faz 1+2 regresyon (102 kontrol)
-python3 tests/test_pennant.py                # flama regresyon (6 test)
+python3 -m pytest -q                         # tüm birim testleri (xdist varsa: -n auto)
+python3 tests/regresyon/tarama_zamani.py      # Faz 1+2 regresyon (102 kontrol)
+python3 tests/regresyon/pennant.py            # flama regresyon (6 test)
 ```
 
 Profil seçimi: `.env` içinde `BOT_PROFILE=Dengeli` (Hassas / Dengeli / Seçici).
 `requirements.txt` geçmiş araştırma replay'inin hash'li, eski paket kaydıdır;
 **canlı kurulumda kullanmayın**. Canlı pinler `requirements-deploy.txt` içindedir.
 Windows PowerShell için [yerel kurulum rehberine](docs/kurulum/LOCAL_SETUP.md) bakın.
+
+### Geliştirme ortamı (Python 3.12, canlıyla birebir)
+
+```bash
+bash scripts/install_dev_env.sh        # uv ile .venv (3.12) + canlı + geliştirme bağımlılıkları
+source .venv/bin/activate
+ruff check .                           # statik kapı (CI ile aynı kural seti)
+pytest -q -n auto                      # tam koşu, xdist (~7 dk; seri ~21 dk)
+pip-audit -r requirements-deploy.txt   # OSV bağımlılık taraması
+```
+
+CI'da kapsam ölçümü (çekirdek paketler, eşik %88) ayrı bir adımda ve **PR
+dışında** (`push`, haftalık `schedule`, elle) koşar; PR geri bildirimi hızlı
+kalsın diye. Yerelde aynı ölçüm:
+`pytest -q -n auto --cov=domain_engines --cov=patterns --cov=notification_delivery
+--cov=state --cov-fail-under=88`.
+
+Yerel yorumlayıcı 3.11 kalırsa `soupsieve 4.1.4` kurulamaz ve `pip-audit` onu
+güvenlik açığı olarak görür; bu yüzden `.python-version` (3.12) ile aynı sürüm
+kullanılır. `requirements-deploy.lock`, canlı pinlerin Python 3.12 çözümlemesinin
+hash'li kopyasıdır; CI güncelliğini doğrular, bayatlarsa
+`uv pip compile requirements-deploy.txt --python-version 3.12 --generate-hashes
+--no-annotate -q -o requirements-deploy.lock` ile yenilenir.
 
 ### Windows: yerel depo karıştıysa (tek komut)
 
@@ -148,7 +171,7 @@ arası restart/telafi taraması) `bar_kapandi_mi()` güvenlik kapısı anlık pu
 sonraki tura bırakır ve durum `/durum` aday hunisinde "kapanmamış bar (ertelendi)"
 olarak görünür. Anlık mesajlar hangi mumun kapandığını da yazar
 (`🕒 4 saatlik mum 25.09 13:30 → 17:30 kapandı`).
-Regresyon: `test_mum_kapanis_penceresi.py` (23 test) + `test_tarama_zamani.py`.
+Regresyon: `test_mum_kapanis_penceresi.py` (23 test) + `tests/regresyon/tarama_zamani.py`.
 
 ### Haftalık doğruluk karnesi (Supabase GEREKTİRMEZ)
 
@@ -559,3 +582,8 @@ komut kabul etmez. Telegram'ın kendi `/` komut menüsü bu uygulamanın inline
 menüsünden ayrıdır; güncel kapsam listelerini **uygulamak** için yetkili
 operatör `python kanal_acilis.py --komutlar-uygula` kullanabilir. Bu komut
 Telegram ayarlarını değiştirir; incelemek için önce `--komutlar` kullanın.
+
+## Lisans
+
+[MIT](LICENSE) — kopyalama, değiştirme ve dağıtım serbesttir; garanti verilmez.
+Ayrıntı ve koşullar: [`LICENSE`](LICENSE).

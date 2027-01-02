@@ -1,6 +1,6 @@
 # Depo Yapısı (`Formation-Bot`)
 
-> **Güncelleme:** 2026-12-10 — Dizin ağacı güncel kaynak dosyalarına göre gözden geçirildi. Git tarafından izlenen kök dosya sayısı **58**; statik import haritasında **632 Python dosyası / 2.345 yerel import bağı** var (`python scripts/dosya_haritasi.py --check`). Harita import ilişkilerini gösterir; dinamik çağrı veya çalışma zamanı teslim kanıtı değildir.
+> **Güncelleme:** 2027-01-02 — Dizin ağacı güncel kaynak dosyalarına göre gözden geçirildi. Git tarafından izlenen kök dosya sayısı **63**; statik import haritasında **709 Python dosyası / 2.533 yerel import bağı** var (`python scripts/dosya_haritasi.py --check`). Harita import ilişkilerini gösterir; dinamik çağrı veya çalışma zamanı teslim kanıtı değildir. Sayılar üretilmiş haritadan okunur; elle yazılmış kopyalar (eski denetim kayıtları) güncel sayım sayılmaz.
 
 **Dosya/veri nitelendirmesi (12 Aralık 2026):** [Envanter, kritik veri akışları ve kayıp riskleri](mimari/NITELENDIRME.md). Otomatik etiketler ön sınıflandırmadır; silme/taşıma kararı değildir.
 
@@ -57,7 +57,7 @@ Formation-Bot/
 ├── analytics/                        ← Backtest / tarihsel analiz motoru
 ├── transport/                        ← Telegram HTTP/webhook/polling taşıma katmanı
 │
-├── tests/                            ← 265 test_*.py dosyası (7 bağımsız regresyon scripti dahil) + conftest.py (266 Python dosyası)
+├── tests/                            ← 273 test_*.py + conftest.py (275 Python dosyası); `tests/regresyon/` 7 bağımsız regresyon scripti (pytest toplamaz)
 ├── scripts/                          ← Operasyonel, backfill, teşhis (diagnostics/) ve analiz scriptleri
 ├── research/                         ← Çevrimdışı replay ve ölçüm modülleri
 ├── docs/                             ← Yaşayan dokümantasyon (mimari, kurulum, operasyon, rehber, tasarim, denetim, arastirma, gorseller)
@@ -65,14 +65,19 @@ Formation-Bot/
 ├── backfill_data/                    ← Native tarihsel bar arşivi (CSV.gz)
 ├── capraz_piyasa_data/               ← Çapraz piyasa makro serileri
 │
-├── pytest.ini / ruff.toml            ← Test (`testpaths = tests`, `pythonpath = . tests`) & statik kapı
+├── pytest.ini / ruff.toml            ← Test (`testpaths = tests`, `pythonpath = . tests`) & statik kapı (TID251: `main` import'u yeni kodda yasak)
 ├── render.yaml / .env.example        ← Render Blueprint ve örnek ortam değişkenleri
 ├── requirements-deploy.txt           ← Canlı kurulum pinleri (`scripts/install_deploy_dependencies.sh`)
+├── requirements-deploy.lock          ← Bu pinlerin Python 3.12 hash'li çözümlemesi (`uv pip compile`; CI güncelliği doğrular)
+├── requirements-dev.txt              ← ruff, pytest-xdist, pytest-cov, pip-audit, uv (CI/yerel geliştirme araçları)
 ├── requirements-dev.txt              ← Geliştirme/CI araçları (`pytest`, `ruff`)
 ├── requirements-termux.txt           ← Android/Termux native backfill pinleri
 ├── requirements-optional.txt         ← Opsiyonel yerel araçlar
 ├── requirements.txt                  ← Eski araştırma replay hash'li kayıt
 ├── setup.sh / setup-termux.sh        ← Oracle ARM & Termux kurulum betikleri
+├── scripts/install_dev_env.sh        ← Yerel .venv (Python 3.12, uv) + canlı/geliştirme bağımlılıkları
+├── .github/dependabot.yml            ← GitHub Actions SHA pinlerini haftalık güncelleyen Dependabot
+├── LICENSE                           ← MIT
 └── bist-bot.service                  ← systemd servis tanımı (`TimeoutStopSec=120`)
 ```
 
@@ -80,11 +85,13 @@ Formation-Bot/
 
 | İşlem | Komut |
 |---|---|
-| Tüm birim testleri (`pytest`) | `python -m pytest -q` |
+| Tüm birim testleri (`pytest`) | `python -m pytest -q` · xdist kuruluysa `-n auto` (seri ~21 dk, paralel ~7 dk) |
 | Tek test dosyası | `python -m pytest -q tests/test_tutarlilik.py` |
-| Bağımsız regresyon scriptleri | `python tests/test_tarama_zamani.py` · `python tests/test_triangle.py` · `test_breakout.py` · `test_flag.py` · `test_pennant.py` |
+| Bağımsız regresyon scriptleri | `python tests/regresyon/tarama_zamani.py` · `triangle.py` · `breakout.py` · `flag.py` · `pennant.py` (pytest toplamaz; bkz. `tests/regresyon/README.md`) |
 | Statik kapı (`ruff`) | `ruff check .` |
+| Yerel ortam (`.venv`, Python 3.12) | `bash scripts/install_dev_env.sh` · `--check` |
 | Import haritası yenileme / kontrol | `python scripts/dosya_haritasi.py` · `--check` |
+| Envanter yenileme / kontrol | `python scripts/nitelendirme_envanteri.py` · `--check` (**haritadan sonra**; HTML de envantere girer) |
 | Çevrimdışı kurulum doktoru + grafik | `python deploy_check.py --skip-network --grafik-test` |
 | Public grup komut teşhisi | `python scripts/diagnostics/public_komut_teshis.py` |
 

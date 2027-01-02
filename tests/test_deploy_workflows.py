@@ -293,14 +293,94 @@ if [ "$show_code" = 1 ]; then printf '%s' "$status"; fi
 
 
 def test_ci_uses_stable_runner_and_node24_actions():
-    """Python 3.12 kapısı, eski Node runtime veya kayan runner imajına dayanmaz."""
+    """Python 3.12 kapısı, eski Node runtime veya kayan runner imajına dayanmaz.
+
+    Action'lar SHA'ya sabitli olabilir (tag taşınabilir olduğu için tercih edilen
+    biçim): ref 40 haneli SHA ise sürüm yanındaki `# vN` yorumunda taşınır.
+    SHA değilse doğrudan `@vN` olmalı. Her iki biçimde de N >= 6 şartı aranır
+    (actions/* v6+ Node 24 çalışma zamanı kullanır).
+    """
     import re
 
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "runs-on: ubuntu-24.04" in workflow
-    for action in ("checkout", "setup-python"):
-        version = re.search(rf"uses:\s*actions/{action}@v(\d+)", workflow)
-        assert version and int(version.group(1)) >= 6
+    for action in ("checkout", "setup-python", "upload-artifact"):
+        match = re.search(rf"uses:\s*actions/{action}@(\S+)(?:\s+#\s*v(\d+))?", workflow)
+        assert match, f"actions/{action} ci.yml içinde bulunamadı"
+        ref, yorum_surumu = match.group(1), match.group(2)
+        if re.fullmatch(r"[0-9a-f]{40}", ref):
+            assert yorum_surumu and int(yorum_surumu) >= 6, (
+                f"actions/{action} SHA'ya sabitli ama sürüm yorumu yok/eski: {match.group(0)}"
+            )
+        else:
+            surum = re.fullmatch(r"v(\d+)", ref)
+            assert surum and int(surum.group(1)) >= 6, f"actions/{action} sürümü eski: {ref}"
+
+
+def _komutlar(govde: str) -> str:
+    """Yorum satırları olmadan gövde (yorumlar bayrak adını anabilir; yanlış
+    alarm üretmesin diye karşılaştırma yalnız çalıştırılabilir satırlarla)."""
+    return "\n".join(ln for ln in govde.splitlines() if not ln.lstrip().startswith("#"))
+
+
+def test_ci_pytest_step_is_parallel_and_reports_skips():
+    """PR koşusu paralel (xdist); atlama nedenleri ve yavaş testler raporlanır."""
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Unit testler (pytest)"))
+    assert "-n auto" in body
+    assert "--durations=15" in body
+    assert "-rs" in body
+    # Kapsam ölçümü bilinçli olarak ayrı adımda: --cov koşuyu ~2 kat yavaşlatıp
+    # xdist kazancını yiyordu (ilk ölçüm 18 dk 51 sn).
+    assert "--cov" not in body
+
+
+def test_ci_coverage_step_is_skipped_on_pr_and_gated():
+    """Çekirdek paket kapsamı PR dışında (push/schedule) zorunlu; eşik 88."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    # `if:` koşulu `run:` gövdesinin dışında olduğu için adım başlığıyla birlikte aranır.
+    assert ("- name: Kapsam (çekirdek paketler)\n"
+            "        if: ${{ github.event_name != 'pull_request' }}\n") in workflow
+    # PR'da kapsam adımı hiç koşmaz; PR geri bildirimi yalnız hızlı pytest'tir.
+    assert "github.event_name == 'push'" not in workflow
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Kapsam (çekirdek paketler)"))
+    assert "--cov-fail-under=88" in body
+    for paket in ("--cov=domain_engines", "--cov=patterns",
+                  "--cov=notification_delivery", "--cov=state"):
+        assert paket in body
+    assert "--cov-branch" not in body
+
+
+def test_ci_has_dependency_gates():
+    """Bağımlılık güvenlik taraması ve hash'li kilit güncellik kapısı CI'da."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "pip-audit -r requirements-deploy.txt" in workflow
+    assert "requirements-deploy.lock" in workflow
+    assert "uv pip compile requirements-deploy.txt --python-version 3.12" in workflow
+
+
+def test_ci_lock_gate_warns_on_pr_and_fails_otherwise():
+    """Kilidi bayatan yeni transitif sürüm PR'ı bloklamaz; push/schedule'da hata.
+
+    Gerekçe: kilit hash'li pin olduğu için kurulum tekrarlanabilir kalır; bayatlık
+    tazelik sorunudur, doğruluk değil. PR'da kırmızı, ilgisiz değişiklikleri
+    PyPI'daki bir yayına bağımlı hâle getirir (2 Ocak 2027: pyjwt 2.15.1 ->
+    2.16.0 yayını tam olarak bunu yaptı).
+    """
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Bağımlılık kilidi güncel mi?"))
+    assert 'diff -u "$RUNNER_TEMP/kilit_repo.txt" "$RUNNER_TEMP/kilit_ci.txt"' in body
+    # PR dalı uyarı + exit 0, diğer olaylar hata + exit 1.
+    assert 'if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then' in body
+    assert "::warning title=Bağımlılık kilidi bayat::" in body
+    assert "::error title=Bağımlılık kilidi bayat::" in body
+    uyari, hata = body.split('= "pull_request" ]; then', 1)[1].split('::error title=', 1)
+    assert "exit 0" in uyari and "exit 1" in hata
+
+
+def test_ci_has_weekly_schedule_for_freshness_checks():
+    """PR'da atlanan/uyarıya düşen kontroller push olmadan da bir kez koşsun."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "  schedule:\n" in workflow
+    assert 'cron: "0 4 * * 1"' in workflow
 
 
 def test_ci_timeout_covers_slow_full_regression():

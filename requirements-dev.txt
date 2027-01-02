@@ -3,7 +3,27 @@
 #
 # Kurulum:  pip install -r requirements-dev.txt
 # Kullanım: ruff check .          # kural seti ruff.toml'da; CI "Statik kapı" adımı da aynı komutu koşar
+#           pytest -q -n auto     # paralel tam koşu (xdist; 2 çekirdekte 7,5 dk, seri ~21 dk)
 #
 # Sürüm BİLEREK pinlenmiştir: ruff sürümleri kural sonuçlarını değiştirebilir;
 # "yeşil kapı" sürüm atlayınca kendiliğinden kırmızıya dönmemeli.
 ruff==0.17.2
+# Paralel test koşusu: pytest-xdist. CI ve yerel tam koşu aynı bayrakları kullanır;
+# xdist olmadan `pytest -q` yine de doğrudur, yalnızca yavaştır (xdist zorunlu değil).
+pytest-xdist==3.9.0
+# Bağımlılık güvenlik taraması (OSV): CI "pip-audit" adımı canlı kurulum ortamını
+# tarar; yerelde `pip-audit -r requirements-deploy.txt` aynı sonucu verir.
+pip-audit==2.10.1
+# requirements-deploy.txt'in Python 3.12 çözümlemesini hash'li kilide çevirir.
+# CI "Bağımlılık kilidi güncel mi?" adımı bu dosyayı yeniden üretip paket/hash
+# satırlarını diff atar (yorum satırları yok sayılır):
+#   uv pip compile requirements-deploy.txt --python-version 3.12 \
+#       --generate-hashes --no-annotate -q -o requirements-deploy.lock
+uv==0.14.0
+# Çekirdek paketlerin satır kapsamı: CI "Kapsam (çekirdek paketler)" adımı
+# PR DIŞINDA (push, haftalık schedule, elle) --cov ile ölçer ve
+# --cov-fail-under=88 uygular (domain_engines, patterns,
+# notification_delivery, state; taban 91%).
+# PR'daki hızlı pytest adımında kapsam ölçülmez: --cov koşuyu ~2 kat
+# yavaşlatıp xdist kazancını yiyordu. Dal kapsamı (--cov-branch) kapalı.
+pytest-cov==7.1.0

@@ -131,7 +131,7 @@ maddesi** olacak.
 - anchor persistence logic
 
 Mevcut test sonuçları korunmuştur: `pytest -q` → 512 passed,
-`python3 test_tarama_zamani.py` → 102/102.
+`python3 tests/regresyon/tarama_zamani.py` → 102/102.
 
 ---
 
@@ -234,6 +234,6 @@ gereklidir.
 ### 5.7 Doğrulama
 
 - `pytest -q` → **549 passed** (512 + 37 yeni)
-- `python3 test_tarama_zamani.py` → **102/102**
+- `python3 tests/regresyon/tarama_zamani.py` → **102/102**
 - `python3 collective_test.py` (gerçek BIST verisi) → 9 pattern, 9 defter üretildi
 - Bozuk defter senaryosu: startup raporu bozuk dosyayı tespit eder, bot çalışmaya devam eder

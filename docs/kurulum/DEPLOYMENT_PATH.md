@@ -1,5 +1,7 @@
 # Üretim dağıtım yolu — kaynak, CI, Render, doğrulama
 
+> ⚠️ **2 Ocak 2027 doğrulama notu — bu belgedeki "AI alarm SQLite kuyruğu" satırları kodda karşılığı olmayan tanımlardır.** `AI_ALARM_KUYRUK_AKTIF`, `AI_ALARM_KUYRUK_DIZINI`, `AI_ALARM_KUYRUK_BEKLEME_SN`, `AI_ALARM_KUYRUK_DERINLIK` değişkenleri ve `ai_alarm_kuyrugu.sqlite` artefaktı bu checkout'ta **hiçbir Python dosyasında geçmiyor** (kök dizin + `config.py` + `.env.example` taraması; `bot/ai_alarm_bridge.py`, `ai_prompt/alarm_queue.py`, `ai_prompt/alarm_validation.py` modülleri de git geçmişinde hiç yok). Kodda var olan tek şey: `notification_delivery.py::DeliveryOutbox.reserve/reserve_public` (`ai_kuyrukta=True` ayırma satırı), `notifier/api.py::_ai_kuyruguna_devredildi` (DM ertelenmesi) ve `bot/scan.py` sayacı (`ai_kuyruk_alinan`) — işi kuyruğa koyan worker yok. Bu yüzden buradaki kuyruk satırları **işletim kararı için kullanılmamalı**; davranışı değiştirmek isterseniz önce kodu doğrulayın. Ayrıntı: `docs/mimari/NITELENDIRME.md` → "Belgelenmiş ama kodda karşılığı olmayan özellikler".
+
 > **Durum:** Yürürlükte — depo dağıtım zinciri 2026-12-10'da yeniden denetlendi.
 > Bu belge repodaki yapılandırmanın ne yaptığını açıklar; Render Dashboard'daki
 > mevcut servis ayarlarını veya canlı başarıyı kanıtlamaz. Son incelemede canlı
@@ -137,8 +139,8 @@ komut satırı URL'sine veya loga kopyalamayın.
 ```bash
 bash scripts/install_deploy_dependencies.sh
 ruff check .
-python -m pytest -q
-python tests/test_tarama_zamani.py
+python -m pytest -q            # xdist kuruluysa (requirements-dev): -n auto
+python tests/regresyon/tarama_zamani.py
 python deploy_check.py --skip-network
 python scripts/diagnostics/ai_e2e_deploy_audit.py
 ```

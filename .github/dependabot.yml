@@ -1,0 +1,24 @@
+# Dependabot: GitHub Actions sürümlerini SHA pinli tutar (yükseltmeler PR ile
+# gelir; tag elle değiştirilmez). Haftalık tarama.
+#
+# NOT — `pip` ekosistemi BİLEREK eklenmedi: Depodaki `requirements.txt` tarihsel
+# araştırma replay manifestidir (README: "canlı kurulumda kullanmayın") ve
+# Dependabot onu da güncellemeye çalışıp tarihsel kaydı sessizce değiştirirdi.
+# Python bağımlılıkları için güvenlik kapısı CI'daki `pip-audit` adımıdır;
+# çözümleme donması `requirements-deploy.lock` kapısıyla korunur. Sürüm
+# yükseltmeleri (ör. pandas 2.x -> 3.x) bilinçli ve ayrı PR'larla yapılır.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "github-actions"

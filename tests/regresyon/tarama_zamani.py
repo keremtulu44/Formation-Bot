@@ -10,13 +10,13 @@ botu sessizce körleştiriyordu:
   2) Terminal (ölü) formasyonlar "canlı" gibi raporlanıyordu -> günler önce
      tamamlanmış/başarısız formasyonlar için her taramada "🏁 TAMAMLANDI" mesajı.
 
-Çalıştırma:  python3 test_tarama_zamani.py
+Çalıştırma:  python3 tests/regresyon/tarama_zamani.py
 """
 
 from pathlib import Path
 import sys as _sys
-if str(Path(__file__).resolve().parent.parent) not in _sys.path:
-    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in _sys.path:
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import inspect
 import os
@@ -141,9 +141,9 @@ from patterns.constants import ST_RETEST_OK
 import contextlib  # noqa: E402
 import io as _io   # noqa: E402
 
-# test_triangle modül düzeyinde kendi testlerini çalıştırır -> çıktısını yut
+# triangle modül düzeyinde kendi testlerini çalıştırır -> çıktısını yut
 with contextlib.redirect_stdout(_io.StringIO()):
-    from test_triangle import create_perfect_symmetrical_triangle  # noqa: E402
+    from triangle import create_perfect_symmetrical_triangle  # noqa: E402
     d = create_perfect_symmetrical_triangle(140)
 eng = ArgentEngine(profile="Dengeli")
 eng.process(d)

@@ -25,8 +25,8 @@
 | Kalite skorlama | ✅ Birebir | §5 formülü kodda uygulanmış |
 | İhlal taraması (A1) | ✅ Çözülmüş | `patterns/violation.py:51` `safe_end_bar = min(requested_end_bar, n-1)` |
 | Selection score (A2) | ✅ Çözülmüş | `patterns/selection.py` — recency/proximity/continuity + replacement_margin |
-| Bayrak motoru (A4) | ✅ Çözülmüş | `test_flag.py` 3/3 geçiyor (sentetik boğa + ayı bayrağı bulunuyor) |
-| **Flama motoru** | ✅ Çözüldü + raporlandı | `patterns/candidate.py:723-800` → `test_pennant.py` **6/6 geçti**; canlı rapora direk/varyant detayı eklendi |
+| Bayrak motoru (A4) | ✅ Çözülmüş | `tests/regresyon/flag.py` 3/3 geçiyor (sentetik boğa + ayı bayrağı bulunuyor) |
+| **Flama motoru** | ✅ Çözüldü + raporlandı | `patterns/candidate.py:723-800` → `tests/regresyon/pennant.py` **6/6 geçti**; canlı rapora direk/varyant detayı eklendi |
 | **Flama varyantı (standart/eğik)** | ✅ Yeni | `PatternCandidate.specialized_variant` = "Bayrak" / "Flama (standart)" / "Flama (eğik)" — Pine'ın iki koşul tablosunu ayırt eder |
 | **Standart flama geometri şartı** | 🔧 Düzeltildi | `_std_base` artık `standard_pennant_geometry` (Simetrik Üçgen) ister; eğik geometri standart flama sayılamıyor (Pine tablo mantığı) |
 | A5 kalanlar | ❌ Açık | `filter_same_bar_double_pivot` stub, `local_break` TODO, `ST_WEAK`/`ST_GEOMETRY` kod yolu yok |
@@ -101,7 +101,7 @@ Seçim: `best_specialized = max(bull_flag, bear_flag, bull_pennant, bear_pennant
    Not: Pine dosyası gelince bu şartın Pine'da birebir var olduğu doğrulanacak
    (doğrulama listesine madde 11 olarak eklendi).
 
-### 3.2 Test sonuçları (`test_pennant.py`, 6/6 geçti)
+### 3.2 Test sonuçları (`tests/regresyon/pennant.py`, 6/6 geçti)
 
 Sentetik veri (Pine-uyumlu): dip 88 → 12 barlık direk (88→126, ~3.2 TL/bar) →
 daralan kanal. Kanal eğimi ATR'ye normalize edildiği için (eğim/geometry_atr,
@@ -259,7 +259,7 @@ flama/bayrak çıkıyor — Pine uyumu teyit edildikten sonra yapılacak.
    reddediliyor, gerçek veride sahte bayrak bulunuyordu).
 9. **"Gerçek zamanlı flama alarmı" — olabilir ama önce Pine uyumu.** Faz 1'deki
    :35 tetikleyici + Faz 2'deki tatil/veri-yok modu sayesinde altyapı hazır.
-10. **Backtest / ileri test** — `test_forward.py` var. Flama için ayrı forward testi
+10. **Backtest / ileri test** — `tests/regresyon/forward.py` var. Flama için ayrı forward testi
     yazılabilir (direk sonrası flama kırılımının ne kadar çalıştığı).
 
 ---
@@ -268,14 +268,14 @@ flama/bayrak çıkıyor — Pine uyumu teyit edildikten sonra yapılacak.
 
 1. Pine dosyasının diske ulaşmadığı görüldü → kullanıcıya tekrar yüklemesi istendi.
 2. `patterns/candidate.py:723-800` okundu: flama kodu mevcut, Pine dökümanıyla uyumlu.
-3. `test_pennant.py` yazıldı; ilk hali 4 testti (boğa flama ✅, ayı flama ✅, random ✅,
+3. `tests/regresyon/pennant.py` yazıldı; ilk hali 4 testti (boğa flama ✅, ayı flama ✅, random ✅,
    direksiz ✅).
 4. Ortamın sıfırlandığı görüldü (pandas/numpy yoktu) → kuruldu.
 5. **Sandbox sıfırlanması local checkout'u eski bir commit'e (a1afd75) döndürdü.**
    Faz 3 commit'i yanlış tabana yapılmıştı; push doğru şekilde reddedildi.
    `git reset --hard c3000b6` ile doğru tabana dönüldü, Faz 3 dosyaları reflog'dan
    kurtarıldı (`git show a49c017:<dosya>`). Faz 1+2 commit'leri remote'da güvenliydi.
-6. Doğru tabanda doğrulama: `test_tarama_zamani.py` 90/90, `test_pennant.py` 4/4,
+6. Doğru tabanda doğrulama: `tests/regresyon/tarama_zamani.py` 102/102, `tests/regresyon/pennant.py` 6/6,
    `canli_tarama.py --cache` 9 canlı formasyon (0 flama). Bu defter yazıldı.
 7. **Kullanıcı yönlendirmesi:** Pine dosyasını beklemeden canlı formasyon sistemine
    flamayı raporla — kullanıcı kendisi Pine ile karşılaştırıp çıktı alacak.
@@ -283,8 +283,8 @@ flama/bayrak çıkıyor — Pine uyumu teyit edildikten sonra yapılacak.
    "Bayrak" / "Flama (standart)" / "Flama (eğik)" dolduruluyor.
 9. **Standart flama geometri şartı düzeltildi:** `_std_base` artık Simetrik Üçgen
    geometrisi ister (eğik geometri yalnız eğik flama tablosundan geçer).
-   Regresyon: `test_tarama_zamani.py` 90/90 korundu.
-10. **`test_pennant.py` 6 teste çıkarıldı:** standart boğa/ayı flama, eğik flama
+   Regresyon: `tests/regresyon/tarama_zamani.py` 102/102 korundu.
+10. **`tests/regresyon/pennant.py` 6 teste çıkarıldı:** standart boğa/ayı flama, eğik flama
     (varyant assert'li), kema kanalı (flama olmamalı), random, direksiz.
     Ölçüm: ATR normalize eğimde -0.06/+0.06 → Simetrik Üçgen, -0.001/+0.15 →
     Yükselen Üçgen, -0.06/-0.03 → Alçalan Kema.

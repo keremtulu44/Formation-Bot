@@ -71,7 +71,7 @@ def _triangle_frame(
 ) -> pd.DataFrame:
     """Gerçek OHLCV ölçeğinde sentetik üçgen (mum tutarlılığı korunur).
 
-    `tests/test_triangle.py` üreticileri yüksek/düşük değerlerini üçgen
+    `tests/regresyon/triangle.py` üreticileri yüksek/düşük değerlerini üçgen
     bandının dışına taşırabiliyor; `_clean_frame` bunu "high_tutarsiz" diye
     reddediyor. Burada bant içinde kalacak biçimde üretiyoruz: open/close,
     high/low tarafından her zaman kapsanır ve yüksek/düşük bant çizgisinin

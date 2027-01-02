@@ -37,7 +37,7 @@ from patterns.lifecycle import (ArgentEngine, PatternLifecycleManager,
 from state import formation_identity as fid
 
 
-# --- sentetik veri üreticileri (test_pennant.py ile aynı kanal yapısı) ------
+# --- sentetik veri üreticileri (tests/regresyon/pennant.py ile aynı kanal yapısı) ------
 
 def _df_yap(close, start="2026-01-05 09:30", freq="h"):
     return pd.DataFrame(

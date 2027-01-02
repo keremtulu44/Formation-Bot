@@ -17,13 +17,13 @@ Pine koşulları (FORMASYON_MANTIGI.md §4):
 -0.06/+0.06 eğimleri "Simetrik Üçgen"i, -0.001/+0.15 ise "Yükselen Üçgen"i üretir.
 Standart flama YALNIZ Simetrik Üçgen geometrisinde kurulur (Pine tablo mantığı).
 
-Çalıştırma:  python3 test_pennant.py
+Çalıştırma:  python3 tests/regresyon/pennant.py
 """
 
 import sys
 from pathlib import Path
-if str(Path(__file__).resolve().parent.parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+if str(Path(__file__).resolve().parents[2]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import warnings
 
 import numpy as np
