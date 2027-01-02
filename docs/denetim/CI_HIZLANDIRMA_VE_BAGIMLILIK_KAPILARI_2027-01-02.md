@@ -46,6 +46,12 @@ Sonuç: PR koşusu **20 dk 05 sn → 7 dk 51 sn** (kapsam PR dışında olduğu 
 push koşusu 22 dk 47 sn (kapsam + testler birlikte). Yani PR geri bildirimi ~2,6 kat
 hızlandı, kapsam zorunluluğu kaybolmadı (push + haftalık schedule).
 
+Sonraki commit'lerde aynı desen tekrarlandı: `b79b28d` PR koşusu success
+(15:02:38Z), `4f19490` PR koşusu success (15:12:35Z) ve push koşusu success
+(15:30:48Z). PR/push koşuları aynı anda başladığı için süreler ~8–10 dk ve
+~26 dk'ya çıktı; tek başına koşan push'ta 22 dk 47 sn idi. Süre farkı koşucuyu
+paylaşmaktan, kapsam adımından değil.
+
 ## 3. Yerel doğrulama (Python 3.11.2 — hedef 3.12 DEĞİL)
 
 `DATA_DIR=/tmp/fb-data`, `LOG_DIR=/tmp/fb-logs`, Telegram/Supabase env alanları boş.
