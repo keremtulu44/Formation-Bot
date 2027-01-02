@@ -610,7 +610,7 @@ Açık işler (öncelik sırası):
 Çözülmüş (kontrol edilebilir):
 A1, A4, A5, A6, B2, B3, B4, B5, C2, C3, C4.
 
-Regresyon: pytest 305 passed; test_tarama_zamani 100/100; test_pennant 6/6.
+Regresyon: pytest 305 passed; `tests/regresyon/tarama_zamani.py` 102/102; `tests/regresyon/pennant.py` 6/6.
 Sandbox: Yahoo/Telegram erişimi yok; --cache modu kullanılır; gerçek test kullanıcının makinesinde.
 ```
 

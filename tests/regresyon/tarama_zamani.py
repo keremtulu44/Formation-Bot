@@ -10,7 +10,7 @@ botu sessizce körleştiriyordu:
   2) Terminal (ölü) formasyonlar "canlı" gibi raporlanıyordu -> günler önce
      tamamlanmış/başarısız formasyonlar için her taramada "🏁 TAMAMLANDI" mesajı.
 
-Çalıştırma:  python3 test_tarama_zamani.py
+Çalıştırma:  python3 tests/regresyon/tarama_zamani.py
 """
 
 from pathlib import Path
