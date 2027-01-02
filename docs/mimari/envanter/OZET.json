@@ -18,15 +18,15 @@
     "operations/runtime_snapshot.py",
     "requirements-deploy.lock"
   ],
-  "semantik_onay_bekleyen": 1877,
+  "semantik_onay_bekleyen": 1878,
   "kapsam": "git ls-files; runtime ve uzak depo kapsam disi",
-  "dosya_sayisi": 1877,
+  "dosya_sayisi": 1878,
   "roller": {
     "arac_betigi": 87,
     "arastirma_kanit_veya_fixture": 237,
     "arastirma_kodu": 91,
     "ayar_kaynak_veya_diger": 36,
-    "belge": 132,
+    "belge": 133,
     "seed_veri": 28,
     "tarihsel_veri": 723,
     "test": 295,

@@ -1,10 +1,10 @@
 # Formation-Bot — Dokümantasyon Dizini
 
-> **Güncelleme:** 2027-01-02 — Sayım 12 Aralık'tan beri kaymıştı (334 → 369 dosya); düzeltildi. Aynı turda CI hızlandırma (xdist), bağımlılık kilidi/pip-audit, Dependabot, lisans ve `tests/regresyon/` yerleşimi uygulandı. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
+> **Güncelleme:** 2027-01-02 — Sayım 12 Aralık'tan beri kaymıştı (334 → 370 dosya); düzeltildi. Aynı turda CI hızlandırma (xdist), bağımlılık kilidi/pip-audit, Dependabot, lisans ve `tests/regresyon/` yerleşimi uygulandı. Render Dashboard ayarları ve canlı Telegram teslimi doğrulanmadı.
 
 ## Son sayım — 2 Ocak 2027
 
-**369 dosya: 117 Markdown, 25 PNG ve 227 diğer dosya.** Sayım Git'te izlenen,
+**370 dosya: 118 Markdown, 25 PNG ve 227 diğer dosya.** Sayım Git'te izlenen,
 diskte mevcut `docs/` kapsamıdır; depo geneli veya canlı/uzak depolar değildir.
 Diğer dosyalar ölçüm, manifest, CSV/JSON, üretilmiş envanter ve küçük araştırma
 kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı değildir.
@@ -19,15 +19,15 @@ kodlarını da içerir; hepsi günlük okunacak belge veya gereksiz çıktı de�
 | `gorseller/` | 60 | 8 | 25 | Galeri ve ölçüm görselleri; tek ana galeri |
 | `tasarim/` | 20 | 20 | 0 | Domain, veri, grafik, alarm, AI ve ürün sözleşmeleri |
 | `mimari/` | 22 | 10 | 0 | Yapı, bakım, nitelendirme, veri güvenliği ve üretilmiş envanter |
-| `denetim/` | 5 | 5 | 0 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay ve açık temiz-alarm çalışması |
+| `denetim/` | 6 | 6 | 0 | Tek deploy karar/kanıt merkezi; native veri, alarm/replay, açık temiz-alarm çalışması ve CI/araç turu kaydı |
 | `kurulum/` | 7 | 7 | 0 | Kurulum ve ortam sözleşmeleri |
 | `operasyon/` | 2 | 2 | 0 | Kanal/grup hazırlığı |
 | `rehber/` | 2 | 2 | 0 | Proje tanıtımı ve çalışma kuralları |
 | `video/` | 3 | 1 | 0 | Video şeması ve açıklaması |
 | Kök | 2 | 2 | 0 | Bu giriş ve YAPI.md |
-| **Toplam** | **369** | **117** | **25** | |
+| **Toplam** | **370** | **118** | **25** | |
 
-**Son yerel doğrulama (2 Ocak 2027, `pytest -q -n auto`):** 6.775 geçti / 44 atlandı; 3 test + 2 setup hatası yalnız yerel ortamda `mcp`/`uvicorn` kurulu olmadığı için (CI kurulumu bunları içerir). Ruff, harita, envanter ve konu dizini check temiz. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
+**Son yerel doğrulama (2 Ocak 2027, `pytest -q -n auto --maxfail=1 -rs --durations=15`):** 6.785 geçti / 44 atlandı / **0 başarısız**, 7 dk 51 sn. (İlk koşudaki 3 test + 2 setup hatası `mcp`/`uvicorn` kurulu olmadığı içindi; `scripts/install_deploy_dependencies.sh` koşulduktan sonra `tests/test_mcp_server.py` 22/22 ve `tests/test_python_environment_policy.py` 5/5 geçti.) Ruff, harita, envanter ve konu dizini check temiz; `scripts/dosya_dogrulama.py` 1.877 dosyada 0 hata. Atlamalar ve format uyarıları canlı hazır olma kanıtı değildir.
 
 ### Okuma sırası
 

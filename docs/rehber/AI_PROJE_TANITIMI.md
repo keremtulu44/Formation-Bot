@@ -582,9 +582,9 @@ bu komutla tek başına doğrulanmaz.
 | Telegram taşıma + komutlar | `transport/telegram.py` · `telegram_commands.py` · `telegram_alert_flow.py` · `telegram_measure.py` |
 | Kart biçim sözleşmesi (ölçülü) | `docs/tasarim/TELEGRAM_KART_FORMAT.md` · `docs/denetim/TELEGRAM_FORMAT_COMPARISON_EXAMPLES.md` |
 | Tarama döngüsü, durumlar, zamanlama | `main.py` · `canli_tarama.py` · `config.py` · `data.py` · `bist_calendar.py` |
-| Simülasyon / ölçüm araçları | `gun_simulasyonu.py` · `deploy_check.py` · `test_accuracy.py` · `karne.py` |
+| Simülasyon / ölçüm araçları | `gun_simulasyonu.py` · `deploy_check.py` · `tests/regresyon/accuracy.py` · `karne.py` |
 | Dağıtım | `render.yaml` · `docs/kurulum/RENDER_DEPLOY.md` · `.env.example` · `.github/workflows/{ci,deploy,keepalive}.yml` · `supabase_schema.sql` · `supabase_store.py` · `health_server.py` |
-| Test (1319) | `test_*.py` (76 dosya) — grafik tarafı: `test_grafik_*.py` (360 test) |
+| Test (6.821 yerel / 273 test dosyası + 1 `conftest.py`; 2 Ocak 2027 yerel tam koşu: 6.785 geçti, 44 atlandı, 0 başarısız) | `tests/test_*.py` — grafik tarafı: `test_grafik_*.py`; bağımsız regresyon scriptleri `tests/regresyon/` |
 
 ---
 

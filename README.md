@@ -35,8 +35,9 @@ pytest -q -n auto                      # tam koşu, xdist (~7 dk; seri ~21 dk)
 pip-audit -r requirements-deploy.txt   # OSV bağımlılık taraması
 ```
 
-CI'da kapsam ölçümü (çekirdek paketler, eşik %88) ayrı bir adımda ve **yalnız
-`push`**'ta koşar; PR geri bildirimi hızlı kalsın diye. Yerelde aynı ölçüm:
+CI'da kapsam ölçümü (çekirdek paketler, eşik %88) ayrı bir adımda ve **PR
+dışında** (`push`, haftalık `schedule`, elle) koşar; PR geri bildirimi hızlı
+kalsın diye. Yerelde aynı ölçüm:
 `pytest -q -n auto --cov=domain_engines --cov=patterns --cov=notification_delivery
 --cov=state --cov-fail-under=88`.
 

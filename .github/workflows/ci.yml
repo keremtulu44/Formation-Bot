@@ -11,6 +11,11 @@ on:
     branches: ["main", "arena/**"]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Haftalık tazelik turu: PR/push olmadan da "kilit taze mi" ve kapsam eşiği
+    # koşar. PR'da bu iki kontrol bilinçli olarak ya uyarıdır ya da atlanır
+    # (aşağıdaki adımlara bakın); drift haftalık turda kırmızıya döner.
+    - cron: "0 4 * * 1"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -79,11 +84,23 @@ jobs:
           # karşılaştırılan şey paket + hash satırlarıdır.
           grep -v '^#' requirements-deploy.lock > "$RUNNER_TEMP/kilit_repo.txt"
           grep -v '^#' "$RUNNER_TEMP/requirements-deploy.lock" > "$RUNNER_TEMP/kilit_ci.txt"
-          if ! diff -u "$RUNNER_TEMP/kilit_repo.txt" "$RUNNER_TEMP/kilit_ci.txt"; then
-            echo "::error title=Bağımlılık kilidi bayat::requirements-deploy.lock, requirements-deploy.txt'in Python 3.12 çözümlemesiyle aynı değil."
-            echo "Yenileme: uv pip compile requirements-deploy.txt --python-version 3.12 --generate-hashes --no-annotate -q -o requirements-deploy.lock"
-            exit 1
+          if diff -u "$RUNNER_TEMP/kilit_repo.txt" "$RUNNER_TEMP/kilit_ci.txt"; then
+            echo "Kilit, requirements-deploy.txt'in 3.12 çözümlemesiyle aynı."
+            exit 0
           fi
+          # Bayatlamayı ayır: PyPI'da yeni bir TRANSİTİF sürüm çıkmak (ör.
+          # 2 Ocak 2027'de pyjwt 2.15.1 -> 2.16.0) kilidi bayatlatır ama canlı
+          # kurulum hâlâ requirements-deploy.lock içindeki hash'li pinlerden
+          # yapılır; yani tekrarlanabilirlik bozulmaz, yalnız kilit eskimiştir.
+          # Bu yüzden PR'ı ilgisiz bir değişiklik için kırmızıya çevirmiyoruz:
+          # PR'da uyarı, push/schedule/workflow_dispatch'ta hata.
+          echo "Yenileme: uv pip compile requirements-deploy.txt --python-version 3.12 --generate-hashes --no-annotate -q -o requirements-deploy.lock"
+          if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+            echo "::warning title=Bağımlılık kilidi bayat::requirements-deploy.lock, requirements-deploy.txt'in Python 3.12 çözümlemesiyle aynı değil. PR engellenmedi; push/schedule koşusunda bu adım kırmızı olur."
+            exit 0
+          fi
+          echo "::error title=Bağımlılık kilidi bayat::requirements-deploy.lock, requirements-deploy.txt'in Python 3.12 çözümlemesiyle aynı değil."
+          exit 1
 
       # OSV veritabanına karşı canlı kurulum bağımlılıkları. Kurulum 3.12'de
       # yapıldığı için marker'lar da 3.12'ye göre çözülür (soupsieve 4.1.4).
@@ -106,7 +123,7 @@ jobs:
           # testi yazar; ikisi de "neden kırmızı/yeşil" sorusunun cevabı.
           # Kapsam ölçümü (--cov) BİLEREK burada değil: ölçüm koşuyu ~2 kat
           # yavaşlatıyor ve xdist kazancını yiyordu (ilk ölçüm: 18 dk 51 sn).
-          # Ayrı "Kapsam (çekirdek paketler)" adımı yalnız push'ta koşar.
+          # Ayrı "Kapsam (çekirdek paketler)" adımı PR dışında koşar.
           python -m pytest -q -n auto --maxfail=1 -rs --durations=15 2>&1 | tee "$log"
           status=${PIPESTATUS[0]}
           set -e
@@ -140,11 +157,11 @@ jobs:
       # state) satır kapsamı eşikle kapılı: ölçülen taban 91% (2 Ocak 2027),
       # eşik 88 (küçük kaymalar kırmızıya dönüşmesin). Dal kapsamı
       # (--cov-branch) kapalı: koşuyu ~2 kat daha yavaşlatıyor.
-      # Yalnız push'ta koşar (main + arena/**): PR geri bildirimi hızlı kalsın
-      # diye. Branch push'u ve main merge'i zaten kapsamı zorunlu kılar;
-      # PR'da yalnız hızlı pytest adımı koşar.
+      # PR dışında koşar (push, haftalık schedule, elle): PR geri bildirimi
+      # hızlı kalsın diye PR'da atlanır. Branch push'u, main merge'i ve haftalık
+      # tur kapsamı zaten zorunlu kılar.
       - name: Kapsam (çekirdek paketler)
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name != 'pull_request' }}
         run: |
           set -o pipefail
           python -m pytest -q -n auto --maxfail=1 \

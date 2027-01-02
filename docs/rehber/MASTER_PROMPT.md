@@ -402,7 +402,7 @@ Aşağıdaki tablo, bu projenin mevcut durumunu yansıtır. Çözülmüş olanla
 | C6 | ★ | Doküman/şema senkronu (`README` 90/90 → 199; eski dal adı; `state:son_tarama` şema). | `README.md`, `supabase_schema.sql` | 1s | AÇIK |
 | C7 | ★ | Ölü kod/araç temizliği (`fetch_with_rate_limit`, mock demo, `repo_teshis.py`, `logrotate.conf`, `.ps1`). | Çeşitli | K | AÇIK (`repo_teshis.py`, `.ps1` hala var gibi görünüyor) |
 
-**Regresyon:** `pytest` **305 passed**; `test_tarama_zamani.py` **100/100**; `test_pennant.py` **6/6**.
+**Regresyon:** `pytest` **305 passed**; `tests/regresyon/tarama_zamani.py` **102/102**; `tests/regresyon/pennant.py` **6/6**.
 
 ---
 
@@ -414,7 +414,7 @@ Sonuç olarak:
 - Gerçek zamanlı tarama (`python main.py`) bu ortamda çalışmaz.
 - `python canli_tarama.py --cache` (`bot_data/*.json` kullanarak) çalışır.
 - `python deploy_check.py --url ...` (`/health`, `/test`) çalışabilir (ağ erişimi yoksa sadece repo/env doğrulaması yapar).
-- `python test_tarama_zamani.py` (`pytest`) tam çalışır.
+- `python tests/regresyon/tarama_zamani.py` (bağımsız script, `pytest` değil) tam çalışır.
 - Gerçek bot testi (`TERMUX`, PC, `Render`) kullanıcının kendi makinesinde yapılmalıdır.
 
 ---

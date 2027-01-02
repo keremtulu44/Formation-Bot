@@ -334,12 +334,14 @@ def test_ci_pytest_step_is_parallel_and_reports_skips():
     assert "--cov" not in body
 
 
-def test_ci_coverage_step_is_push_only_and_gated():
-    """Çekirdek paket kapsamı push'ta zorunlu, PR'da değil; eşik 88."""
+def test_ci_coverage_step_is_skipped_on_pr_and_gated():
+    """Çekirdek paket kapsamı PR dışında (push/schedule) zorunlu; eşik 88."""
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     # `if:` koşulu `run:` gövdesinin dışında olduğu için adım başlığıyla birlikte aranır.
     assert ("- name: Kapsam (çekirdek paketler)\n"
-            "        if: ${{ github.event_name == 'push' }}") in workflow
+            "        if: ${{ github.event_name != 'pull_request' }}\n") in workflow
+    # PR'da kapsam adımı hiç koşmaz; PR geri bildirimi yalnız hızlı pytest'tir.
+    assert "github.event_name == 'push'" not in workflow
     body = _komutlar(script(".github/workflows/ci.yml", "- name: Kapsam (çekirdek paketler)"))
     assert "--cov-fail-under=88" in body
     for paket in ("--cov=domain_engines", "--cov=patterns",
@@ -354,6 +356,31 @@ def test_ci_has_dependency_gates():
     assert "pip-audit -r requirements-deploy.txt" in workflow
     assert "requirements-deploy.lock" in workflow
     assert "uv pip compile requirements-deploy.txt --python-version 3.12" in workflow
+
+
+def test_ci_lock_gate_warns_on_pr_and_fails_otherwise():
+    """Kilidi bayatan yeni transitif sürüm PR'ı bloklamaz; push/schedule'da hata.
+
+    Gerekçe: kilit hash'li pin olduğu için kurulum tekrarlanabilir kalır; bayatlık
+    tazelik sorunudur, doğruluk değil. PR'da kırmızı, ilgisiz değişiklikleri
+    PyPI'daki bir yayına bağımlı hâle getirir (2 Ocak 2027: pyjwt 2.15.1 ->
+    2.16.0 yayını tam olarak bunu yaptı).
+    """
+    body = _komutlar(script(".github/workflows/ci.yml", "- name: Bağımlılık kilidi güncel mi?"))
+    assert 'diff -u "$RUNNER_TEMP/kilit_repo.txt" "$RUNNER_TEMP/kilit_ci.txt"' in body
+    # PR dalı uyarı + exit 0, diğer olaylar hata + exit 1.
+    assert 'if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then' in body
+    assert "::warning title=Bağımlılık kilidi bayat::" in body
+    assert "::error title=Bağımlılık kilidi bayat::" in body
+    uyari, hata = body.split('= "pull_request" ]; then', 1)[1].split('::error title=', 1)
+    assert "exit 0" in uyari and "exit 1" in hata
+
+
+def test_ci_has_weekly_schedule_for_freshness_checks():
+    """PR'da atlanan/uyarıya düşen kontroller push olmadan da bir kez koşsun."""
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "  schedule:\n" in workflow
+    assert 'cron: "0 4 * * 1"' in workflow
 
 
 def test_ci_timeout_covers_slow_full_regression():

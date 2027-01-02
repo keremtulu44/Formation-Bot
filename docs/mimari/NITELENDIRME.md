@@ -9,9 +9,13 @@ Mevcut [depo ağacı](../YAPI.md) ve [import gezgini](DOSYA_HARITASI.html) temel
 CI/araç turu sonrası izole yerel koşu (Python **3.11.2**, DATA_DIR ve loglar Git
 dışı `/tmp/fb-*` dizinlerinde; Telegram/Supabase env alanları boş):
 
-- Tam pytest `pytest -q -n auto`: **6.775 geçti / 44 atlandı**; 3 test + 2 setup
-  hatası yalnız yerel ortamda `mcp`/`uvicorn` kurulu olmadığı içindir (CI
-  kurulumu bunları içerir; depodan bağımsız ortam farkı).
+- Tam pytest `pytest -q -n auto --maxfail=1 -rs --durations=15`:
+  **6.785 geçti / 44 atlandı / 0 başarısız**, süre **471,82 sn (7 dk 51 sn)**.
+  (İlk koşuda 3 test + 2 setup hatası `mcp`/`uvicorn` kurulu olmadığı içindi;
+  `scripts/install_deploy_dependencies.sh` koşulup mcp 1.30.0 + uvicorn 0.41.0
+  kurulduktan sonra `tests/test_mcp_server.py` 22/22,
+  `tests/test_python_environment_policy.py` 5/5 geçti. Yani o kırmızılar depodan
+  değil sandbox ortamından geliyordu.)
 - xdist `-n 2` ile süre **453 sn (7 dk 33 sn)**; CI'daki seri koşu ~21 dk idi.
 - `ruff check .` temiz (TID251 dahil: yeni kodda `main` import'u yasak).
 - `scripts/dosya_haritasi.py --check`, `scripts/nitelendirme_envanteri.py --check`
@@ -19,11 +23,15 @@ dışı `/tmp/fb-*` dizinlerinde; Telegram/Supabase env alanları boş):
 - `tests/regresyon/` beş scripti (triangle, breakout, flag, pennant, tarama_zamani)
   bağımsız koşuldu: hepsi exit 0, tarama_zamani **102/102**. accuracy/forward
   `FORMATION_BOT_EXPLORATORY_DATA_DIR` ile geçici önbellekte exit 0.
-- `scripts/dosya_dogrulama.py`: 1.872 dosyada **0 hata**, 230 mevcut uyarı
-  (227 `bar_sifir_hacim`, 1 `bar_ohlc_geometri`, 2 `yerel_belge_hedefi_yok`,
-  1 PowerShell kontrolü yok). İki kırık belge hedefi bu turdan öncedir:
-  `docs/mimari/BAKIM.md` ve `docs/mimari/README.md` içindeki
-  `tests/test_ai_alarm_queue.py` / `ai_prompt/alarm_queue.py` yolları.
+- `scripts/dosya_dogrulama.py`: 1.877 dosyada **0 hata**, 228 uyarı dosyası
+  (tür sayıları: 227 `bar_sifir_hacim`, 1 `bar_ohlc_geometri`,
+  1 PowerShell kontrolü yok; bir dosyada birden çok tür olabilir).
+  Bu turdan önce iki kırık belge hedefi vardı
+  (`docs/mimari/BAKIM.md` ve `docs/mimari/README.md` içindeki
+  `tests/test_ai_alarm_queue.py` / `ai_prompt/alarm_queue.py` yolları); ikisi de
+  düzeltildi ve `yerel_belge_hedefi_yok` uyarısı **0**'a indi. Bu dosyaların
+  hiçbiri depoda yok — aşağıdaki "Belgelenmiş ama kodda karşılığı olmayan
+  özellikler" bölümüne bakın.
 - `pip-audit -r requirements-deploy.txt` yerelde **soupsieve 2.10** için üç CVE
   bildirir; bunun nedeni 3.11.2'de `soupsieve==4.1.4` marker'ının (3.11.5+)
   kurulmamasıdır. 3.12'de 4.1.4 çözümlenir; `scripts/install_dev_env.sh`
@@ -31,6 +39,60 @@ dışı `/tmp/fb-*` dizinlerinde; Telegram/Supabase env alanları boş):
 - **Sınır:** yerel Python 3.11.2 hedef 3.12 değildir; 3.12 CI/canlı kanıtı bu
   satırlardan çıkmaz. Render Dashboard ayarları ve gerçek Telegram teslimi
   doğrulanmadı.
+
+## Belgelenmiş ama kodda karşılığı olmayan özellikler — 2 Ocak 2027
+
+CI/araç turu sırasında çıkan bir **belge doğruluğu** bulgusu: birkaç doküman,
+bu checkout'ta var olmayan bir "AI alarm SQLite kuyruğu" tarif ediyor.
+
+- **Kodda aranan ama bulunmayanlar:** `AI_ALARM_KUYRUK_AKTIF`,
+  `AI_ALARM_KUYRUK_DIZINI`, `AI_ALARM_KUYRUK_BEKLEME_SN`, `AI_ALARM_KUYRUK_DERINLIK`,
+  `ai_alarm_kuyrugu.sqlite`, `AlarmJobStore`, `expire_stale_pending`,
+  `bot/ai_alarm_bridge.py`, `ai_prompt/alarm_queue.py`,
+  `ai_prompt/alarm_validation.py`, `tests/test_ai_alarm_queue.py`. Hiçbiri
+  hiçbir `.py` dosyasında geçmiyor; üç modül `git log --diff-filter=D` ile de
+  arandı, **geçmişte hiç var olmamış**.
+- **Kodda gerçekten olanlar:** `notification_delivery.py::DeliveryOutbox.reserve`
+  ve `reserve_public` (`ai_kuyrukta=True` ayırma satırı), `notifier/api.py`
+  içindeki `_ai_kuyruguna_devredildi` (DM teslimini erteleme) ve `bot/scan.py`
+  sayacı (`ai_kuyruk_alinan`). Yani ayırma/erteleme altyapısı var; kuyruğa iş
+  koyan AI worker'ı yok. Bu yüzden AI alarm yorumu bu checkout'ta senkron yolla
+  üretiliyor (`ai_prompt/service.py`).
+- **Etkilenen belgeler ve yapılan düzeltme:** `docs/mimari/README.md` (tablo
+  satırları gerçek modüllere çevrildi, 10 Aralık iddiaları "kanıtlanamadı"
+  notuyla işaretlendi), `docs/mimari/BAKIM.md` (kırık link gerçek fonksiyonlara
+  çevrildi). Uyarı bloğu eklenenler: `docs/kurulum/AI_API_ENV_REHBERI.md`,
+  `docs/kurulum/DEPLOYMENT_PATH.md`, `docs/kurulum/RENDER_DEPLOY.md`,
+  `docs/mimari/RUNTIME_VERI_SICILI.md`.
+- **Sınır:** Bu bir "kod eksik" iddiası değil. İki okuma da mümkün: (a) kuyruk
+  hiç uygulanmadı ve belgeler tasarım niyetini yazıyor, (b) başka bir dalda
+  uygulanıp bu dala hiç girmedi. Hangisi olduğu `git log`/dal karşılaştırmasıyla
+  netleştirilebilir; bu turda yalnız **bu checkout'ta yok** olduğu doğrulandı.
+  Bu satırlar canlı ortamda `AI_ALARM_KUYRUK_*` ayarı yapılıyorsa, o ayarların
+  hiçbir etkisi olmadığı anlamına gelir.
+
+## CI tazelik tasarımı — 2 Ocak 2027 (kilidi bayatlatan PyPI yayını)
+
+İlk PR koşusu (53308515256) `Bağımlılık kilidi güncel mi?` adımında kırıldı:
+PyPI'da **pyjwt 2.15.1 → 2.16.0** çıktı, `uv pip compile` taze çözümleme
+üretti ve repo kilidiyle birebir karşılaştırma tutmadı. Depoda hiçbir
+bağımlılık değişmemişti. İki sonuç:
+
+1. **Kilit tazelendi** (`pyjwt 2.16.0`; başka paket değişmedi, 68 paket).
+2. **Kapı davranışı düzeltildi:** bayatlık artık PR'da `::warning` (exit 0),
+   `push`/`schedule`/`workflow_dispatch` olaylarında `::error` (exit 1).
+   Gerekçe: kilit hash'li pin olduğu için kurulum yine tekrarlanabilir; bayatlık
+   tazelik sorunudur, doğruluk değil. İlgisiz bir PR'ı PyPI'daki bir yayına
+   bağımlı bırakmamak için.
+3. **Haftalık `schedule` (Pazartesi 04:00 UTC) eklendi:** PR'da atlanan kapsam
+   adımı ve PR'da uyarıya düşen kilit kontrolü push olmadan da bir kez koşar.
+4. **Yerel tuzak:** `uv pip compile -o requirements-deploy.lock` **var olan
+   çıktı dosyasını tercih olarak kullanır**; kilidi yerinde yenilerken yeni
+   transitif sürüm kilide girmez (bu turda tam olarak bu oldu, iki kez).
+   Tazelemek için dosyayı silin ya da geçici yola yazıp taşıyın. Bu not
+   `requirements-deploy.lock` başlığına da yazıldı.
+5. **Kapsam adımı artık PR dışındaki tüm olaylarda koşar**
+   (`if: ${{ github.event_name != 'pull_request' }}`).
 
 ## Son dört-adım kapanışının kapsamı — 12 Aralık 2026
 

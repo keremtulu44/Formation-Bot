@@ -74,17 +74,18 @@ yfinance: import ok (1.7.0)
 matplotlib: import ok (3.11.2)
 ```
 
-Bağımsız regresyon scriptlerinin her biri ayrı shell sürecinde **exit 0** döndü:
+Bağımsız regresyon scriptlerinin her biri ayrı shell sürecinde **exit 0** döndü
+(2 Ocak 2027 notu: bu scriptler `tests/regresyon/` altına taşındı; adlar aynı):
 
 ```text
-tests/test_triangle.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
-tests/test_breakout.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
-tests/test_flag.py    -> exit=0 -> TÜM KONTROLLER GEÇTİ
-tests/test_pennant.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/regresyon/triangle.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/regresyon/breakout.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/regresyon/flag.py    -> exit=0 -> TÜM KONTROLLER GEÇTİ
+tests/regresyon/pennant.py -> exit=0 -> TÜM KONTROLLER GEÇTİ
 ```
 
 Önceki yerel deploy kanıtları da korundu: hedefli deploy/operasyon suite'i
-`240 passed in 48.92s`, `tests/test_tarama_zamani.py` `102/102`, offline doktor
+`240 passed in 48.92s`, `tests/regresyon/tarama_zamani.py` `102/102`, offline doktor
 `92 tamam · 13 uyarı · 0 hata`; AKBNK 4h PNG üretildi, stabil direnç çizildi ve
 fotoğraf gönderilmedi. HTTP smoke'ta `/health` ve `/health?ka=1` 200/status=ok,
 smoke-only `/ready` 503 (`startup_complete=false` beklenen), kapalı `/test` ve
