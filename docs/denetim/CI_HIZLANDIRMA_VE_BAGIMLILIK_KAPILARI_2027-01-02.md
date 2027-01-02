@@ -34,10 +34,17 @@ gönderim) değişmedi.
 | 53305970394 | pull_request | `98bc3d2` | **success** |
 | 53305966492 | push | `98bc3d2` | (iptal edilemedi, 403) — `a39c29d` push'u ile gereksiz kaldı |
 | 53308515256 | pull_request | `a39c29d` | **failure** — kilit kapısı: `pyjwt 2.15.1 → 2.16.0` PyPI yayını. Kilit tazelendi + kapı PR'da uyarıya çevrildi. |
+| 53308511280 | push | `a39c29d` | **failure** — aynı kilit bayatlaması (push'ta kapı bilerek hata verir). |
+| **53310486849** | **pull_request** | `5518965` | **success — 7 dk 51 sn** (kapsam adımı PR'da atlandı; kilit kapısı, pip-audit, ruff, envanter, pytest, regresyon, duman yeşil) |
+| **53310481676** | **push** | `5518965` | **success — 22 dk 47 sn** (kapsam adımı dahil; `--cov-fail-under=88` geçti) |
 
 `98bc3d2` push koşusunda adım süreleri: toplam **20 dk 05 sn**; pytest adımı
 **18 dk 51 sn** (kapsam ölçümüyle), ruff 4 sn, pip-audit 9 sn, envanter 13 sn,
 regresyon/duman 4–7 sn. Kapsam adımının ayrılmasının gerekçesi budur.
+
+Sonuç: PR koşusu **20 dk 05 sn → 7 dk 51 sn** (kapsam PR dışında olduğu için),
+push koşusu 22 dk 47 sn (kapsam + testler birlikte). Yani PR geri bildirimi ~2,6 kat
+hızlandı, kapsam zorunluluğu kaybolmadı (push + haftalık schedule).
 
 ## 3. Yerel doğrulama (Python 3.11.2 — hedef 3.12 DEĞİL)
 

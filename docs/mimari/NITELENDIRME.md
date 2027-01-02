@@ -94,6 +94,11 @@ bağımlılık değişmemişti. İki sonuç:
 5. **Kapsam adımı artık PR dışındaki tüm olaylarda koşar**
    (`if: ${{ github.event_name != 'pull_request' }}`).
 
+Sonuç (CI, `5518965`): **PR koşusu 53310486849 → success, 7 dk 51 sn** (önce
+20 dk 05 sn; kapsam PR'da atlandı, kilit kapısı/pip-audit/ruff/envanter/pytest/
+regresyon/duman yeşil); **push koşusu 53310481676 → success, 22 dk 47 sn**
+(kapsam adımı dahil, `--cov-fail-under=88` geçti).
+
 ## Son dört-adım kapanışının kapsamı — 12 Aralık 2026
 
 1. Son uygulama kodu üzerinde izole **tam pytest: 6.911 geçti / 43 atlandı /
